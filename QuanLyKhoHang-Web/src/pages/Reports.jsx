@@ -73,7 +73,7 @@ export default function Reports() {
               Chốt Sổ Tồn Kho Kỳ Tháng {currentMonth}/{currentYear} — {isMonthLocked ? 'ĐÃ KHÓA SỔ 🔒' : 'ĐANG MỞ SỔ 🔓'}
             </div>
             <div style={{ fontSize: 12.5, color: '#94a3b8' }}>
-              Use Case: Chốt sổ tháng (Quản lý kho). Khi chốt sổ, các phiếu nhập/xuất trong tháng sẽ bị đóng băng để kế toán kiểm toán.
+              Khi chốt sổ, các phiếu nhập/xuất trong tháng sẽ bị đóng băng để kế toán kiểm toán.
             </div>
           </div>
         </div>

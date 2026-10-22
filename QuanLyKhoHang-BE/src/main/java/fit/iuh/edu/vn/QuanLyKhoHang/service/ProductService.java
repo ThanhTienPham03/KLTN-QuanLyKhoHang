@@ -31,8 +31,14 @@ public class ProductService {
 
     public List<ProductResponse> getAllProducts(String keyword, Long categoryId, ProductStatus status) {
         List<Product> products;
+
+        // Nếu có keyword, tìm theo keyword trước, sau đó lọc thêm category/status nếu cần
         if (keyword != null && !keyword.trim().isEmpty()) {
             products = productRepository.searchByKeyword(keyword.trim());
+        } else if (categoryId != null && status != null) {
+            products = productRepository.findByCategoryId(categoryId).stream()
+                    .filter(p -> p.getStatus() == status)
+                    .collect(java.util.stream.Collectors.toList());
         } else if (categoryId != null) {
             products = productRepository.findByCategoryId(categoryId);
         } else if (status != null) {

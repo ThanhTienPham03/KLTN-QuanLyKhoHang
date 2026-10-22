@@ -15,6 +15,7 @@ export default function Inventory() {
   const [imeiList, setImeiList] = useState([]);
   const [availableImeis, setAvailableImeis] = useState([]);
   const [submitting, setSubmitting] = useState(false);
+  const [manualQty, setManualQty] = useState(1); // Số lượng khi sản phẩm không cần IMEI
 
   const selectedProduct = products.find(p => String(p.id) === String(selectedProductId)) || products[0];
 
@@ -87,10 +88,16 @@ export default function Inventory() {
       return;
     }
 
-    const quantity = selectedProduct.requireImei ? imeiList.length : Math.max(1, Number(imeiList.length || 1));
+    // Xác định số lượng: nếu cần IMEI thì lấy theo danh sách IMEI đã nhập, nếu không thì lấy từ input số lượng
+    const quantity = selectedProduct.requireImei ? imeiList.length : Math.max(1, Number(manualQty) || 1);
 
     if (selectedProduct.requireImei && imeiList.length === 0) {
       showToast(`Sản phẩm '${selectedProduct.name}' yêu cầu quét mã IMEI/Serial!`, 'warning');
+      return;
+    }
+
+    if (!selectedProduct.requireImei && quantity < 1) {
+      showToast('Số lượng phải lớn hơn 0!', 'warning');
       return;
     }
 
@@ -119,6 +126,7 @@ export default function Inventory() {
       showToast(`Đã tạo thành công phiếu ${res.code} ở trạng thái 'Chờ duyệt'!`, 'success');
       setImeiList([]);
       setNote('');
+      setManualQty(1);
       await refreshData();
     } catch (err) {
       showToast(err.message || 'Lỗi tạo phiếu kho', 'error');
@@ -133,9 +141,6 @@ export default function Inventory() {
       {/* Header bar */}
       <div className="card-dark anim-fade-up" style={{ padding: '18px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
-          <div style={{ display: 'inline-flex', gap: 6, alignItems: 'center', background: 'rgba(16,185,129,.1)', border: '1px solid rgba(16,185,129,.2)', borderRadius: 8, padding: '4px 10px', fontSize: 11, fontWeight: 600, color: '#34d399', marginBottom: 6 }}>
-            Use Case: Quản lý Nhập/Xuất kho &lt;&lt;extend&gt;&gt; Nhập mã Serial/IMEI
-          </div>
           <div style={{ fontSize: 16, fontWeight: 700, color: '#f1f5f9' }}>
             Lập Phiếu Nhập / Xuất Kho &amp; Quản Lý Mã IMEI Thiết Bị
           </div>
@@ -264,7 +269,8 @@ export default function Inventory() {
             </div>
           </div>
 
-          {/* IMEI Scanner / Input Section */}
+          {/* IMEI Scanner / Input Section - chỉ hiện nếu sản phẩm yêu cầu IMEI */}
+          {selectedProduct?.requireImei ? (
           <div className="card-dark anim-fade-up d-180" style={{ padding: 24 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
               <div>
@@ -328,6 +334,29 @@ export default function Inventory() {
               )}
             </div>
           </div>
+          ) : (
+          <div className="card-dark anim-fade-up d-180" style={{ padding: 24 }}>
+            <div style={{ fontSize: 14, fontWeight: 700, color: '#f1f5f9', marginBottom: 6 }}>
+              Số lượng nhập / xuất
+            </div>
+            <div style={{ fontSize: 11.5, color: '#64748b', marginBottom: 14 }}>
+              Sản phẩm này không cần theo dõi IMEI/Serial — nhập số lượng trực tiếp
+            </div>
+            <input
+              className="input-dark"
+              type="number"
+              min={1}
+              value={manualQty}
+              onChange={e => setManualQty(e.target.value)}
+              style={{ width: '100%', fontSize: 20, fontWeight: 700, textAlign: 'center' }}
+            />
+            {receiptType === 'XUAT_KHO' && selectedProduct && (
+              <div style={{ marginTop: 8, fontSize: 12, color: '#64748b', textAlign: 'center' }}>
+                Tồn kho hiện tại: <strong style={{ color: selectedProduct.stock < Number(manualQty) ? '#fb7185' : '#34d399' }}>{selectedProduct.stock}</strong>
+              </div>
+            )}
+          </div>
+          )}
         </div>
 
         {/* Right column: In-stock helper & Summary */}

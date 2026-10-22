@@ -206,9 +206,6 @@ export default function Products({ search }) {
       {/* Action Header */}
       <div className="card-dark anim-fade-up" style={{ padding: '18px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
-          <div style={{ display: 'inline-flex', gap: 6, alignItems: 'center', background: 'rgba(99,102,241,.1)', border: '1px solid rgba(99,102,241,.2)', borderRadius: 8, padding: '4px 10px', fontSize: 11, fontWeight: 600, color: '#818cf8', marginBottom: 6 }}>
-            Use Case: Quản lý danh mục &amp; Sản phẩm điện tử
-          </div>
           <div style={{ fontSize: 16, fontWeight: 700, color: '#f1f5f9' }}>
             Kho Thiết Bị Điện Tử &amp; Công Nghệ
           </div>

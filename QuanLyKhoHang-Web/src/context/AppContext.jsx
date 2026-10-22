@@ -195,6 +195,12 @@ export default function AppProvider({ children }) {
           const lockedNow = locksRes.value.some(l => l.year === currentYear && l.month === currentMonth && l.locked);
           setIsMonthLocked(lockedNow);
         }
+      } else {
+        // Nhân viên kho: xóa dữ liệu fallback cũ, không có quyền xem
+        setStaffList([]);
+        setAuditLogs([]);
+        setMonthLocks([]);
+        setIsMonthLocked(false);
       }
     } catch (err) {
       console.warn('Lỗi đồng bộ dữ liệu Backend:', err.message);
