@@ -1,0 +1,85 @@
+package fit.iuh.edu.vn.QuanLyKhoHang.controller;
+
+import fit.iuh.edu.vn.QuanLyKhoHang.dto.common.ApiResponse;
+import fit.iuh.edu.vn.QuanLyKhoHang.dto.receipt.ApprovalRequest;
+import fit.iuh.edu.vn.QuanLyKhoHang.dto.receipt.ReceiptRequest;
+import fit.iuh.edu.vn.QuanLyKhoHang.dto.receipt.ReceiptResponse;
+import fit.iuh.edu.vn.QuanLyKhoHang.entity.User;
+import fit.iuh.edu.vn.QuanLyKhoHang.enums.ReceiptStatus;
+import fit.iuh.edu.vn.QuanLyKhoHang.enums.ReceiptType;
+import fit.iuh.edu.vn.QuanLyKhoHang.service.ReceiptService;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/receipts")
+public class ReceiptController {
+
+    private final ReceiptService receiptService;
+
+    public ReceiptController(ReceiptService receiptService) {
+        this.receiptService = receiptService;
+    }
+
+    @GetMapping
+    public ResponseEntity<ApiResponse<List<ReceiptResponse>>> getAllReceipts(
+            @RequestParam(required = false) ReceiptType type,
+            @RequestParam(required = false) ReceiptStatus status) {
+        return ResponseEntity.ok(ApiResponse.ok(receiptService.getAllReceipts(type, status)));
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<ApiResponse<ReceiptResponse>> getReceiptById(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.ok(receiptService.getReceiptById(id)));
+    }
+
+    @GetMapping("/products/{productId}/available-imeis")
+    public ResponseEntity<ApiResponse<List<String>>> getAvailableImeis(@PathVariable Long productId) {
+        return ResponseEntity.ok(ApiResponse.ok(receiptService.getAvailableImeisForProduct(productId)));
+    }
+
+    @PostMapping
+    public ResponseEntity<ApiResponse<ReceiptResponse>> createReceipt(
+            @Valid @RequestBody ReceiptRequest req,
+            @AuthenticationPrincipal User currentUser) {
+        ReceiptResponse response = receiptService.createReceipt(req, currentUser);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.ok("Tạo phiếu kho thành công", response));
+    }
+
+    @PutMapping("/{id}/approve")
+    @PreAuthorize("hasRole('QUAN_LY_KHO')")
+    public ResponseEntity<ApiResponse<ReceiptResponse>> approveReceipt(
+            @PathVariable Long id,
+            @RequestBody(required = false) ApprovalRequest req,
+            @AuthenticationPrincipal User currentUser) {
+        String note = (req != null) ? req.getNote() : null;
+        ReceiptResponse response = receiptService.approveReceipt(id, note, currentUser);
+        return ResponseEntity.ok(ApiResponse.ok("Phê duyệt phiếu kho thành công", response));
+    }
+
+    @PutMapping("/{id}/reject")
+    @PreAuthorize("hasRole('QUAN_LY_KHO')")
+    public ResponseEntity<ApiResponse<ReceiptResponse>> rejectReceipt(
+            @PathVariable Long id,
+            @RequestBody(required = false) ApprovalRequest req,
+            @AuthenticationPrincipal User currentUser) {
+        String note = (req != null) ? req.getNote() : null;
+        ReceiptResponse response = receiptService.rejectReceipt(id, note, currentUser);
+        return ResponseEntity.ok(ApiResponse.ok("Từ chối phiếu kho thành công", response));
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<ApiResponse<Void>> deleteReceipt(
+            @PathVariable Long id,
+            @AuthenticationPrincipal User currentUser) {
+        receiptService.deleteReceipt(id, currentUser);
+        return ResponseEntity.ok(ApiResponse.ok("Xóa phiếu thành công", null));
+    }
+}
