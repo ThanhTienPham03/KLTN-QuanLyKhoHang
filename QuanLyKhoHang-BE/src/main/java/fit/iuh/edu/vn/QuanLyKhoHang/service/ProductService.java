@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 @Service
+@Transactional(readOnly = true)
 public class ProductService {
 
     private final ProductRepository productRepository;
@@ -32,13 +33,13 @@ public class ProductService {
     public List<ProductResponse> getAllProducts(String keyword, Long categoryId, ProductStatus status) {
         List<Product> products;
         if (keyword != null && !keyword.trim().isEmpty()) {
-            products = productRepository.searchByKeyword(keyword.trim());
+            products = productRepository.searchByKeywordWithCategory(keyword.trim());
         } else if (categoryId != null) {
-            products = productRepository.findByCategoryId(categoryId);
+            products = productRepository.findByCategoryIdWithCategory(categoryId);
         } else if (status != null) {
-            products = productRepository.findByStatus(status);
+            products = productRepository.findByStatusWithCategory(status);
         } else {
-            products = productRepository.findAll();
+            products = productRepository.findAllWithCategory();
         }
 
         return products.stream()
@@ -49,7 +50,7 @@ public class ProductService {
     }
 
     public ProductResponse getProductById(Long id) {
-        Product product = productRepository.findById(id)
+        Product product = productRepository.findByIdWithCategory(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm với ID: " + id));
         return mapToResponse(product);
     }
@@ -62,16 +63,18 @@ public class ProductService {
 
     @Transactional
     public ProductResponse createProduct(ProductRequest req, User currentUser) {
-        if (productRepository.existsBySku(req.getSku())) {
-            throw new BadRequestException("Mã SKU '" + req.getSku() + "' đã tồn tại trong hệ thống");
+        String cleanSku = req.getSku().toUpperCase().trim();
+        if (productRepository.existsBySku(cleanSku)) {
+            throw new BadRequestException("Mã SKU '" + cleanSku + "' đã tồn tại trong hệ thống");
         }
 
         Category category = categoryRepository.findById(req.getCategoryId())
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy danh mục với ID: " + req.getCategoryId()));
 
+        // Tồn kho ban đầu luôn là 0. Tồn kho chỉ được gia tăng qua phiếu nhập kho đã phê duyệt
         Product product = Product.builder()
-                .sku(req.getSku().toUpperCase().trim())
-                .name(req.getName())
+                .sku(cleanSku)
+                .name(req.getName().trim())
                 .category(category)
                 .requireImei(req.isRequireImei())
                 .stock(0)
@@ -89,18 +92,24 @@ public class ProductService {
 
     @Transactional
     public ProductResponse updateProduct(Long id, ProductRequest req, User currentUser) {
-        Product product = productRepository.findById(id)
+        Product product = productRepository.findByIdWithCategory(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm với ID: " + id));
 
-        if (!product.getSku().equalsIgnoreCase(req.getSku()) && productRepository.existsBySku(req.getSku())) {
-            throw new BadRequestException("Mã SKU '" + req.getSku() + "' đã tồn tại");
+        String cleanSku = req.getSku().toUpperCase().trim();
+        if (!product.getSku().equalsIgnoreCase(cleanSku) && productRepository.existsBySku(cleanSku)) {
+            throw new BadRequestException("Mã SKU '" + cleanSku + "' đã được sử dụng bởi sản phẩm khác");
+        }
+
+        // Kiểm tra logic: không cho phép đổi cơ chế quản lý IMEI khi đang có tồn kho
+        if (product.isRequireImei() != req.isRequireImei() && product.getStock() > 0) {
+            throw new BadRequestException("Không thể thay đổi quy tắc quản lý IMEI khi sản phẩm đang có tồn kho (" + product.getStock() + " thiết bị)");
         }
 
         Category category = categoryRepository.findById(req.getCategoryId())
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy danh mục với ID: " + req.getCategoryId()));
 
-        product.setSku(req.getSku().toUpperCase().trim());
-        product.setName(req.getName());
+        product.setSku(cleanSku);
+        product.setName(req.getName().trim());
         product.setCategory(category);
         product.setRequireImei(req.isRequireImei());
         product.setImportPrice(req.getImportPrice());
@@ -116,7 +125,7 @@ public class ProductService {
 
     @Transactional
     public ProductResponse updateStatus(Long id, ProductStatus status, User currentUser) {
-        Product product = productRepository.findById(id)
+        Product product = productRepository.findByIdWithCategory(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm với ID: " + id));
 
         product.setStatus(status);

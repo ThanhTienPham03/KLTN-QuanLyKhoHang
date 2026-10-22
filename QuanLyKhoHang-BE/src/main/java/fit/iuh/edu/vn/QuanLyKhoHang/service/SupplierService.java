@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 @Service
+@Transactional(readOnly = true)
 public class SupplierService {
 
     private final SupplierRepository supplierRepository;
@@ -38,13 +39,16 @@ public class SupplierService {
         String code = dto.getCode();
         if (code == null || code.trim().isEmpty()) {
             code = generateSupplierCode();
-        } else if (supplierRepository.existsByCode(code)) {
-            throw new BadRequestException("Mã nhà cung cấp '" + code + "' đã tồn tại");
+        } else {
+            code = code.trim().toUpperCase();
+            if (supplierRepository.existsByCode(code)) {
+                throw new BadRequestException("Mã nhà cung cấp '" + code + "' đã tồn tại");
+            }
         }
 
         Supplier supplier = Supplier.builder()
                 .code(code)
-                .name(dto.getName())
+                .name(dto.getName().trim())
                 .phone(dto.getPhone())
                 .address(dto.getAddress())
                 .email(dto.getEmail())
@@ -60,7 +64,7 @@ public class SupplierService {
         Supplier supplier = supplierRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy nhà cung cấp với ID: " + id));
 
-        supplier.setName(dto.getName());
+        supplier.setName(dto.getName().trim());
         supplier.setPhone(dto.getPhone());
         supplier.setAddress(dto.getAddress());
         supplier.setEmail(dto.getEmail());

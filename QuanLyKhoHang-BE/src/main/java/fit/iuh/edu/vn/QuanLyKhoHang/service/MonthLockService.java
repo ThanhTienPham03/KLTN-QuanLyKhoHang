@@ -13,6 +13,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
+@Transactional(readOnly = true)
 public class MonthLockService {
 
     private final MonthLockRepository monthLockRepository;
@@ -39,6 +40,14 @@ public class MonthLockService {
             throw new BadRequestException("Tháng phải từ 1 đến 12");
         }
 
+        // Kiểm tra chặt chẽ: không được chốt sổ nếu còn phiếu chờ duyệt
+        long pendingCount = receiptRepository.countPendingByYearAndMonth(year, month);
+        if (pendingCount > 0) {
+            throw new BadRequestException(String.format(
+                    "Không thể chốt sổ kho tháng %d/%d vì còn %d phiếu kho đang chờ phê duyệt. Vui lòng duyệt hoặc từ chối toàn bộ phiếu trước khi chốt sổ!",
+                    month, year, pendingCount));
+        }
+
         MonthLock lock = monthLockRepository.findByYearAndMonth(year, month)
                 .orElse(MonthLock.builder()
                         .year(year)
@@ -48,8 +57,10 @@ public class MonthLockService {
         lock.setLocked(true);
         lock.setLockedBy(currentUser);
         lock.setLockedAt(LocalDateTime.now());
+        lock.setNote("Chốt sổ kỳ kho tháng " + month + "/" + year);
         MonthLock saved = monthLockRepository.save(lock);
 
+        // Khóa toàn bộ phiếu trong kỳ
         List<Receipt> receipts = receiptRepository.findByYearAndMonth(year, month);
         for (Receipt r : receipts) {
             r.setMonthLocked(true);
@@ -57,7 +68,7 @@ public class MonthLockService {
         receiptRepository.saveAll(receipts);
 
         auditLogService.log(currentUser, "CHOT_SO_THANG", "MONTH_LOCK", saved.getId(),
-                "Chốt sổ kho tháng " + month + "/" + year);
+                "Chốt sổ kho tháng " + month + "/" + year + " (Tổng " + receipts.size() + " phiếu đã khóa)");
 
         return saved;
     }
@@ -65,9 +76,10 @@ public class MonthLockService {
     @Transactional
     public MonthLock unlockMonth(int year, int month, User currentUser) {
         MonthLock lock = monthLockRepository.findByYearAndMonth(year, month)
-                .orElseThrow(() -> new BadRequestException("Tháng " + month + "/" + year + " chưa được chốt"));
+                .orElseThrow(() -> new BadRequestException("Kỳ kho tháng " + month + "/" + year + " chưa từng được chốt sổ"));
 
         lock.setLocked(false);
+        lock.setNote("Mở lại sổ kỳ kho tháng " + month + "/" + year);
         MonthLock saved = monthLockRepository.save(lock);
 
         List<Receipt> receipts = receiptRepository.findByYearAndMonth(year, month);

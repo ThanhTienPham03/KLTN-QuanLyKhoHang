@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 @Service
+@Transactional(readOnly = true)
 public class UserService {
 
     private final UserRepository userRepository;
@@ -42,12 +43,13 @@ public class UserService {
 
     @Transactional
     public UserResponse createUser(UserRequest req, User currentUser) {
-        if (userRepository.existsByUsername(req.getUsername())) {
-            throw new BadRequestException("Tên đăng nhập '" + req.getUsername() + "' đã tồn tại!");
+        String cleanUsername = req.getUsername().trim().toLowerCase();
+        if (userRepository.existsByUsername(cleanUsername)) {
+            throw new BadRequestException("Tên đăng nhập '" + cleanUsername + "' đã tồn tại!");
         }
 
-        if (req.getEmail() != null && !req.getEmail().trim().isEmpty() && userRepository.existsByEmail(req.getEmail())) {
-            throw new BadRequestException("Email '" + req.getEmail() + "' đã được sử dụng!");
+        if (req.getEmail() != null && !req.getEmail().trim().isEmpty() && userRepository.existsByEmail(req.getEmail().trim())) {
+            throw new BadRequestException("Email '" + req.getEmail().trim() + "' đã được sử dụng!");
         }
 
         String password = (req.getPassword() != null && !req.getPassword().trim().isEmpty())
@@ -55,10 +57,10 @@ public class UserService {
                 : "123456";
 
         User user = User.builder()
-                .username(req.getUsername().trim().toLowerCase())
+                .username(cleanUsername)
                 .password(passwordEncoder.encode(password))
-                .fullName(req.getFullName())
-                .email(req.getEmail())
+                .fullName(req.getFullName().trim())
+                .email(req.getEmail() != null ? req.getEmail().trim() : null)
                 .role(req.getRole() != null ? req.getRole() : Role.NHAN_VIEN_KHO)
                 .active(req.isActive())
                 .build();
@@ -75,12 +77,13 @@ public class UserService {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng với ID: " + id));
 
-        if (!user.getUsername().equalsIgnoreCase(req.getUsername()) && userRepository.existsByUsername(req.getUsername())) {
-            throw new BadRequestException("Tên đăng nhập '" + req.getUsername() + "' đã tồn tại!");
+        String cleanUsername = req.getUsername().trim().toLowerCase();
+        if (!user.getUsername().equalsIgnoreCase(cleanUsername) && userRepository.existsByUsername(cleanUsername)) {
+            throw new BadRequestException("Tên đăng nhập '" + cleanUsername + "' đã tồn tại!");
         }
 
-        user.setFullName(req.getFullName());
-        user.setEmail(req.getEmail());
+        user.setFullName(req.getFullName().trim());
+        user.setEmail(req.getEmail() != null ? req.getEmail().trim() : null);
         user.setRole(req.getRole());
         user.setActive(req.isActive());
 

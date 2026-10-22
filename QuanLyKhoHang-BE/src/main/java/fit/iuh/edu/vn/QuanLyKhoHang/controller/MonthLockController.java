@@ -33,7 +33,7 @@ public class MonthLockController {
             @RequestParam int month,
             @AuthenticationPrincipal User currentUser) {
         MonthLock lock = monthLockService.lockMonth(year, month, currentUser);
-        return ResponseEntity.ok(ApiResponse.ok("Chốt sổ kho tháng " + month + "/" + year + " thành công", lock));
+        return ResponseEntity.ok(ApiResponse.ok("Chốt sổ kho kỳ tháng " + month + "/" + year + " thành công", lock));
     }
 
     @PostMapping("/unlock")
@@ -42,6 +42,6 @@ public class MonthLockController {
             @RequestParam int month,
             @AuthenticationPrincipal User currentUser) {
         MonthLock lock = monthLockService.unlockMonth(year, month, currentUser);
-        return ResponseEntity.ok(ApiResponse.ok("Mở sổ kho tháng " + month + "/" + year + " thành công", lock));
+        return ResponseEntity.ok(ApiResponse.ok("Mở sổ kho kỳ tháng " + month + "/" + year + " thành công", lock));
     }
 }

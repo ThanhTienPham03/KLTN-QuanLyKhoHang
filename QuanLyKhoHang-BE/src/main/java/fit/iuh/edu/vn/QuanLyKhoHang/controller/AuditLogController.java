@@ -1,7 +1,7 @@
 package fit.iuh.edu.vn.QuanLyKhoHang.controller;
 
+import fit.iuh.edu.vn.QuanLyKhoHang.dto.audit.AuditLogResponse;
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.common.ApiResponse;
-import fit.iuh.edu.vn.QuanLyKhoHang.entity.AuditLog;
 import fit.iuh.edu.vn.QuanLyKhoHang.service.AuditLogService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -23,7 +23,7 @@ public class AuditLogController {
     }
 
     @GetMapping
-    public ResponseEntity<ApiResponse<List<AuditLog>>> getAllAuditLogs() {
+    public ResponseEntity<ApiResponse<List<AuditLogResponse>>> getAllAuditLogs() {
         return ResponseEntity.ok(ApiResponse.ok(auditLogService.getAllLogs()));
     }
 }

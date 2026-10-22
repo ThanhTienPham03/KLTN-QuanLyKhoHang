@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 @Service
+@Transactional(readOnly = true)
 public class CategoryService {
 
     private final CategoryRepository categoryRepository;
@@ -21,24 +22,25 @@ public class CategoryService {
     }
 
     public List<CategoryDTO> getAllCategories() {
-        return categoryRepository.findAll().stream()
+        return categoryRepository.findAllWithProducts().stream()
                 .map(this::mapToDTO)
                 .collect(Collectors.toList());
     }
 
     public CategoryDTO getCategoryById(Long id) {
-        Category category = categoryRepository.findById(id)
+        Category category = categoryRepository.findByIdWithProducts(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy danh mục với ID: " + id));
         return mapToDTO(category);
     }
 
     @Transactional
     public CategoryDTO createCategory(CategoryDTO dto) {
-        if (categoryRepository.existsByName(dto.getName())) {
-            throw new BadRequestException("Tên danh mục '" + dto.getName() + "' đã tồn tại");
+        String cleanName = dto.getName().trim();
+        if (categoryRepository.existsByName(cleanName)) {
+            throw new BadRequestException("Tên danh mục '" + cleanName + "' đã tồn tại");
         }
         Category category = Category.builder()
-                .name(dto.getName())
+                .name(cleanName)
                 .description(dto.getDescription())
                 .build();
         return mapToDTO(categoryRepository.save(category));
@@ -46,25 +48,26 @@ public class CategoryService {
 
     @Transactional
     public CategoryDTO updateCategory(Long id, CategoryDTO dto) {
-        Category category = categoryRepository.findById(id)
+        Category category = categoryRepository.findByIdWithProducts(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy danh mục với ID: " + id));
 
-        if (!category.getName().equalsIgnoreCase(dto.getName()) && categoryRepository.existsByName(dto.getName())) {
-            throw new BadRequestException("Tên danh mục '" + dto.getName() + "' đã tồn tại");
+        String cleanName = dto.getName().trim();
+        if (!category.getName().equalsIgnoreCase(cleanName) && categoryRepository.existsByName(cleanName)) {
+            throw new BadRequestException("Tên danh mục '" + cleanName + "' đã tồn tại");
         }
 
-        category.setName(dto.getName());
+        category.setName(cleanName);
         category.setDescription(dto.getDescription());
         return mapToDTO(categoryRepository.save(category));
     }
 
     @Transactional
     public void deleteCategory(Long id) {
-        Category category = categoryRepository.findById(id)
+        Category category = categoryRepository.findByIdWithProducts(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy danh mục với ID: " + id));
 
         if (category.getProducts() != null && !category.getProducts().isEmpty()) {
-            throw new BadRequestException("Không thể xóa danh mục đang có sản phẩm");
+            throw new BadRequestException("Không thể xóa danh mục đang có chứa sản phẩm");
         }
 
         categoryRepository.delete(category);
