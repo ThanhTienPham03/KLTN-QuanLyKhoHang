@@ -16,17 +16,23 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     Optional<Product> findBySku(String sku);
     boolean existsBySku(String sku);
 
-    List<Product> findByStatus(ProductStatus status);
+    @Query("SELECT p FROM Product p LEFT JOIN FETCH p.category WHERE p.id = :id")
+    Optional<Product> findByIdWithCategory(@Param("id") Long id);
 
-    List<Product> findByCategoryId(Long categoryId);
+    @Query("SELECT p FROM Product p LEFT JOIN FETCH p.category")
+    List<Product> findAllWithCategory();
 
-    /** Tìm kiếm sản phẩm theo tên hoặc SKU (Use Case: Tìm kiếm sản phẩm) */
-    @Query("SELECT p FROM Product p WHERE " +
+    @Query("SELECT p FROM Product p LEFT JOIN FETCH p.category WHERE p.status = :status")
+    List<Product> findByStatusWithCategory(@Param("status") ProductStatus status);
+
+    @Query("SELECT p FROM Product p LEFT JOIN FETCH p.category WHERE p.category.id = :categoryId")
+    List<Product> findByCategoryIdWithCategory(@Param("categoryId") Long categoryId);
+
+    @Query("SELECT p FROM Product p LEFT JOIN FETCH p.category WHERE " +
            "LOWER(p.name) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
            "LOWER(p.sku) LIKE LOWER(CONCAT('%', :keyword, '%'))")
-    List<Product> searchByKeyword(@Param("keyword") String keyword);
+    List<Product> searchByKeywordWithCategory(@Param("keyword") String keyword);
 
-    /** Cảnh báo tồn kho thấp */
-    @Query("SELECT p FROM Product p WHERE p.stock <= :threshold AND p.status = 'DANG_BAN'")
+    @Query("SELECT p FROM Product p LEFT JOIN FETCH p.category WHERE p.stock <= :threshold AND p.status = 'DANG_BAN'")
     List<Product> findLowStockProducts(@Param("threshold") int threshold);
 }

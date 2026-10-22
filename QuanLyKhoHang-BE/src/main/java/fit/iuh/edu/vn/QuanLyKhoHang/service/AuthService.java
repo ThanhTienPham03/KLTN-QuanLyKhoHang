@@ -4,7 +4,6 @@ import fit.iuh.edu.vn.QuanLyKhoHang.dto.auth.LoginRequest;
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.auth.LoginResponse;
 import fit.iuh.edu.vn.QuanLyKhoHang.entity.User;
 import fit.iuh.edu.vn.QuanLyKhoHang.exception.BadRequestException;
-import fit.iuh.edu.vn.QuanLyKhoHang.repository.UserRepository;
 import fit.iuh.edu.vn.QuanLyKhoHang.security.JwtUtils;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -15,20 +14,18 @@ import org.springframework.stereotype.Service;
 public class AuthService {
 
     private final AuthenticationManager authenticationManager;
-    private final UserRepository userRepository;
     private final JwtUtils jwtUtils;
     private final AuditLogService auditLogService;
 
-    public AuthService(AuthenticationManager authenticationManager, UserRepository userRepository, JwtUtils jwtUtils, AuditLogService auditLogService) {
+    public AuthService(AuthenticationManager authenticationManager, JwtUtils jwtUtils, AuditLogService auditLogService) {
         this.authenticationManager = authenticationManager;
-        this.userRepository = userRepository;
         this.jwtUtils = jwtUtils;
         this.auditLogService = auditLogService;
     }
 
     public LoginResponse login(LoginRequest request) {
         Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(request.getUsername(), request.getPassword())
+                new UsernamePasswordAuthenticationToken(request.getUsername().trim().toLowerCase(), request.getPassword())
         );
 
         User user = (User) authentication.getPrincipal();

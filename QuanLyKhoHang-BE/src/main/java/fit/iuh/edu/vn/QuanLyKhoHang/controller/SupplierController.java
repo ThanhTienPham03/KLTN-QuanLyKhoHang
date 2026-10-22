@@ -23,8 +23,8 @@ public class SupplierController {
 
     @GetMapping
     public ResponseEntity<ApiResponse<List<SupplierDTO>>> getAllSuppliers(
-            @RequestParam(required = false) Boolean active) {
-        return ResponseEntity.ok(ApiResponse.ok(supplierService.getAllSuppliers(active)));
+            @RequestParam(required = false) Boolean activeOnly) {
+        return ResponseEntity.ok(ApiResponse.ok(supplierService.getAllSuppliers(activeOnly)));
     }
 
     @GetMapping("/{id}")
@@ -37,7 +37,7 @@ public class SupplierController {
     public ResponseEntity<ApiResponse<SupplierDTO>> createSupplier(@Valid @RequestBody SupplierDTO dto) {
         SupplierDTO created = supplierService.createSupplier(dto);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok("Thêm nhà cung cấp thành công", created));
+                .body(ApiResponse.ok("Tạo nhà cung cấp thành công", created));
     }
 
     @PutMapping("/{id}")
@@ -46,7 +46,7 @@ public class SupplierController {
             @PathVariable Long id,
             @Valid @RequestBody SupplierDTO dto) {
         SupplierDTO updated = supplierService.updateSupplier(id, dto);
-        return ResponseEntity.ok(ApiResponse.ok("Cập nhật nhà cung cấp thành công", updated));
+        return ResponseEntity.ok(ApiResponse.ok("Cập nhật thông tin nhà cung cấp thành công", updated));
     }
 
     @DeleteMapping("/{id}")

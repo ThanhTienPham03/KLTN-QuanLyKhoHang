@@ -39,9 +39,9 @@ public class UserController {
     public ResponseEntity<ApiResponse<UserResponse>> createUser(
             @Valid @RequestBody UserRequest req,
             @AuthenticationPrincipal User currentUser) {
-        UserResponse response = userService.createUser(req, currentUser);
+        UserResponse created = userService.createUser(req, currentUser);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok("Tạo tài khoản người dùng thành công", response));
+                .body(ApiResponse.ok("Tạo người dùng thành công", created));
     }
 
     @PutMapping("/{id}")
@@ -49,8 +49,8 @@ public class UserController {
             @PathVariable Long id,
             @Valid @RequestBody UserRequest req,
             @AuthenticationPrincipal User currentUser) {
-        UserResponse response = userService.updateUser(id, req, currentUser);
-        return ResponseEntity.ok(ApiResponse.ok("Cập nhật tài khoản thành công", response));
+        UserResponse updated = userService.updateUser(id, req, currentUser);
+        return ResponseEntity.ok(ApiResponse.ok("Cập nhật người dùng thành công", updated));
     }
 
     @PatchMapping("/{id}/toggle-active")
@@ -58,6 +58,6 @@ public class UserController {
             @PathVariable Long id,
             @AuthenticationPrincipal User currentUser) {
         userService.toggleActive(id, currentUser);
-        return ResponseEntity.ok(ApiResponse.ok("Thay đổi trạng thái tài khoản thành công", null));
+        return ResponseEntity.ok(ApiResponse.ok("Đổi trạng thái tài khoản thành công", null));
     }
 }

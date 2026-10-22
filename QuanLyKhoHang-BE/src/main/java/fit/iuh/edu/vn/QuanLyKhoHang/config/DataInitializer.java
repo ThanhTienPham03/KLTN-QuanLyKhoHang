@@ -1,10 +1,7 @@
 package fit.iuh.edu.vn.QuanLyKhoHang.config;
 
 import fit.iuh.edu.vn.QuanLyKhoHang.entity.*;
-import fit.iuh.edu.vn.QuanLyKhoHang.enums.ProductStatus;
-import fit.iuh.edu.vn.QuanLyKhoHang.enums.ReceiptStatus;
-import fit.iuh.edu.vn.QuanLyKhoHang.enums.ReceiptType;
-import fit.iuh.edu.vn.QuanLyKhoHang.enums.Role;
+import fit.iuh.edu.vn.QuanLyKhoHang.enums.*;
 import fit.iuh.edu.vn.QuanLyKhoHang.repository.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,7 +26,12 @@ public class DataInitializer implements CommandLineRunner {
     private final ReceiptRepository receiptRepository;
     private final PasswordEncoder passwordEncoder;
 
-    public DataInitializer(UserRepository userRepository, CategoryRepository categoryRepository, SupplierRepository supplierRepository, ProductRepository productRepository, ReceiptRepository receiptRepository, PasswordEncoder passwordEncoder) {
+    public DataInitializer(UserRepository userRepository,
+                           CategoryRepository categoryRepository,
+                           SupplierRepository supplierRepository,
+                           ProductRepository productRepository,
+                           ReceiptRepository receiptRepository,
+                           PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
         this.categoryRepository = categoryRepository;
         this.supplierRepository = supplierRepository;
@@ -110,7 +112,7 @@ public class DataInitializer implements CommandLineRunner {
 
         supplierRepository.saveAll(List.of(s1, s2, s3));
 
-        // 4. Tạo Sản phẩm
+        // 4. Tạo Sản phẩm ban đầu
         Product p1 = Product.builder()
                 .sku("IPHONE-15-PM-256")
                 .name("iPhone 15 Pro Max 256GB Titan Tự Nhiên")
@@ -157,7 +159,7 @@ public class DataInitializer implements CommandLineRunner {
 
         productRepository.saveAll(List.of(p1, p2, p3, p4));
 
-        // 5. Tạo Phiếu nhập kho mẫu đã duyệt (PNK-202610-001)
+        // 5. Tạo Phiếu nhập kho mẫu đã duyệt với đầy đủ IMEI thực tế trong kho
         Receipt receipt1 = Receipt.builder()
                 .code("PNK-202610-001")
                 .type(ReceiptType.NHAP_KHO)
@@ -166,30 +168,68 @@ public class DataInitializer implements CommandLineRunner {
                 .createdBy(staff)
                 .approvedBy(admin)
                 .approvedAt(LocalDateTime.now().minusDays(2))
-                .note("Nhập kho lô hàng Apple đầu tháng")
+                .note("Nhập kho lô hàng công nghệ đầu kỳ")
                 .monthLocked(false)
                 .details(new ArrayList<>())
                 .build();
 
+        // Chi tiết 1: iPhone 15 Pro Max (5 máy)
         ReceiptDetail rd1 = ReceiptDetail.builder()
                 .receipt(receipt1)
                 .product(p1)
                 .quantity(5)
                 .unitPrice(new BigDecimal("28500000"))
-                .imeiSerials(new ArrayList<>())
+                .importedImeis(new ArrayList<>())
+                .exportedImeis(new ArrayList<>())
                 .build();
-
         for (int i = 1; i <= 5; i++) {
-            rd1.getImeiSerials().add(ImeiSerial.builder()
-                    .receiptDetail(rd1)
+            rd1.getImportedImeis().add(ImeiSerial.builder()
+                    .importDetail(rd1)
+                    .product(p1)
                     .code(String.format("3589211029384%02d", i))
-                    .status("IN")
+                    .status(ImeiStatus.IN_STOCK)
                     .build());
         }
 
-        receipt1.getDetails().add(rd1);
+        // Chi tiết 2: Galaxy S24 Ultra (4 máy)
+        ReceiptDetail rd2 = ReceiptDetail.builder()
+                .receipt(receipt1)
+                .product(p2)
+                .quantity(4)
+                .unitPrice(new BigDecimal("29000000"))
+                .importedImeis(new ArrayList<>())
+                .exportedImeis(new ArrayList<>())
+                .build();
+        for (int i = 1; i <= 4; i++) {
+            rd2.getImportedImeis().add(ImeiSerial.builder()
+                    .importDetail(rd2)
+                    .product(p2)
+                    .code(String.format("8691020491823%02d", i))
+                    .status(ImeiStatus.IN_STOCK)
+                    .build());
+        }
+
+        // Chi tiết 3: MacBook Pro 14 M3 (3 máy)
+        ReceiptDetail rd3 = ReceiptDetail.builder()
+                .receipt(receipt1)
+                .product(p3)
+                .quantity(3)
+                .unitPrice(new BigDecimal("48000000"))
+                .importedImeis(new ArrayList<>())
+                .exportedImeis(new ArrayList<>())
+                .build();
+        for (int i = 1; i <= 3; i++) {
+            rd3.getImportedImeis().add(ImeiSerial.builder()
+                    .importDetail(rd3)
+                    .product(p3)
+                    .code(String.format("C02G%04dMD6R", 1000 + i))
+                    .status(ImeiStatus.IN_STOCK)
+                    .build());
+        }
+
+        receipt1.getDetails().addAll(List.of(rd1, rd2, rd3));
         receiptRepository.save(receipt1);
 
-        log.info("Hoàn tất nạp dữ liệu mẫu ban đầu cho TechWMS Pro!");
+        log.info("Hoàn tất nạp dữ liệu mẫu ban đầu cho TechWMS Pro với IMEI chuẩn trong kho!");
     }
 }

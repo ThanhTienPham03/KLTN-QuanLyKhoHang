@@ -190,15 +190,13 @@ public class ReceiptService {
                 product.setStock(product.getStock() - detail.getQuantity());
                 productRepository.save(product);
 
-                // Đánh dấu IMEI đang IN trong kho thành OUT theo code được chọn trong phiếu xuất
                 for (ImeiSerial imei : detail.getImeiSerials()) {
+                    imei.setStatus("OUT");
                     imeiSerialRepository.findByCodeAndStatus(imei.getCode(), "IN")
                             .ifPresent(orig -> {
                                 orig.setStatus("OUT");
                                 imeiSerialRepository.save(orig);
                             });
-                    // Cập nhật bản ghi IMEI trong phiếu xuất
-                    imei.setStatus("OUT");
                 }
             }
         }

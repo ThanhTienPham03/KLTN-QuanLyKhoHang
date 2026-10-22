@@ -12,6 +12,7 @@ import fit.iuh.edu.vn.QuanLyKhoHang.repository.ReceiptRepository;
 import fit.iuh.edu.vn.QuanLyKhoHang.repository.SupplierRepository;
 import fit.iuh.edu.vn.QuanLyKhoHang.repository.UserRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -19,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Service
+@Transactional(readOnly = true)
 public class ReportService {
 
     private final ProductRepository productRepository;
@@ -26,7 +28,10 @@ public class ReportService {
     private final SupplierRepository supplierRepository;
     private final UserRepository userRepository;
 
-    public ReportService(ProductRepository productRepository, ReceiptRepository receiptRepository, SupplierRepository supplierRepository, UserRepository userRepository) {
+    public ReportService(ProductRepository productRepository,
+                         ReceiptRepository receiptRepository,
+                         SupplierRepository supplierRepository,
+                         UserRepository userRepository) {
         this.productRepository = productRepository;
         this.receiptRepository = receiptRepository;
         this.supplierRepository = supplierRepository;
@@ -84,8 +89,8 @@ public class ReportService {
     }
 
     public List<InventoryReportDTO> getInventoryReport() {
-        List<Product> products = productRepository.findAll();
-        List<InventoryReportDTO> report = new ArrayList<>();
+        List<Product> products = productRepository.findAllWithCategory();
+        List<InventoryReportDTO> report = new ArrayList<>(products.size());
 
         for (Product p : products) {
             BigDecimal price = p.getImportPrice() != null ? p.getImportPrice() : BigDecimal.ZERO;

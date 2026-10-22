@@ -16,30 +16,72 @@ import java.util.Optional;
 public interface ReceiptRepository extends JpaRepository<Receipt, Long> {
 
     Optional<Receipt> findByCode(String code);
+
     boolean existsByCode(String code);
 
-    List<Receipt> findAllByOrderByCreatedAtDesc();
+    @Query("SELECT DISTINCT r FROM Receipt r " +
+           "LEFT JOIN FETCH r.supplier " +
+           "LEFT JOIN FETCH r.createdBy " +
+           "LEFT JOIN FETCH r.approvedBy " +
+           "LEFT JOIN FETCH r.details d " +
+           "LEFT JOIN FETCH d.product " +
+           "ORDER BY r.createdAt DESC")
+    List<Receipt> findAllWithDetails();
 
-    List<Receipt> findByStatusOrderByCreatedAtDesc(ReceiptStatus status);
+    @Query("SELECT DISTINCT r FROM Receipt r " +
+           "LEFT JOIN FETCH r.supplier " +
+           "LEFT JOIN FETCH r.createdBy " +
+           "LEFT JOIN FETCH r.approvedBy " +
+           "LEFT JOIN FETCH r.details d " +
+           "LEFT JOIN FETCH d.product " +
+           "WHERE r.type = :type ORDER BY r.createdAt DESC")
+    List<Receipt> findByTypeWithDetails(@Param("type") ReceiptType type);
 
-    List<Receipt> findByTypeOrderByCreatedAtDesc(ReceiptType type);
+    @Query("SELECT DISTINCT r FROM Receipt r " +
+           "LEFT JOIN FETCH r.supplier " +
+           "LEFT JOIN FETCH r.createdBy " +
+           "LEFT JOIN FETCH r.approvedBy " +
+           "LEFT JOIN FETCH r.details d " +
+           "LEFT JOIN FETCH d.product " +
+           "WHERE r.status = :status ORDER BY r.createdAt DESC")
+    List<Receipt> findByStatusWithDetails(@Param("status") ReceiptStatus status);
 
-    List<Receipt> findByTypeAndStatusOrderByCreatedAtDesc(ReceiptType type, ReceiptStatus status);
+    @Query("SELECT DISTINCT r FROM Receipt r " +
+           "LEFT JOIN FETCH r.supplier " +
+           "LEFT JOIN FETCH r.createdBy " +
+           "LEFT JOIN FETCH r.approvedBy " +
+           "LEFT JOIN FETCH r.details d " +
+           "LEFT JOIN FETCH d.product " +
+           "WHERE r.type = :type AND r.status = :status ORDER BY r.createdAt DESC")
+    List<Receipt> findByTypeAndStatusWithDetails(@Param("type") ReceiptType type, @Param("status") ReceiptStatus status);
 
-    List<Receipt> findByCreatedByIdOrderByCreatedAtDesc(Long userId);
+    @Query("SELECT DISTINCT r FROM Receipt r " +
+           "LEFT JOIN FETCH r.supplier " +
+           "LEFT JOIN FETCH r.createdBy " +
+           "LEFT JOIN FETCH r.approvedBy " +
+           "LEFT JOIN FETCH r.details d " +
+           "LEFT JOIN FETCH d.product " +
+           "WHERE r.id = :id")
+    Optional<Receipt> findByIdWithDetails(@Param("id") Long id);
 
     long countByStatus(ReceiptStatus status);
 
-    /** Đếm số phiếu theo loại và tháng/năm để tạo mã phiếu tự động */
+    /** Đếm số phiếu theo loại và tháng/năm để sinh mã phiếu tự động */
     @Query("SELECT COUNT(r) FROM Receipt r WHERE r.type = :type " +
            "AND YEAR(r.createdAt) = :year AND MONTH(r.createdAt) = :month")
     long countByTypeAndYearAndMonth(@Param("type") ReceiptType type,
                                     @Param("year") int year,
                                     @Param("month") int month);
 
-    /** Báo cáo nhập-xuất-tồn theo tháng */
-    @Query("SELECT r FROM Receipt r WHERE r.status = 'DA_DUYET' " +
+    /** Đếm số phiếu đang chờ duyệt trong tháng để kiểm tra điều kiện chốt sổ kho */
+    @Query("SELECT COUNT(r) FROM Receipt r WHERE r.status = 'CHO_DUYET' " +
            "AND YEAR(r.createdAt) = :year AND MONTH(r.createdAt) = :month")
+    long countPendingByYearAndMonth(@Param("year") int year,
+                                    @Param("month") int month);
+
+    /** Lấy danh sách phiếu đã duyệt theo tháng/năm để tính toán báo cáo */
+    @Query("SELECT DISTINCT r FROM Receipt r LEFT JOIN FETCH r.details d LEFT JOIN FETCH d.product " +
+           "WHERE r.status = 'DA_DUYET' AND YEAR(r.createdAt) = :year AND MONTH(r.createdAt) = :month")
     List<Receipt> findApprovedByYearAndMonth(@Param("year") int year,
                                             @Param("month") int month);
 
