@@ -235,9 +235,6 @@ export default function Approvals({ search }) {
       <div className="card-dark anim-fade-up" style={{ overflow: 'hidden' }}>
         <div style={{ padding: '18px 24px', borderBottom: '1px solid rgba(148,163,184,.08)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
-            <div style={{ display: 'inline-flex', gap: 6, alignItems: 'center', background: 'rgba(245,158,11,.1)', border: '1px solid rgba(245,158,11,.2)', borderRadius: 8, padding: '4px 10px', fontSize: 11, fontWeight: 600, color: '#fbbf24', marginBottom: 6 }}>
-              Use Case: Duyệt phiếu → Duyệt / Từ chối phiếu nhập-xuất (Quản lý kho)
-            </div>
             <div style={{ fontSize: 16, fontWeight: 700, color: '#f1f5f9' }}>
               Quy Trình Phê Duyệt Phiếu Nhập &amp; Xuất Kho
             </div>

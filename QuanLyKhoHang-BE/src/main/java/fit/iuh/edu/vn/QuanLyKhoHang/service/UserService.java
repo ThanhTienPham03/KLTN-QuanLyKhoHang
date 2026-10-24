@@ -110,9 +110,11 @@ public class UserService {
         user.setActive(!user.isActive());
         userRepository.save(user);
 
-        String action = user.isActive() ? "MO_KHOA_TAI_KHOAN" : "KHOA_TAI_KHOAN";
+        // isActive() trả trạng thái MỚI sau khi đảo
+        boolean nowActive = user.isActive();
+        String action = nowActive ? "MO_KHOA_TAI_KHOAN" : "KHOA_TAI_KHOAN";
         auditLogService.log(currentUser, action, "USER", user.getId(),
-                (user.isActive() ? "Mở khóa" : "Khóa") + " tài khoản " + user.getUsername());
+                (nowActive ? "Mở khóa" : "Khóa") + " tài khoản " + user.getUsername());
     }
 
     @Transactional
