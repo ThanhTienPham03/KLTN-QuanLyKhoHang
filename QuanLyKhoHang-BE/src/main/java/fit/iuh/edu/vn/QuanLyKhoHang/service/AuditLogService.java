@@ -38,6 +38,12 @@ public class AuditLogService {
                 .toList();
     }
 
+    public List<AuditLogResponse> getLogsByUser(Long userId) {
+        return auditLogRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
+                .map(this::mapToResponse)
+                .toList();
+    }
+
     private AuditLogResponse mapToResponse(AuditLog log) {
         UserResponse userResp = null;
         if (log.getUser() != null) {

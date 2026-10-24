@@ -10,6 +10,7 @@ import java.util.List;
 @Repository
 public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
     List<AuditLog> findByUserIdOrderByCreatedAtDesc(Long userId);
+    List<AuditLog> findAllByOrderByCreatedAtDesc();
 
     @Query("SELECT a FROM AuditLog a LEFT JOIN FETCH a.user ORDER BY a.createdAt DESC")
     List<AuditLog> findAllWithUser();

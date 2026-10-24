@@ -24,7 +24,8 @@ public class ProductService {
     private final CategoryRepository categoryRepository;
     private final AuditLogService auditLogService;
 
-    public ProductService(ProductRepository productRepository, CategoryRepository categoryRepository, AuditLogService auditLogService) {
+    public ProductService(ProductRepository productRepository, CategoryRepository categoryRepository,
+            AuditLogService auditLogService) {
         this.productRepository = productRepository;
         this.categoryRepository = categoryRepository;
         this.auditLogService = auditLogService;
@@ -32,6 +33,9 @@ public class ProductService {
 
     public List<ProductResponse> getAllProducts(String keyword, Long categoryId, ProductStatus status) {
         List<Product> products;
+
+        // Nếu có keyword, tìm theo keyword trước, sau đó lọc thêm category/status nếu
+        // cần
         if (keyword != null && !keyword.trim().isEmpty()) {
             products = productRepository.searchByKeywordWithCategory(keyword.trim());
         } else if (categoryId != null) {
@@ -43,7 +47,8 @@ public class ProductService {
         }
 
         return products.stream()
-                .filter(p -> categoryId == null || (p.getCategory() != null && p.getCategory().getId().equals(categoryId)))
+                .filter(p -> categoryId == null
+                        || (p.getCategory() != null && p.getCategory().getId().equals(categoryId)))
                 .filter(p -> status == null || p.getStatus() == status)
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
@@ -69,9 +74,11 @@ public class ProductService {
         }
 
         Category category = categoryRepository.findById(req.getCategoryId())
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy danh mục với ID: " + req.getCategoryId()));
+                .orElseThrow(
+                        () -> new ResourceNotFoundException("Không tìm thấy danh mục với ID: " + req.getCategoryId()));
 
-        // Tồn kho ban đầu luôn là 0. Tồn kho chỉ được gia tăng qua phiếu nhập kho đã phê duyệt
+        // Tồn kho ban đầu luôn là 0. Tồn kho chỉ được gia tăng qua phiếu nhập kho đã
+        // phê duyệt
         Product product = Product.builder()
                 .sku(cleanSku)
                 .name(req.getName().trim())
@@ -102,11 +109,13 @@ public class ProductService {
 
         // Kiểm tra logic: không cho phép đổi cơ chế quản lý IMEI khi đang có tồn kho
         if (product.isRequireImei() != req.isRequireImei() && product.getStock() > 0) {
-            throw new BadRequestException("Không thể thay đổi quy tắc quản lý IMEI khi sản phẩm đang có tồn kho (" + product.getStock() + " thiết bị)");
+            throw new BadRequestException("Không thể thay đổi quy tắc quản lý IMEI khi sản phẩm đang có tồn kho ("
+                    + product.getStock() + " thiết bị)");
         }
 
         Category category = categoryRepository.findById(req.getCategoryId())
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy danh mục với ID: " + req.getCategoryId()));
+                .orElseThrow(
+                        () -> new ResourceNotFoundException("Không tìm thấy danh mục với ID: " + req.getCategoryId()));
 
         product.setSku(cleanSku);
         product.setName(req.getName().trim());

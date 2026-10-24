@@ -6,6 +6,7 @@ import fit.iuh.edu.vn.QuanLyKhoHang.service.AuditLogService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -25,5 +26,10 @@ public class AuditLogController {
     @GetMapping
     public ResponseEntity<ApiResponse<List<AuditLogResponse>>> getAllAuditLogs() {
         return ResponseEntity.ok(ApiResponse.ok(auditLogService.getAllLogs()));
+    }
+
+    @GetMapping("/user/{userId}")
+    public ResponseEntity<ApiResponse<List<AuditLogResponse>>> getLogsByUser(@PathVariable Long userId) {
+        return ResponseEntity.ok(ApiResponse.ok(auditLogService.getLogsByUser(userId)));
     }
 }
