@@ -41,14 +41,14 @@ public class SupplierService {
             code = generateSupplierCode();
         } else {
             code = code.trim().toUpperCase();
-            if (supplierRepository.existsByCode(code)) {
+            if (supplierRepository.existsBySupplierCode(code)) {
                 throw new BadRequestException("Mã nhà cung cấp '" + code + "' đã tồn tại");
             }
         }
 
         Supplier supplier = Supplier.builder()
-                .code(code)
-                .name(dto.getName().trim())
+                .supplierCode(code)
+                .supplierName(dto.getName().trim())
                 .phone(dto.getPhone())
                 .address(dto.getAddress())
                 .email(dto.getEmail())
@@ -64,7 +64,7 @@ public class SupplierService {
         Supplier supplier = supplierRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy nhà cung cấp với ID: " + id));
 
-        supplier.setName(dto.getName().trim());
+        supplier.setSupplierName(dto.getName().trim());
         supplier.setPhone(dto.getPhone());
         supplier.setAddress(dto.getAddress());
         supplier.setEmail(dto.getEmail());
@@ -90,8 +90,8 @@ public class SupplierService {
     private SupplierDTO mapToDTO(Supplier s) {
         return SupplierDTO.builder()
                 .id(s.getId())
-                .code(s.getCode())
-                .name(s.getName())
+                .code(s.getSupplierCode())
+                .name(s.getSupplierName())
                 .phone(s.getPhone())
                 .address(s.getAddress())
                 .email(s.getEmail())

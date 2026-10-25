@@ -3,7 +3,7 @@ package fit.iuh.edu.vn.QuanLyKhoHang.controller;
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.common.ApiResponse;
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.product.ProductRequest;
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.product.ProductResponse;
-import fit.iuh.edu.vn.QuanLyKhoHang.entity.User;
+import fit.iuh.edu.vn.QuanLyKhoHang.entity.Employee;
 import fit.iuh.edu.vn.QuanLyKhoHang.enums.ProductStatus;
 import fit.iuh.edu.vn.QuanLyKhoHang.service.ProductService;
 import jakarta.validation.Valid;
@@ -48,7 +48,7 @@ public class ProductController {
     @PreAuthorize("hasRole('QUAN_LY_KHO')")
     public ResponseEntity<ApiResponse<ProductResponse>> createProduct(
             @Valid @RequestBody ProductRequest req,
-            @AuthenticationPrincipal User currentUser) {
+            @AuthenticationPrincipal Employee currentUser) {
         ProductResponse response = productService.createProduct(req, currentUser);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok("Thêm mới sản phẩm thành công", response));
@@ -59,7 +59,7 @@ public class ProductController {
     public ResponseEntity<ApiResponse<ProductResponse>> updateProduct(
             @PathVariable Long id,
             @Valid @RequestBody ProductRequest req,
-            @AuthenticationPrincipal User currentUser) {
+            @AuthenticationPrincipal Employee currentUser) {
         ProductResponse response = productService.updateProduct(id, req, currentUser);
         return ResponseEntity.ok(ApiResponse.ok("Cập nhật thông tin sản phẩm thành công", response));
     }
@@ -69,7 +69,7 @@ public class ProductController {
     public ResponseEntity<ApiResponse<ProductResponse>> updateStatus(
             @PathVariable Long id,
             @RequestParam ProductStatus status,
-            @AuthenticationPrincipal User currentUser) {
+            @AuthenticationPrincipal Employee currentUser) {
         ProductResponse response = productService.updateStatus(id, status, currentUser);
         return ResponseEntity.ok(ApiResponse.ok("Cập nhật trạng thái sản phẩm thành công", response));
     }

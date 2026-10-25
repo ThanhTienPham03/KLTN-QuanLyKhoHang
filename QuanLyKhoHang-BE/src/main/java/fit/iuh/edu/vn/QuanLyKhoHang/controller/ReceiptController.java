@@ -4,7 +4,7 @@ import fit.iuh.edu.vn.QuanLyKhoHang.dto.common.ApiResponse;
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.receipt.ApprovalRequest;
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.receipt.ReceiptRequest;
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.receipt.ReceiptResponse;
-import fit.iuh.edu.vn.QuanLyKhoHang.entity.User;
+import fit.iuh.edu.vn.QuanLyKhoHang.entity.Employee;
 import fit.iuh.edu.vn.QuanLyKhoHang.enums.ReceiptStatus;
 import fit.iuh.edu.vn.QuanLyKhoHang.enums.ReceiptType;
 import fit.iuh.edu.vn.QuanLyKhoHang.service.ReceiptService;
@@ -47,7 +47,7 @@ public class ReceiptController {
     @PostMapping
     public ResponseEntity<ApiResponse<ReceiptResponse>> createReceipt(
             @Valid @RequestBody ReceiptRequest req,
-            @AuthenticationPrincipal User currentUser) {
+            @AuthenticationPrincipal Employee currentUser) {
         ReceiptResponse response = receiptService.createReceipt(req, currentUser);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok("Tạo phiếu kho thành công", response));
@@ -58,7 +58,7 @@ public class ReceiptController {
     public ResponseEntity<ApiResponse<ReceiptResponse>> approveReceipt(
             @PathVariable Long id,
             @RequestBody(required = false) ApprovalRequest req,
-            @AuthenticationPrincipal User currentUser) {
+            @AuthenticationPrincipal Employee currentUser) {
         String note = (req != null) ? req.getNote() : null;
         ReceiptResponse response = receiptService.approveReceipt(id, note, currentUser);
         return ResponseEntity.ok(ApiResponse.ok("Phê duyệt phiếu kho thành công", response));
@@ -69,7 +69,7 @@ public class ReceiptController {
     public ResponseEntity<ApiResponse<ReceiptResponse>> rejectReceipt(
             @PathVariable Long id,
             @RequestBody(required = false) ApprovalRequest req,
-            @AuthenticationPrincipal User currentUser) {
+            @AuthenticationPrincipal Employee currentUser) {
         String note = (req != null) ? req.getNote() : null;
         ReceiptResponse response = receiptService.rejectReceipt(id, note, currentUser);
         return ResponseEntity.ok(ApiResponse.ok("Từ chối phiếu kho thành công", response));
@@ -78,7 +78,7 @@ public class ReceiptController {
     @DeleteMapping("/{id}")
     public ResponseEntity<ApiResponse<Void>> deleteReceipt(
             @PathVariable Long id,
-            @AuthenticationPrincipal User currentUser) {
+            @AuthenticationPrincipal Employee currentUser) {
         receiptService.deleteReceipt(id, currentUser);
         return ResponseEntity.ok(ApiResponse.ok("Xóa phiếu thành công", null));
     }

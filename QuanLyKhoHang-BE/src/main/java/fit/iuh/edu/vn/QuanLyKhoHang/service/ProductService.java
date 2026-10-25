@@ -3,8 +3,8 @@ package fit.iuh.edu.vn.QuanLyKhoHang.service;
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.product.ProductRequest;
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.product.ProductResponse;
 import fit.iuh.edu.vn.QuanLyKhoHang.entity.Category;
+import fit.iuh.edu.vn.QuanLyKhoHang.entity.Employee;
 import fit.iuh.edu.vn.QuanLyKhoHang.entity.Product;
-import fit.iuh.edu.vn.QuanLyKhoHang.entity.User;
 import fit.iuh.edu.vn.QuanLyKhoHang.enums.ProductStatus;
 import fit.iuh.edu.vn.QuanLyKhoHang.exception.BadRequestException;
 import fit.iuh.edu.vn.QuanLyKhoHang.exception.ResourceNotFoundException;
@@ -21,12 +21,10 @@ public class ProductService {
 
     private final ProductRepository productRepository;
     private final CategoryRepository categoryRepository;
-    private final AuditLogService auditLogService;
 
-    public ProductService(ProductRepository productRepository, CategoryRepository categoryRepository, AuditLogService auditLogService) {
+    public ProductService(ProductRepository productRepository, CategoryRepository categoryRepository) {
         this.productRepository = productRepository;
         this.categoryRepository = categoryRepository;
-        this.auditLogService = auditLogService;
     }
 
     public List<ProductResponse> getAllProducts(String keyword, Long categoryId, ProductStatus status) {
@@ -61,7 +59,7 @@ public class ProductService {
     }
 
     @Transactional
-    public ProductResponse createProduct(ProductRequest req, User currentUser) {
+    public ProductResponse createProduct(ProductRequest req, Employee currentUser) {
         if (productRepository.existsBySku(req.getSku())) {
             throw new BadRequestException("Mã SKU '" + req.getSku() + "' đã tồn tại trong hệ thống");
         }
@@ -70,25 +68,23 @@ public class ProductService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy danh mục với ID: " + req.getCategoryId()));
 
         Product product = Product.builder()
-                .sku(req.getSku().toUpperCase().trim())
-                .name(req.getName())
+                .productCode(req.getSku().toUpperCase().trim())
+                .productName(req.getName())
                 .category(category)
-                .requireImei(req.isRequireImei())
+                .unit("Cái")
                 .stock(0)
-                .importPrice(req.getImportPrice())
-                .status(req.getStatus() != null ? req.getStatus() : ProductStatus.DANG_BAN)
-                .description(req.getDescription())
+                .unitPrice(req.getImportPrice() != null ? req.getImportPrice() : java.math.BigDecimal.ZERO)
+                .barcode(req.getSku().toUpperCase().trim())
+                .active(req.getStatus() == null || req.getStatus() == ProductStatus.DANG_BAN)
                 .build();
+        product.setRequireImei(req.isRequireImei());
 
         Product saved = productRepository.save(product);
-        auditLogService.log(currentUser, "THEM_SAN_PHAM", "PRODUCT", saved.getId(),
-                "Thêm mới sản phẩm " + saved.getName() + " (SKU: " + saved.getSku() + ")");
-
         return mapToResponse(saved);
     }
 
     @Transactional
-    public ProductResponse updateProduct(Long id, ProductRequest req, User currentUser) {
+    public ProductResponse updateProduct(Long id, ProductRequest req, Employee currentUser) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm với ID: " + id));
 
@@ -105,25 +101,18 @@ public class ProductService {
         product.setRequireImei(req.isRequireImei());
         product.setImportPrice(req.getImportPrice());
         product.setStatus(req.getStatus());
-        product.setDescription(req.getDescription());
 
         Product saved = productRepository.save(product);
-        auditLogService.log(currentUser, "SUA_SAN_PHAM", "PRODUCT", saved.getId(),
-                "Cập nhật thông tin sản phẩm " + saved.getName());
-
         return mapToResponse(saved);
     }
 
     @Transactional
-    public ProductResponse updateStatus(Long id, ProductStatus status, User currentUser) {
+    public ProductResponse updateStatus(Long id, ProductStatus status, Employee currentUser) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm với ID: " + id));
 
         product.setStatus(status);
         Product saved = productRepository.save(product);
-        auditLogService.log(currentUser, "DOI_TRANG_THAI_SP", "PRODUCT", saved.getId(),
-                "Đổi trạng thái sản phẩm " + saved.getName() + " thành " + status);
-
         return mapToResponse(saved);
     }
 
@@ -138,7 +127,6 @@ public class ProductService {
                 .stock(p.getStock())
                 .importPrice(p.getImportPrice())
                 .status(p.getStatus())
-                .description(p.getDescription())
                 .createdAt(p.getCreatedAt())
                 .updatedAt(p.getUpdatedAt())
                 .build();

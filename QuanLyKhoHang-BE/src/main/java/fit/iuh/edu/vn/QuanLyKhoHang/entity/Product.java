@@ -1,8 +1,11 @@
 package fit.iuh.edu.vn.QuanLyKhoHang.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import fit.iuh.edu.vn.QuanLyKhoHang.enums.ProductStatus;
+import fit.iuh.edu.vn.QuanLyKhoHang.enums.TrackingType;
 import jakarta.persistence.*;
 import lombok.*;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
@@ -13,53 +16,105 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-@com.fasterxml.jackson.annotation.JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class Product {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "product_id")
     private Long id;
 
-    @Column(unique = true, nullable = false, length = 50)
-    private String sku;
+    @Column(name = "product_code", unique = true, nullable = false, length = 50)
+    private String productCode;
 
-    @Column(nullable = false)
-    private String name;
+    @Column(name = "product_name", nullable = false)
+    private String productName;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "category_id")
+    @JoinColumn(name = "category_id", nullable = false)
     private Category category;
 
-    @Column(nullable = false)
+    @Column(nullable = false, length = 50)
     @Builder.Default
-    private boolean requireImei = true;
+    private String unit = "Cái";
 
-    @Column(nullable = false)
+    @Enumerated(EnumType.STRING)
+    @Column(name = "tracking_type", nullable = false, length = 30)
+    @Builder.Default
+    private TrackingType trackingType = TrackingType.SERIAL;
+
+    @Column(name = "unit_price", precision = 15, scale = 2, nullable = false)
+    @Builder.Default
+    private BigDecimal unitPrice = BigDecimal.ZERO;
+
+    @Column(unique = true, length = 100)
+    private String barcode;
+
+    @Column(name = "is_active", nullable = false)
+    @Builder.Default
+    private boolean active = true;
+
+    // Optional stock quantity cache for fast retrieval in inventory UI
+    @Column(name = "stock", nullable = false)
     @Builder.Default
     private Integer stock = 0;
 
-    private BigDecimal importPrice;
-
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    @Builder.Default
-    private ProductStatus status = ProductStatus.DANG_BAN;
-
-    private String description;
-
-    @Column(updatable = false)
+    @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;
 
     @PrePersist
     protected void onCreate() {
-        createdAt = LocalDateTime.now();
+        if (createdAt == null) {
+            createdAt = LocalDateTime.now();
+        }
         updatedAt = LocalDateTime.now();
     }
 
     @PreUpdate
     protected void onUpdate() {
         updatedAt = LocalDateTime.now();
+    }
+
+    // Backward-compatibility aliases
+    public String getSku() {
+        return productCode;
+    }
+
+    public void setSku(String sku) {
+        this.productCode = sku;
+    }
+
+    public String getName() {
+        return productName;
+    }
+
+    public void setName(String name) {
+        this.productName = name;
+    }
+
+    public boolean isRequireImei() {
+        return trackingType == TrackingType.SERIAL;
+    }
+
+    public void setRequireImei(boolean requireImei) {
+        this.trackingType = requireImei ? TrackingType.SERIAL : TrackingType.QUANTITY;
+    }
+
+    public BigDecimal getImportPrice() {
+        return unitPrice;
+    }
+
+    public void setImportPrice(BigDecimal importPrice) {
+        this.unitPrice = importPrice;
+    }
+
+    public ProductStatus getStatus() {
+        return active ? ProductStatus.DANG_BAN : ProductStatus.NGUNG_BAN;
+    }
+
+    public void setStatus(ProductStatus status) {
+        this.active = (status == ProductStatus.DANG_BAN);
     }
 }

@@ -9,8 +9,16 @@ import java.util.Optional;
 
 @Repository
 public interface SupplierRepository extends JpaRepository<Supplier, Long> {
-    Optional<Supplier> findByCode(String code);
-    boolean existsByCode(String code);
+    Optional<Supplier> findBySupplierCode(String supplierCode);
+    boolean existsBySupplierCode(String supplierCode);
     List<Supplier> findByActiveTrue();
-    List<Supplier> findByNameContainingIgnoreCase(String name);
+    List<Supplier> findBySupplierNameContainingIgnoreCase(String supplierName);
+
+    // Compatibility methods
+    default Optional<Supplier> findByCode(String code) {
+        return findBySupplierCode(code);
+    }
+    default boolean existsByCode(String code) {
+        return existsBySupplierCode(code);
+    }
 }

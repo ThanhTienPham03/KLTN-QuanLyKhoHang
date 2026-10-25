@@ -1284,18 +1284,9 @@ export default function App() {
           {/* TAB: DASHBOARD */}
           {activeTab === 'dashboard' && (
             <div className="space-y-6">
-              <div className="flex justify-between items-center">
-                <div>
-                  <h2 className="text-2xl font-bold text-slate-800">Tổng quan hệ thống kho</h2>
-                  <p className="text-sm text-slate-500 mt-0.5">Số liệu cập nhật theo thời gian thực tại kho trung tâm.</p>
-                </div>
-                <button
-                  onClick={() => setActiveTab('import')}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl text-sm font-semibold shadow-lg shadow-emerald-600/20 transition-all flex items-center space-x-2 cursor-pointer"
-                >
-                  <ArrowDownRight className="w-4 h-4" />
-                  <span>Tạo phiếu nhập kho</span>
-                </button>
+              <div>
+                <h2 className="text-2xl font-bold text-slate-800">Tổng quan hệ thống kho</h2>
+                <p className="text-sm text-slate-500 mt-0.5">Số liệu cập nhật theo thời gian thực tại kho trung tâm.</p>
               </div>
 
               {/* Stat Cards */}
