@@ -13,7 +13,8 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
           ticket.status === 'Đã duyệt' ||
           ticket.status === 'Đã nhập kho' ||
           ticket.status === 'Đã xuất kho' ||
-          ticket.status === 'DA_DUYET';
+          ticket.status === 'DA_DUYET' ||
+          ticket.rawStatus === 'DA_DUYET';
 
         if (isApproved && ticket.items) {
           const itemInTicket = ticket.items.find((it) => it.sku === prod.sku);

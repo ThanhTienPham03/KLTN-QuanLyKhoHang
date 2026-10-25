@@ -16,7 +16,7 @@ function AddEditModal({ product, categories, onClose, onSave }) {
     requireImei: product ? product.requireImei : true,
     importPrice: product?.importPrice || '',
     description: product?.description || '',
-    status: product?.status || 'DANG_BAN',
+    status: product?.status || 'MOI',
   });
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
@@ -73,7 +73,7 @@ function AddEditModal({ product, categories, onClose, onSave }) {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div>
               <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: '#64748b', marginBottom: 6, textTransform: 'uppercase' }}>
-                Danh mục
+                Nhóm hàng
               </label>
               <select
                 className="select-dark"
@@ -89,7 +89,7 @@ function AddEditModal({ product, categories, onClose, onSave }) {
 
             <div>
               <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: '#64748b', marginBottom: 6, textTransform: 'uppercase' }}>
-                Giá nhập tiêu chuẩn (₫)
+                Giá (₫)
               </label>
               <input
                 className="input-dark"
@@ -179,7 +179,8 @@ export default function Products({ search }) {
       showToast('Chỉ Quản lý kho mới có quyền đổi trạng thái sản phẩm!', 'warning');
       return;
     }
-    const newStatus = p.status === 'DANG_BAN' ? 'NGUNG_BAN' : 'DANG_BAN';
+    const newStatus = (p.status === 'DANG_BAN') ? 'NGUNG_BAN' : 'DANG_BAN';
+    const statusText = newStatus === 'DANG_BAN' ? (p.status === 'MOI' ? 'Mở bán' : 'Mở bán lại') : 'Ngừng bán';
     try {
       await productApi.updateStatus(p.id, newStatus);
       showToast(`Đã chuyển trạng thái ${p.name} sang ${newStatus === 'DANG_BAN' ? 'Đang bán' : 'Ngừng bán'}`);
@@ -255,26 +256,23 @@ export default function Products({ search }) {
         <table className="table-dark">
           <thead>
             <tr>
-              <th>Mã SKU</th>
+              <th>Mã</th>
               <th>Tên sản phẩm</th>
-              <th>Danh mục</th>
-              <th>Yêu cầu IMEI</th>
-              <th style={{ textAlign: 'center' }}>Tồn kho</th>
-              <th style={{ textAlign: 'right' }}>Giá nhập bình quân</th>
+              <th>Nhóm hàng</th>
               <th style={{ textAlign: 'center' }}>Trạng thái</th>
+              <th style={{ textAlign: 'right' }}>Giá</th>
               {isManager && <th style={{ textAlign: 'center' }}>Thao tác</th>}
             </tr>
           </thead>
           <tbody>
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={isManager ? 8 : 7} style={{ textAlign: 'center', padding: '36px 0', color: '#64748b' }}>
+                <td colSpan={isManager ? 6 : 5} style={{ textAlign: 'center', padding: '36px 0', color: '#64748b' }}>
                   Không tìm thấy sản phẩm nào phù hợp
                 </td>
               </tr>
             ) : (
               filtered.map(p => {
-                const isLow = (p.stock || 0) <= 5;
                 const isActive = p.status === 'DANG_BAN';
 
                 return (
@@ -295,40 +293,18 @@ export default function Products({ search }) {
                         {p.categoryName || 'Chung'}
                       </span>
                     </td>
-                    <td>
-                      {p.requireImei ? (
-                        <span style={{ fontSize: 11.5, color: '#34d399', fontWeight: 600 }}>Có (Serial/IMEI)</span>
-                      ) : (
-                        <span style={{ fontSize: 11.5, color: '#64748b' }}>Không</span>
-                      )}
-                    </td>
-                    <td style={{ textAlign: 'center' }}>
-                      <span style={{
-                        fontWeight: 800, fontSize: 14,
-                        color: isLow ? '#fb7185' : '#34d399',
-                        padding: '2px 8px', borderRadius: 6,
-                        background: isLow ? 'rgba(244,63,94,.12)' : 'rgba(16,185,129,.12)',
-                      }}>
-                        {p.stock ?? 0}
-                      </span>
-                      {isLow && (
-                        <div style={{ fontSize: 10, color: '#fb7185', marginTop: 2, fontWeight: 600 }}>
-                          Sắp hết
-                        </div>
-                      )}
-                    </td>
-                    <td style={{ textAlign: 'right', fontWeight: 600, color: '#e2e8f0' }}>
-                      {formatVND(p.importPrice)}
-                    </td>
                     <td style={{ textAlign: 'center' }}>
                       <button
                         onClick={() => handleToggleStatus(p)}
-                        className={`badge ${isActive ? 'badge-success' : 'badge-danger'}`}
+                        className={`badge ${p.status === 'MOI' ? 'badge-primary' : isActive ? 'badge-success' : 'badge-danger'}`}
                         style={{ border: 'none', cursor: isManager ? 'pointer' : 'default', padding: '4px 10px' }}
                         title={isManager ? "Bấm để đổi trạng thái" : ""}
                       >
-                        {isActive ? 'Đang bán' : 'Ngừng bán'}
+                        {p.status === 'MOI' ? '✨ Mới' : isActive ? 'Đang bán' : 'Ngừng bán'}
                       </button>
+                    </td>
+                    <td style={{ textAlign: 'right', fontWeight: 600, color: '#e2e8f0' }}>
+                      {formatVND(p.importPrice || p.price)}
                     </td>
                     {isManager && (
                       <td style={{ textAlign: 'center' }}>

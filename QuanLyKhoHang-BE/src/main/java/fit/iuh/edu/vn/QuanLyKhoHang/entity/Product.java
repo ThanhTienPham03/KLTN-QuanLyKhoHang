@@ -59,6 +59,9 @@ public class Product {
     @Builder.Default
     private Integer stock = 0;
 
+    @Column(columnDefinition = "TEXT")
+    private String description;
+
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 
@@ -115,6 +118,6 @@ public class Product {
     }
 
     public void setStatus(ProductStatus status) {
-        this.active = (status == ProductStatus.DANG_BAN);
+        this.active = (status == ProductStatus.DANG_BAN || status == ProductStatus.MOI);
     }
 }

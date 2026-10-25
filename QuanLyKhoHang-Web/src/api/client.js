@@ -36,12 +36,15 @@ export async function request(endpoint, options = {}) {
     }
 
     if (!response.ok) {
-      if (response.status === 401) {
+      if (
+        response.status === 401 ||
+        (response.status === 403 && (!token || (data && typeof data === 'object' && (data.status === 401 || data.message?.includes('hết hạn') || data.message?.includes('đăng nhập')))))
+      ) {
         localStorage.removeItem('techwms_token');
         localStorage.removeItem('techwms_user');
         window.dispatchEvent(new Event('techwms_logout'));
       }
-      const errMsg = (data && data.message) || response.statusText || 'Có lỗi xảy ra từ máy chủ';
+      const errMsg = (data && data.message) || (response.status === 403 ? 'Bạn không có quyền thực hiện thao tác này (403 Forbidden)' : response.statusText) || 'Có lỗi xảy ra từ máy chủ';
       const error = new Error(errMsg);
       error.status = response.status;
       error.data = data;

@@ -28,7 +28,7 @@ public class ProductRequest {
     private BigDecimal importPrice;
 
     @Builder.Default
-    private ProductStatus status = ProductStatus.DANG_BAN;
+    private ProductStatus status = ProductStatus.MOI;
 
     private String description;
 }

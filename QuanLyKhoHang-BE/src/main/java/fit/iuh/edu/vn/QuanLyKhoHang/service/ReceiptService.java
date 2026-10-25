@@ -2,11 +2,14 @@ package fit.iuh.edu.vn.QuanLyKhoHang.service;
 
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.receipt.*;
 import fit.iuh.edu.vn.QuanLyKhoHang.entity.Employee;
+import fit.iuh.edu.vn.QuanLyKhoHang.enums.ImeiStatus;
 import fit.iuh.edu.vn.QuanLyKhoHang.enums.ReceiptStatus;
 import fit.iuh.edu.vn.QuanLyKhoHang.enums.ReceiptType;
 import fit.iuh.edu.vn.QuanLyKhoHang.exception.BadRequestException;
 import fit.iuh.edu.vn.QuanLyKhoHang.exception.ResourceNotFoundException;
+import fit.iuh.edu.vn.QuanLyKhoHang.repository.ProductSerialRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -14,18 +17,22 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 @Service
+@Transactional(readOnly = true)
 public class ReceiptService {
 
     private final GoodsReceiptService goodsReceiptService;
     private final GoodsIssueService goodsIssueService;
     private final ProductSerialService productSerialService;
+    private final ProductSerialRepository productSerialRepository;
 
     public ReceiptService(GoodsReceiptService goodsReceiptService,
                           GoodsIssueService goodsIssueService,
-                          ProductSerialService productSerialService) {
+                          ProductSerialService productSerialService,
+                          ProductSerialRepository productSerialRepository) {
         this.goodsReceiptService = goodsReceiptService;
         this.goodsIssueService = goodsIssueService;
         this.productSerialService = productSerialService;
+        this.productSerialRepository = productSerialRepository;
     }
 
     public List<ReceiptResponse> getAllReceipts(ReceiptType type, ReceiptStatus status) {
@@ -127,6 +134,35 @@ public class ReceiptService {
         return productSerialService.getAvailableSerials(productId);
     }
 
+    public List<ImeiSerialResponse> getAllImeiSerials() {
+        return productSerialRepository.findAll().stream().map(i -> {
+            String supplierName = "Kho trung tâm";
+            if (i.getReceiptDetail() != null && i.getReceiptDetail().getGoodsReceipt() != null && i.getReceiptDetail().getGoodsReceipt().getSupplier() != null) {
+                supplierName = i.getReceiptDetail().getGoodsReceipt().getSupplier().getSupplierName();
+            }
+
+            String displayStatus = "Trong kho";
+            if (i.getStatus() == ImeiStatus.PENDING_IN || i.getStatus() == ImeiStatus.PENDING_OUT) {
+                displayStatus = "Chờ duyệt";
+            } else if (i.getStatus() == ImeiStatus.EXPORTED) {
+                displayStatus = "Đã xuất";
+            }
+
+            return ImeiSerialResponse.builder()
+                    .id(i.getId())
+                    .imei(i.getSerialNumber())
+                    .sku(i.getProduct() != null ? i.getProduct().getSku() : "")
+                    .name(i.getProduct() != null ? i.getProduct().getName() : "")
+                    .category(i.getProduct() != null && i.getProduct().getCategory() != null ? i.getProduct().getCategory().getName() : "Thiết bị")
+                    .supplier(supplierName)
+                    .status(displayStatus)
+                    .rawStatus(i.getStatus() != null ? i.getStatus().name() : "")
+                    .createdAt(i.getCreatedAt())
+                    .build();
+        }).collect(Collectors.toList());
+    }
+
+    @Transactional
     public ReceiptResponse createReceipt(ReceiptRequest req, Employee currentUser) {
         if (req.getType() == ReceiptType.NHAP_KHO) {
             GoodsReceiptRequest grReq = GoodsReceiptRequest.builder()
@@ -153,6 +189,7 @@ public class ReceiptService {
         return getReceiptById(r.getId());
     }
 
+    @Transactional
     public ReceiptResponse approveReceipt(Long id, String note, Employee currentUser) {
         try {
             GoodsReceiptResponse r = goodsReceiptService.confirmReceipt(id, currentUser);
@@ -163,6 +200,7 @@ public class ReceiptService {
         }
     }
 
+    @Transactional
     public ReceiptResponse rejectReceipt(Long id, String note, Employee currentUser) {
         try {
             GoodsReceiptResponse r = goodsReceiptService.cancelReceipt(id);
@@ -173,6 +211,7 @@ public class ReceiptService {
         }
     }
 
+    @Transactional
     public void deleteReceipt(Long id, Employee currentUser) {
         try {
             goodsReceiptService.cancelReceipt(id);
