@@ -2,7 +2,7 @@ package fit.iuh.edu.vn.QuanLyKhoHang.service;
 
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.auth.LoginRequest;
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.auth.LoginResponse;
-import fit.iuh.edu.vn.QuanLyKhoHang.entity.User;
+import fit.iuh.edu.vn.QuanLyKhoHang.entity.Employee;
 import fit.iuh.edu.vn.QuanLyKhoHang.exception.BadRequestException;
 import fit.iuh.edu.vn.QuanLyKhoHang.security.JwtUtils;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -15,37 +15,33 @@ public class AuthService {
 
     private final AuthenticationManager authenticationManager;
     private final JwtUtils jwtUtils;
-    private final AuditLogService auditLogService;
 
-    public AuthService(AuthenticationManager authenticationManager, JwtUtils jwtUtils, AuditLogService auditLogService) {
+    public AuthService(AuthenticationManager authenticationManager, JwtUtils jwtUtils) {
         this.authenticationManager = authenticationManager;
         this.jwtUtils = jwtUtils;
-        this.auditLogService = auditLogService;
     }
 
     public LoginResponse login(LoginRequest request) {
+        String identifier = request.getUsername().trim();
         Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(request.getUsername().trim().toLowerCase(), request.getPassword())
+                new UsernamePasswordAuthenticationToken(identifier, request.getPassword())
         );
 
-        User user = (User) authentication.getPrincipal();
-        if (!user.isActive()) {
+        Employee employee = (Employee) authentication.getPrincipal();
+        if (!employee.isEnabled()) {
             throw new BadRequestException("Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên!");
         }
 
-        String token = jwtUtils.generateToken(user);
-
-        auditLogService.log(user, "DANG_NHAP", "USER", user.getId(),
-                "Đăng nhập hệ thống thành công");
+        String token = jwtUtils.generateToken(employee);
 
         return LoginResponse.builder()
                 .token(token)
                 .type("Bearer")
-                .id(user.getId())
-                .username(user.getUsername())
-                .fullName(user.getFullName())
-                .email(user.getEmail())
-                .role(user.getRole())
+                .id(employee.getId())
+                .username(employee.getEmployeeCode())
+                .fullName(employee.getFullName())
+                .email(employee.getEmail())
+                .role(employee.getRole())
                 .build();
     }
 }

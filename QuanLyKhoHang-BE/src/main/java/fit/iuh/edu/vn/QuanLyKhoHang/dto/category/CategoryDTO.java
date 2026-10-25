@@ -11,6 +11,7 @@ import java.time.LocalDateTime;
 @Builder
 public class    CategoryDTO {
     private Long id;
+    private String code;
 
     @NotBlank(message = "Tên danh mục không được để trống")
     private String name;

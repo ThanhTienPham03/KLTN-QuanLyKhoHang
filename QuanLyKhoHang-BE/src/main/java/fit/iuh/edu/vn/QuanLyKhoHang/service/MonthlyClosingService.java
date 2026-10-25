@@ -1,0 +1,108 @@
+package fit.iuh.edu.vn.QuanLyKhoHang.service;
+
+import fit.iuh.edu.vn.QuanLyKhoHang.entity.*;
+import fit.iuh.edu.vn.QuanLyKhoHang.enums.ClosingStatus;
+import fit.iuh.edu.vn.QuanLyKhoHang.enums.TransactionType;
+import fit.iuh.edu.vn.QuanLyKhoHang.exception.BadRequestException;
+import fit.iuh.edu.vn.QuanLyKhoHang.repository.*;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.*;
+
+@Service
+public class MonthlyClosingService {
+
+    private final MonthlyClosingRepository monthlyClosingRepository;
+    private final ProductRepository productRepository;
+    private final InventoryTransactionRepository inventoryTransactionRepository;
+
+    public MonthlyClosingService(MonthlyClosingRepository monthlyClosingRepository,
+                                 ProductRepository productRepository,
+                                 InventoryTransactionRepository inventoryTransactionRepository) {
+        this.monthlyClosingRepository = monthlyClosingRepository;
+        this.productRepository = productRepository;
+        this.inventoryTransactionRepository = inventoryTransactionRepository;
+    }
+
+    public List<MonthlyClosing> getAllClosings() {
+        return monthlyClosingRepository.findAll();
+    }
+
+    public Optional<MonthlyClosing> getClosing(Integer year, Integer month) {
+        return monthlyClosingRepository.findByYearAndMonthWithDetails(year, month);
+    }
+
+    public boolean isMonthClosed(Integer year, Integer month) {
+        return monthlyClosingRepository.existsByClosingYearAndClosingMonth(year, month);
+    }
+
+    @Transactional
+    public MonthlyClosing closeMonth(Integer year, Integer month, String note, Employee closedBy) {
+        if (monthlyClosingRepository.existsByClosingYearAndClosingMonth(year, month)) {
+            throw new BadRequestException("Kỳ kho tháng " + month + "/" + year + " đã được chốt sổ trước đó!");
+        }
+
+        LocalDateTime startDate = LocalDateTime.of(year, month, 1, 0, 0, 0);
+        LocalDateTime endDate = startDate.plusMonths(1);
+
+        // Tìm kỳ chốt sổ tháng trước để lấy tồn đầu kỳ
+        int prevMonth = (month == 1) ? 12 : month - 1;
+        int prevYear = (month == 1) ? year - 1 : year;
+        Optional<MonthlyClosing> prevClosingOpt = monthlyClosingRepository.findByYearAndMonthWithDetails(prevYear, prevMonth);
+        Map<Long, Integer> prevOpeningMap = new HashMap<>();
+        if (prevClosingOpt.isPresent()) {
+            for (MonthlyClosingDetail prevDetail : prevClosingOpt.get().getDetails()) {
+                prevOpeningMap.put(prevDetail.getProduct().getId(), prevDetail.getClosingQuantity());
+            }
+        }
+
+        String closingCode = String.format("CLOSING-%04d%02d", year, month);
+
+        MonthlyClosing closing = MonthlyClosing.builder()
+                .closingCode(closingCode)
+                .closingMonth(month)
+                .closingYear(year)
+                .closedBy(closedBy)
+                .status(ClosingStatus.CLOSED)
+                .closedAt(LocalDateTime.now())
+                .note(note)
+                .details(new ArrayList<>())
+                .build();
+
+        List<Product> products = productRepository.findAll();
+
+        for (Product product : products) {
+            int openingQty = prevOpeningMap.getOrDefault(product.getId(), 0);
+
+            Integer received = inventoryTransactionRepository.sumQuantityByProductAndTypeAndDateRange(
+                    product.getId(), TransactionType.RECEIPT, startDate, endDate);
+            int totalReceived = (received != null) ? Math.abs(received) : 0;
+
+            Integer issued = inventoryTransactionRepository.sumQuantityByProductAndTypeAndDateRange(
+                    product.getId(), TransactionType.ISSUE, startDate, endDate);
+            int totalIssued = (issued != null) ? Math.abs(issued) : 0;
+
+            int closingQty = openingQty + totalReceived - totalIssued;
+            BigDecimal unitPrice = product.getUnitPrice() != null ? product.getUnitPrice() : BigDecimal.ZERO;
+            BigDecimal closingValue = unitPrice.multiply(BigDecimal.valueOf(closingQty));
+
+            MonthlyClosingDetail detail = MonthlyClosingDetail.builder()
+                    .monthlyClosing(closing)
+                    .product(product)
+                    .openingQuantity(openingQty)
+                    .totalReceived(totalReceived)
+                    .totalIssued(totalIssued)
+                    .closingQuantity(closingQty)
+                    .closingValue(closingValue)
+                    .build();
+
+            closing.getDetails().add(detail);
+        }
+
+        return monthlyClosingRepository.save(closing);
+    }
+}

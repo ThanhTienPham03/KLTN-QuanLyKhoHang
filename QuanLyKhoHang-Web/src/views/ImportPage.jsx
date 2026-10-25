@@ -21,10 +21,12 @@ import {
   Boxes,
   ScanBarcode,
   ArrowRight,
+  ArrowLeft,
   Send,
   Zap,
   Smartphone,
-  AlertCircle
+  AlertCircle,
+  X
 } from 'lucide-react';
 
 export default function ImportPage({
@@ -39,14 +41,14 @@ export default function ImportPage({
   currentUser,
   isManager = false
 }) {
-  // Chế độ xem: 'create' (Lập phiếu nhập mới - B1) | 'enter_imei' (NV nạp mã IMEI - B3) | 'history' (Lịch sử)
-  const [subTab, setSubTab] = useState('create');
+  // Chế độ xem: 'history' (Lịch sử) | 'enter_imei' (NV nạp mã IMEI - B3)
+  const [subTab, setSubTab] = useState('history');
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
 
   // Form Lập phiếu nhập (Bước 1: Chỉ chọn sản phẩm và số lượng)
   const [selectedSupplier, setSelectedSupplier] = useState(
     suppliers[0]?.name || 'Công ty TNHH Apple Việt Nam'
   );
-  const [customerInfo, setCustomerInfo] = useState('');
   const [selectedSku, setSelectedSku] = useState(products[0]?.sku || '');
   const [importQty, setImportQty] = useState(1);
   const [importNote, setImportNote] = useState('');
@@ -61,10 +63,6 @@ export default function ImportPage({
   const [imeiInput, setImeiInput] = useState('');
   // Lưu tạm các mặt hàng đang nạp IMEI của phiếu đang chọn: map từ ticketId -> items
   const [ticketItemsMap, setTicketItemsMap] = useState({});
-
-  const isCustomerBuyback =
-    selectedSupplier?.toLowerCase().includes('khách hàng') ||
-    selectedSupplier?.toLowerCase().includes('kh');
 
   const selectedProduct = useMemo(() => {
     return products.find((p) => p.sku === selectedSku) || products[0];
@@ -99,11 +97,7 @@ export default function ImportPage({
       return;
     }
 
-    const sup = isCustomerBuyback
-      ? customerInfo.trim()
-        ? `Mua lại KH: ${customerInfo.trim()}`
-        : 'Thu mua từ khách hàng'
-      : selectedSupplier;
+    const sup = selectedSupplier;
 
     setPendingItems((prev) => {
       const existingIndex = prev.findIndex((item) => item.sku === selectedProduct.sku);
@@ -167,24 +161,21 @@ export default function ImportPage({
     }
 
     if (onSaveReceipt) {
-      const sup = isCustomerBuyback
-        ? customerInfo.trim()
-          ? `Mua KH: ${customerInfo.trim()}`
-          : 'Thu mua từ khách hàng'
-        : selectedSupplier;
-
       onSaveReceipt({
         type: 'import',
-        supplierName: sup,
+        supplierName: selectedSupplier,
         note: importNote,
         items: pendingItems
       });
 
       setPendingItems([]);
       setImportNote('');
-      setCustomerInfo('');
+      setIsCreateModalOpen(false);
+      setSubTab('history');
     } else if (showAlert) {
       showAlert('Đã lưu và gửi phiếu nhập chờ Quản lý duyệt số lượng (Bước 1)!');
+      setIsCreateModalOpen(false);
+      setSubTab('history');
     }
   };
 
@@ -396,25 +387,21 @@ export default function ImportPage({
             </div>
             <div>
               <h2 className="text-xl font-bold text-slate-800">Quản Lý &amp; Lập Phiếu Nhập Kho</h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Nhà cung cấp &rarr; NV lập phiếu số lượng &rarr; QL duyệt &rarr; NV nạp IMEI &rarr; QL duyệt lại &rarr; Tồn kho tăng.
-              </p>
             </div>
           </div>
         </div>
 
-        {/* 3 Tab chuyển đổi */}
+        {/* Các Tab danh sách */}
         <div className="flex bg-slate-100 p-1.5 rounded-xl border border-slate-200 text-xs font-semibold">
           <button
             type="button"
-            onClick={() => setSubTab('create')}
-            className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center space-x-1.5 ${subTab === 'create'
+            onClick={() => setSubTab('history')}
+            className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center space-x-1.5 ${subTab === 'history'
               ? 'bg-white text-emerald-700 shadow-sm font-bold'
               : 'text-slate-600 hover:text-slate-900'
               }`}
           >
-            <span>📝 1. Lập phiếu nhập</span>
-            {totalQuantity > 0 && <span className="bg-emerald-100 text-emerald-800 text-[10px] px-1.5 py-0.2 rounded-full font-bold">({totalQuantity})</span>}
+            <span>📋 Lịch sử phiếu ({importTickets.length})</span>
           </button>
 
           <button
@@ -432,248 +419,208 @@ export default function ImportPage({
               </span>
             )}
           </button>
-
-          <button
-            type="button"
-            onClick={() => setSubTab('history')}
-            className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center space-x-1.5 ${subTab === 'history'
-              ? 'bg-white text-emerald-700 shadow-sm font-bold'
-              : 'text-slate-600 hover:text-slate-900'
-              }`}
-          >
-            <span>📋 Lịch sử phiếu ({importTickets.length})</span>
-          </button>
         </div>
       </div>
 
-      {/* ===================== NỘI DUNG 1: LẬP PHIẾU NHẬP MỚI (BƯỚC 1) ===================== */}
-      {subTab === 'create' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* CỘT TRÁI (5 cols): KHAI BÁO NHÀ CUNG CẤP & CHỌN SẢN PHẨM + SỐ LƯỢNG */}
-          <div className="lg:col-span-5 space-y-4">
-            <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-4">
-              <h3 className="font-bold text-slate-800 text-xs uppercase tracking-wider flex items-center justify-between border-b border-slate-100 pb-3">
-                <span className="flex items-center space-x-1.5">
-                  <Building2 className="w-4 h-4 text-emerald-600" />
-                  <span>1. Nguồn hàng &amp; Nhà cung cấp</span>
-                </span>
-                <span className="text-[11px] font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
-                  Bước 1: Khai báo số lượng
-                </span>
-              </h3>
+      {/* ===================== MODAL: TẠO PHIẾU NHẬP KHO ===================== */}
+      {isCreateModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 md:p-6 overflow-y-auto">
+          <div className="bg-slate-100 border border-slate-200 rounded-3xl max-w-6xl w-full max-h-[92vh] overflow-y-auto shadow-2xl p-5 md:p-7 space-y-5 relative animate-in fade-in zoom-in-95 duration-200">
+            {/* Header Modal */}
+            <div className="flex justify-between items-center pb-3 border-b border-slate-200 bg-white -m-5 md:-m-7 p-5 md:p-7 mb-5 rounded-t-3xl">
+              <div className="flex items-center space-x-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-md shadow-emerald-500/20">
+                  <ArrowDownRight className="w-6 h-6" />
+                </div>
+                <div>
+                  <h2 className="text-lg md:text-xl font-bold text-slate-800">Tạo Phiếu Nhập Kho</h2>
+                  <p className="text-xs text-slate-500">
+                    Khai báo thông tin nguồn hàng và chi tiết sản phẩm cần nhập kho
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsCreateModalOpen(false)}
+                className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-rose-100 hover:text-rose-600 text-slate-500 flex items-center justify-center cursor-pointer transition"
+                title="Đóng bảng"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Chọn Nhà cung cấp / Đối tác *
-                </label>
-                <select
-                  value={selectedSupplier}
-                  onChange={(e) => setSelectedSupplier(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 cursor-pointer"
-                >
-                  <optgroup label="🏢 Nhà phân phối / Hãng chính thức">
-                    {suppliers
-                      .filter((s) => !s.id?.includes('KH') && !s.name?.toLowerCase().includes('khách hàng'))
-                      .map((s) => (
+            {/* BẢNG DUY NHẤT: THÔNG TIN PHIẾU NHẬP & HÀNG HÓA */}
+            <div className="space-y-4">
+              {/* 1. THÔNG TIN CHUNG PHIẾU NHẬP */}
+              <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                  <h3 className="font-bold text-slate-800 text-xs uppercase tracking-wider flex items-center space-x-1.5">
+                    <Building2 className="w-4 h-4 text-emerald-600" />
+                    <span>1. Thông tin chung phiếu nhập</span>
+                  </h3>
+                  <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
+                    Khai báo số lượng
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                  {/* Mã phiếu nhập */}
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Mã phiếu nhập (Tự động sinh)
+                    </label>
+                    <div className="relative">
+                      <input
+                        type="text"
+                        disabled
+                        value="#PNK-TỰ-ĐỘNG"
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono font-bold text-slate-600 cursor-not-allowed"
+                      />
+                      <span className="absolute right-2.5 top-2 text-[9px] bg-emerald-100 text-emerald-700 font-bold px-1.5 py-0.5 rounded">
+                        Auto
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Người lập phiếu */}
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Người lập phiếu
+                    </label>
+                    <div className="flex items-center space-x-1.5 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700">
+                      <UserCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span className="truncate">{currentUser?.name || 'Nguyễn Quang Thạch'} ({currentUser?.role || 'Kho vận'})</span>
+                    </div>
+                  </div>
+
+                  {/* Chọn Nhà cung cấp */}
+                  <div className="md:col-span-2">
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Nhà cung cấp / Đối tác <span className="text-rose-500">*</span>
+                    </label>
+                    <select
+                      value={selectedSupplier}
+                      onChange={(e) => setSelectedSupplier(e.target.value)}
+                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 cursor-pointer shadow-2xs"
+                    >
+                      {suppliers.map((s) => (
                         <option key={s.id} value={s.name}>
                           {s.name} ({s.id})
                         </option>
                       ))}
-                  </optgroup>
-                  <optgroup label="👤 Thu mua từ khách hàng">
-                    <option value="Thu mua từ khách hàng (Thu cũ đổi mới)">
-                      👤 Thu mua từ khách hàng (Thu cũ đổi mới / Mua lại máy cũ)
-                    </option>
-                  </optgroup>
-                </select>
-              </div>
-
-              {isCustomerBuyback && (
-                <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 space-y-1.5">
-                  <label className="text-xs font-bold text-emerald-900 flex items-center space-x-1">
-                    <UserCheck className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Thông tin khách hàng bán máy:</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={customerInfo}
-                    onChange={(e) => setCustomerInfo(e.target.value)}
-                    placeholder="VD: Anh Nam - 0988 123 456"
-                    className="w-full bg-white border border-emerald-300 rounded-lg px-3 py-1.5 text-xs text-slate-800 outline-none focus:border-emerald-500"
-                  />
-                </div>
-              )}
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Ghi chú phiếu nhập</label>
-                <input
-                  type="text"
-                  value={importNote}
-                  onChange={(e) => setImportNote(e.target.value)}
-                  placeholder="VD: Nhập lô hàng đợt 1 tháng 10, nguyên seal..."
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 outline-none focus:border-emerald-500"
-                />
-              </div>
-            </div>
-
-            {/* Khối chọn sản phẩm và nhập số lượng */}
-            <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-4">
-              <h3 className="font-bold text-slate-800 text-xs uppercase tracking-wider flex items-center space-x-1.5 border-b border-slate-100 pb-3">
-                <Boxes className="w-4 h-4 text-emerald-600" />
-                <span>2. Chọn sản phẩm &amp; Nhập số lượng</span>
-              </h3>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Sản phẩm nhập *</label>
-                <select
-                  value={selectedSku}
-                  onChange={(e) => setSelectedSku(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-emerald-500 cursor-pointer"
-                >
-                  {products.map((p) => (
-                    <option key={p.sku} value={p.sku}>
-                      {p.name} (Tồn hiện tại: {p.stock})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {selectedProduct && (
-                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs flex justify-between items-center">
-                  <div>
-                    <span className="text-[10px] uppercase font-bold tracking-wider text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded">
-                      {selectedProduct.category}
-                    </span>
-                    <p className="font-bold text-slate-800 mt-1">{selectedProduct.name}</p>
-                    <p className="text-[11px] font-mono text-slate-400 mt-0.5">SKU: {selectedProduct.sku}</p>
+                    </select>
                   </div>
-                  <div className="text-right">
-                    <span className="text-[11px] text-slate-400">Tồn kho hiện tại:</span>
-                    <p className="text-sm font-bold text-slate-800">{selectedProduct.stock} chiếc</p>
+
+                  {/* Ghi chú phiếu nhập */}
+                  <div className="md:col-span-4">
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Ghi chú phiếu nhập / Chứng từ hóa đơn
+                    </label>
+                    <input
+                      type="text"
+                      value={importNote}
+                      onChange={(e) => setImportNote(e.target.value)}
+                      placeholder="VD: Nhập lô hàng đợt 1 tháng 10, nguyên seal, kèm hóa đơn GTGT số #123456..."
+                      className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-xs text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+                    />
                   </div>
                 </div>
-              )}
+              </div>
 
-              {/* Form nhập số lượng */}
-              <form onSubmit={handleAddProductToReceipt} className="space-y-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Số lượng nhập (chiếc) *
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <div className="flex items-center border border-slate-200 rounded-xl overflow-hidden bg-white shadow-2xs">
-                      <button
-                        type="button"
-                        onClick={() => setImportQty((prev) => Math.max(1, prev - 1))}
-                        className="px-3 py-2 bg-slate-50 hover:bg-slate-100 text-slate-600 font-bold border-r border-slate-200 transition text-sm cursor-pointer"
-                      >
-                        -
-                      </button>
-                      <input
-                        type="number"
-                        min="1"
-                        required
-                        value={importQty}
-                        onChange={(e) => setImportQty(Math.max(1, parseInt(e.target.value, 10) || 1))}
-                        className="w-20 text-center py-2 text-sm font-bold text-emerald-700 outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setImportQty((prev) => prev + 1)}
-                        className="px-3 py-2 bg-slate-50 hover:bg-slate-100 text-slate-600 font-bold border-l border-slate-200 transition text-sm cursor-pointer"
-                      >
-                        +
-                      </button>
-                    </div>
-
-                    {/* Phím tắt số lượng */}
-                    <div className="flex gap-1">
-                      {[10, 50, 100].map((q) => (
-                        <button
-                          key={q}
-                          type="button"
-                          onClick={() => setImportQty(q)}
-                          className="px-2 py-1.5 bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200 border border-slate-200 text-slate-600 rounded-lg text-xs font-semibold transition cursor-pointer"
-                        >
-                          +{q}
-                        </button>
-                      ))}
-                    </div>
-
-                    <button
-                      type="submit"
-                      className="flex-1 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs transition shadow-md shadow-emerald-600/20 flex items-center justify-center space-x-1.5 cursor-pointer"
-                    >
-                      <Plus className="w-4 h-4" />
-                      <span>Thêm</span>
-                    </button>
-                  </div>
-                  <p className="text-[11px] text-slate-400 mt-2">
-                    * Ở bước này chỉ khai báo số lượng để Quản lý duyệt chủ trương. Mã IMEI sẽ được nạp ở Bước 3.
+              {/* 2. CHỌN SẢN PHẨM & DANH SÁCH HÀNG HÓA */}
+              <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-slate-100 pb-3">
+                  <h3 className="font-bold text-slate-800 text-xs uppercase tracking-wider flex items-center space-x-1.5">
+                    <Boxes className="w-4 h-4 text-emerald-600" />
+                    <span>2. Chi tiết hàng hóa trong phiếu nhập</span>
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Tổng cộng: <b className="text-emerald-600 font-bold text-sm">{totalQuantity} chiếc</b> ({pendingItems.length} sản phẩm)
                   </p>
                 </div>
-              </form>
-            </div>
-          </div>
 
-          {/* CỘT PHẢI (7 cols): DANH SÁCH SẢN PHẨM TRONG PHIẾU NHẬP ĐANG LẬP */}
-          <div className="lg:col-span-7">
-            <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col justify-between h-full space-y-4">
-              <div>
-                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-slate-100 pb-4">
-                  <div>
-                    <h3 className="font-bold text-slate-800 text-sm uppercase tracking-wider">
-                      Hàng hóa trong phiếu nhập
-                    </h3>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      Tổng số lượng: <b className="text-emerald-600 text-sm">{totalQuantity} chiếc</b> ({pendingItems.length} sản phẩm)
-                    </p>
-                  </div>
-
-                  {/* Nút hành động Lưu & Gửi duyệt */}
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => showAlert && showAlert('Đã xuất bản nháp phiếu nhập PDF!')}
-                      className="px-3 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold transition cursor-pointer flex items-center space-x-1"
-                    >
-                      <FileText className="w-3.5 h-3.5 text-slate-500" />
-                      <span>In phiếu</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleSubmitImportReceipt}
-                      disabled={isMonthLocked || pendingItems.length === 0}
-                      className={`px-4 py-2 font-bold rounded-xl text-xs transition shadow-md flex items-center space-x-1.5 cursor-pointer ${isMonthLocked || pendingItems.length === 0
-                        ? 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none'
-                        : 'bg-blue-600 hover:bg-blue-700 text-white shadow-blue-600/20'
-                        }`}
-                    >
-                      <Send className="w-4 h-4" />
-                      <span>Lưu &amp; Gửi QL duyệt số lượng (Bước 1)</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Tóm tắt số lượng theo sản phẩm */}
-                {pendingItems.length > 0 && (
-                  <div className="my-3 flex flex-wrap gap-2">
-                    {pendingItems.map((item) => (
-                      <span
-                        key={item.sku}
-                        className="bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs px-2.5 py-1 rounded-lg font-semibold flex items-center space-x-1.5"
+                {/* Thanh thêm sản phẩm nhanh */}
+                <form onSubmit={handleAddProductToReceipt} className="bg-slate-50/80 p-3.5 rounded-xl border border-slate-200 space-y-3">
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                    {/* Chọn sản phẩm */}
+                    <div className="md:col-span-6">
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        Sản phẩm nhập *
+                      </label>
+                      <select
+                        value={selectedSku}
+                        onChange={(e) => setSelectedSku(e.target.value)}
+                        className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-emerald-500 cursor-pointer"
                       >
-                        <span>{item.name}:</span>
-                        <span className="font-bold bg-white text-emerald-700 px-1.5 py-0.2 rounded border border-emerald-200">
-                          +{item.qty} chiếc
-                        </span>
-                      </span>
-                    ))}
-                  </div>
-                )}
+                        {products.map((p) => (
+                          <option key={p.sku} value={p.sku}>
+                            {p.name} (Tồn hiện tại: {p.stock} chiếc)
+                          </option>
+                        ))}
+                      </select>
+                    </div>
 
-                {/* Bảng danh sách sản phẩm trong phiếu nhập */}
-                <div className="overflow-x-auto mt-3">
+                    {/* Số lượng */}
+                    <div className="md:col-span-4">
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        Số lượng nhập (chiếc) *
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <div className="flex items-center border border-slate-200 rounded-xl overflow-hidden bg-white shadow-2xs">
+                          <button
+                            type="button"
+                            onClick={() => setImportQty((prev) => Math.max(1, prev - 1))}
+                            className="px-2.5 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-600 font-bold border-r border-slate-200 transition text-xs cursor-pointer"
+                          >
+                            -
+                          </button>
+                          <input
+                            type="number"
+                            min="1"
+                            required
+                            value={importQty}
+                            onChange={(e) => setImportQty(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                            className="w-14 text-center py-1.5 text-xs font-bold text-emerald-700 outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setImportQty((prev) => prev + 1)}
+                            className="px-2.5 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-600 font-bold border-l border-slate-200 transition text-xs cursor-pointer"
+                          >
+                            +
+                          </button>
+                        </div>
+
+                        <div className="flex gap-1">
+                          {[10, 50, 100].map((q) => (
+                            <button
+                              key={q}
+                              type="button"
+                              onClick={() => setImportQty(q)}
+                              className="px-2 py-1.5 bg-white hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200 border border-slate-200 text-slate-600 rounded-lg text-xs font-semibold transition cursor-pointer"
+                            >
+                              +{q}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Nút thêm */}
+                    <div className="md:col-span-2">
+                      <button
+                        type="submit"
+                        className="w-full px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs transition shadow-md shadow-emerald-600/20 flex items-center justify-center space-x-1.5 cursor-pointer whitespace-nowrap active:scale-95"
+                      >
+                        <Plus className="w-4 h-4" />
+                        <span>Thêm vào phiếu</span>
+                      </button>
+                    </div>
+                  </div>
+                </form>
+
+                {/* Bảng danh sách hàng hóa trong phiếu nhập */}
+                <div className="overflow-x-auto rounded-xl border border-slate-200">
                   <table className="w-full text-left text-sm border-collapse">
                     <thead className="bg-slate-50 text-slate-500 text-xs uppercase font-semibold">
                       <tr>
@@ -681,7 +628,6 @@ export default function ImportPage({
                         <th className="p-3">Sản phẩm &amp; SKU</th>
                         <th className="p-3">Danh mục</th>
                         <th className="p-3 text-center">Số lượng nhập</th>
-                        <th className="p-3">Nguồn nhập / NCC</th>
                         <th className="p-3 text-right">Xóa</th>
                       </tr>
                     </thead>
@@ -722,9 +668,6 @@ export default function ImportPage({
                             </div>
                             <span className="text-[10px] text-slate-400 ml-1.5 font-medium">chiếc</span>
                           </td>
-                          <td className="p-3 text-xs text-slate-600 truncate max-w-[140px]">
-                            {item.supplier}
-                          </td>
                           <td className="p-3 text-right">
                             <button
                               type="button"
@@ -739,8 +682,8 @@ export default function ImportPage({
                       ))}
                       {pendingItems.length === 0 && (
                         <tr>
-                          <td colSpan={6} className="p-10 text-center text-slate-400 text-xs">
-                            Chưa có sản phẩm nào trong phiếu nhập này. Hãy chọn sản phẩm và nhập số lượng ở cột bên trái.
+                          <td colSpan={5} className="p-8 text-center text-slate-400 text-xs">
+                            Chưa có sản phẩm nào trong phiếu nhập này. Hãy chọn sản phẩm và bấm "+ Thêm vào phiếu" ở trên.
                           </td>
                         </tr>
                       )}
@@ -749,16 +692,40 @@ export default function ImportPage({
                 </div>
               </div>
 
-              {pendingItems.length > 0 && (
-                <div className="border-t border-slate-100 pt-3 flex flex-col sm:flex-row justify-between items-start sm:items-center text-xs text-slate-500 gap-2">
-                  <span>
-                    Phiếu gồm <b>{pendingItems.length}</b> mặt hàng với tổng cộng <b>{totalQuantity}</b> chiếc.
-                  </span>
-                  <span className="font-semibold text-blue-600 flex items-center">
-                    <Check className="w-4 h-4 mr-1" /> Sau khi QL duyệt số lượng &rarr; Chuyển sang nạp IMEI (Bước 3)
-                  </span>
+              {/* FOOTER BẢNG */}
+              <div className="flex flex-col sm:flex-row justify-between items-center gap-3 pt-3 border-t border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setIsCreateModalOpen(false)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 text-xs font-bold transition cursor-pointer"
+                >
+                  Hủy bỏ
+                </button>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => showAlert && showAlert('Đã xuất bản nháp phiếu nhập PDF!')}
+                    className="px-3.5 py-2.5 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold transition cursor-pointer flex items-center space-x-1"
+                  >
+                    <FileText className="w-3.5 h-3.5 text-slate-500" />
+                    <span>In phiếu</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSubmitImportReceipt}
+                    disabled={isMonthLocked || pendingItems.length === 0}
+                    className={`px-5 py-2.5 font-bold rounded-xl text-xs transition shadow-md flex items-center space-x-2 cursor-pointer ${
+                      isMonthLocked || pendingItems.length === 0
+                        ? 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none'
+                        : 'bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white shadow-emerald-600/20'
+                    }`}
+                  >
+                    <Send className="w-4 h-4" />
+                    <span>Lưu &amp; Gửi QL duyệt số lượng</span>
+                  </button>
                 </div>
-              )}
+              </div>
             </div>
           </div>
         </div>
@@ -1089,11 +1056,11 @@ export default function ImportPage({
               </p>
             </div>
             <button
-              onClick={() => setSubTab('create')}
+              onClick={() => setIsCreateModalOpen(true)}
               className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-sm flex items-center space-x-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              <span>Tạo phiếu nhập mới</span>
+              <span>Tạo phiếu nhập kho</span>
             </button>
           </div>
 

@@ -36,12 +36,18 @@ public class CategoryService {
     @Transactional
     public CategoryDTO createCategory(CategoryDTO dto) {
         String cleanName = dto.getName().trim();
-        if (categoryRepository.existsByName(cleanName)) {
+        if (categoryRepository.existsByCategoryName(cleanName)) {
             throw new BadRequestException("Tên danh mục '" + cleanName + "' đã tồn tại");
         }
+        String code = (dto.getCode() != null && !dto.getCode().trim().isEmpty())
+                ? dto.getCode().trim().toUpperCase()
+                : ("CAT-" + System.currentTimeMillis() % 100000);
+
         Category category = Category.builder()
-                .name(cleanName)
+                .categoryCode(code)
+                .categoryName(cleanName)
                 .description(dto.getDescription())
+                .active(true)
                 .build();
         return mapToDTO(categoryRepository.save(category));
     }
@@ -52,12 +58,15 @@ public class CategoryService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy danh mục với ID: " + id));
 
         String cleanName = dto.getName().trim();
-        if (!category.getName().equalsIgnoreCase(cleanName) && categoryRepository.existsByName(cleanName)) {
+        if (!category.getCategoryName().equalsIgnoreCase(cleanName) && categoryRepository.existsByCategoryName(cleanName)) {
             throw new BadRequestException("Tên danh mục '" + cleanName + "' đã tồn tại");
         }
 
-        category.setName(cleanName);
+        category.setCategoryName(cleanName);
         category.setDescription(dto.getDescription());
+        if (dto.getCode() != null) {
+            category.setCategoryCode(dto.getCode().trim().toUpperCase());
+        }
         return mapToDTO(categoryRepository.save(category));
     }
 
@@ -69,17 +78,16 @@ public class CategoryService {
         if (category.getProducts() != null && !category.getProducts().isEmpty()) {
             throw new BadRequestException("Không thể xóa danh mục đang có chứa sản phẩm");
         }
-
         categoryRepository.delete(category);
     }
 
     private CategoryDTO mapToDTO(Category c) {
         return CategoryDTO.builder()
                 .id(c.getId())
-                .name(c.getName())
+                .code(c.getCategoryCode())
+                .name(c.getCategoryName())
                 .description(c.getDescription())
                 .productCount(c.getProducts() != null ? c.getProducts().size() : 0)
-                .createdAt(c.getCreatedAt())
                 .build();
     }
 }

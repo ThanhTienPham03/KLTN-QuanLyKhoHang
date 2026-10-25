@@ -1,0 +1,33 @@
+package fit.iuh.edu.vn.QuanLyKhoHang.repository;
+
+import fit.iuh.edu.vn.QuanLyKhoHang.entity.GoodsIssue;
+import fit.iuh.edu.vn.QuanLyKhoHang.enums.ReceiptStatus;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+
+@Repository
+public interface GoodsIssueRepository extends JpaRepository<GoodsIssue, Long> {
+
+    Optional<GoodsIssue> findByIssueCode(String issueCode);
+    boolean existsByIssueCode(String issueCode);
+
+    List<GoodsIssue> findByStatusOrderByIssueDateDesc(ReceiptStatus status);
+    List<GoodsIssue> findAllByOrderByIssueDateDesc();
+
+    @Query("SELECT i FROM GoodsIssue i " +
+           "LEFT JOIN FETCH i.createdBy " +
+           "LEFT JOIN FETCH i.confirmedBy " +
+           "LEFT JOIN FETCH i.details d " +
+           "LEFT JOIN FETCH d.product " +
+           "WHERE i.id = :id")
+    Optional<GoodsIssue> findByIdWithDetails(@Param("id") Long id);
+
+    @Query("SELECT COUNT(i) FROM GoodsIssue i WHERE i.issueDate >= :startOfDay AND i.issueDate < :endOfDay")
+    long countByDate(@Param("startOfDay") LocalDateTime startOfDay, @Param("endOfDay") LocalDateTime endOfDay);
+}

@@ -5,9 +5,9 @@ import fit.iuh.edu.vn.QuanLyKhoHang.dto.auth.LoginRequest;
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.auth.LoginResponse;
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.common.ApiResponse;
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.user.UserResponse;
-import fit.iuh.edu.vn.QuanLyKhoHang.entity.User;
+import fit.iuh.edu.vn.QuanLyKhoHang.entity.Employee;
 import fit.iuh.edu.vn.QuanLyKhoHang.service.AuthService;
-import fit.iuh.edu.vn.QuanLyKhoHang.service.UserService;
+import fit.iuh.edu.vn.QuanLyKhoHang.service.EmployeeService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -18,11 +18,11 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
 
     private final AuthService authService;
-    private final UserService userService;
+    private final EmployeeService employeeService;
 
-    public AuthController(AuthService authService, UserService userService) {
+    public AuthController(AuthService authService, EmployeeService employeeService) {
         this.authService = authService;
-        this.userService = userService;
+        this.employeeService = employeeService;
     }
 
     @PostMapping("/login")
@@ -32,15 +32,15 @@ public class AuthController {
     }
 
     @GetMapping("/me")
-    public ResponseEntity<ApiResponse<UserResponse>> getCurrentUser(@AuthenticationPrincipal User user) {
-        return ResponseEntity.ok(ApiResponse.ok(userService.mapToResponse(user)));
+    public ResponseEntity<ApiResponse<UserResponse>> getCurrentUser(@AuthenticationPrincipal Employee employee) {
+        return ResponseEntity.ok(ApiResponse.ok(employeeService.mapToResponse(employee)));
     }
 
     @PostMapping("/change-password")
     public ResponseEntity<ApiResponse<Void>> changePassword(
-            @AuthenticationPrincipal User user,
+            @AuthenticationPrincipal Employee employee,
             @Valid @RequestBody ChangePasswordRequest request) {
-        userService.changePassword(user, request);
+        employeeService.changePassword(employee, request);
         return ResponseEntity.ok(ApiResponse.ok("Đổi mật khẩu thành công", null));
     }
 }

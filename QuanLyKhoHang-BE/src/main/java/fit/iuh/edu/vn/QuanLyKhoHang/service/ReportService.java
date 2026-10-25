@@ -2,20 +2,13 @@ package fit.iuh.edu.vn.QuanLyKhoHang.service;
 
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.report.DashboardStatsDTO;
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.report.InventoryReportDTO;
-import fit.iuh.edu.vn.QuanLyKhoHang.entity.Product;
-import fit.iuh.edu.vn.QuanLyKhoHang.entity.Receipt;
-import fit.iuh.edu.vn.QuanLyKhoHang.entity.ReceiptDetail;
+import fit.iuh.edu.vn.QuanLyKhoHang.entity.*;
 import fit.iuh.edu.vn.QuanLyKhoHang.enums.ReceiptStatus;
-import fit.iuh.edu.vn.QuanLyKhoHang.enums.ReceiptType;
-import fit.iuh.edu.vn.QuanLyKhoHang.repository.ProductRepository;
-import fit.iuh.edu.vn.QuanLyKhoHang.repository.ReceiptRepository;
-import fit.iuh.edu.vn.QuanLyKhoHang.repository.SupplierRepository;
-import fit.iuh.edu.vn.QuanLyKhoHang.repository.UserRepository;
+import fit.iuh.edu.vn.QuanLyKhoHang.repository.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -24,67 +17,66 @@ import java.util.List;
 public class ReportService {
 
     private final ProductRepository productRepository;
-    private final ReceiptRepository receiptRepository;
+    private final GoodsReceiptRepository goodsReceiptRepository;
+    private final GoodsIssueRepository goodsIssueRepository;
     private final SupplierRepository supplierRepository;
-    private final UserRepository userRepository;
+    private final EmployeeRepository employeeRepository;
 
     public ReportService(ProductRepository productRepository,
-                         ReceiptRepository receiptRepository,
-                         SupplierRepository supplierRepository,
-                         UserRepository userRepository) {
+                          GoodsReceiptRepository goodsReceiptRepository,
+                          GoodsIssueRepository goodsIssueRepository,
+                          SupplierRepository supplierRepository,
+                          EmployeeRepository employeeRepository) {
         this.productRepository = productRepository;
-        this.receiptRepository = receiptRepository;
+        this.goodsReceiptRepository = goodsReceiptRepository;
+        this.goodsIssueRepository = goodsIssueRepository;
         this.supplierRepository = supplierRepository;
-        this.userRepository = userRepository;
+        this.employeeRepository = employeeRepository;
     }
 
     public DashboardStatsDTO getDashboardStats() {
-        LocalDate now = LocalDate.now();
-        int year = now.getYear();
-        int month = now.getMonthValue();
-
         long totalProducts = productRepository.count();
         long lowStockCount = productRepository.findLowStockProducts(10).size();
-        long pendingApprovals = receiptRepository.countByStatus(ReceiptStatus.CHO_DUYET);
+        long pendingReceipts = goodsReceiptRepository.findByStatusOrderByReceiptDateDesc(ReceiptStatus.CHO_DUYET).size();
+        long pendingIssues = goodsIssueRepository.findByStatusOrderByIssueDateDesc(ReceiptStatus.CHO_DUYET).size();
         long totalSuppliers = supplierRepository.count();
-        long totalUsers = userRepository.count();
+        long totalEmployees = employeeRepository.count();
 
-        List<Receipt> approvedThisMonth = receiptRepository.findApprovedByYearAndMonth(year, month);
+        List<GoodsReceipt> confirmedReceipts = goodsReceiptRepository.findByStatusOrderByReceiptDateDesc(ReceiptStatus.DA_DUYET);
+        List<GoodsIssue> confirmedIssues = goodsIssueRepository.findByStatusOrderByIssueDateDesc(ReceiptStatus.DA_DUYET);
 
         BigDecimal monthImportTotal = BigDecimal.ZERO;
-        BigDecimal monthExportTotal = BigDecimal.ZERO;
-        long monthImportCount = 0;
-        long monthExportCount = 0;
-
-        for (Receipt r : approvedThisMonth) {
-            BigDecimal receiptTotal = BigDecimal.ZERO;
+        for (GoodsReceipt r : confirmedReceipts) {
             if (r.getDetails() != null) {
-                for (ReceiptDetail d : r.getDetails()) {
-                    if (d.getUnitPrice() != null && d.getQuantity() != null) {
-                        receiptTotal = receiptTotal.add(d.getUnitPrice().multiply(BigDecimal.valueOf(d.getQuantity())));
+                for (GoodsReceiptDetail d : r.getDetails()) {
+                    if (d.getLineTotal() != null) {
+                        monthImportTotal = monthImportTotal.add(d.getLineTotal());
                     }
                 }
             }
+        }
 
-            if (r.getType() == ReceiptType.NHAP_KHO) {
-                monthImportTotal = monthImportTotal.add(receiptTotal);
-                monthImportCount++;
-            } else if (r.getType() == ReceiptType.XUAT_KHO) {
-                monthExportTotal = monthExportTotal.add(receiptTotal);
-                monthExportCount++;
+        BigDecimal monthExportTotal = BigDecimal.ZERO;
+        for (GoodsIssue i : confirmedIssues) {
+            if (i.getDetails() != null) {
+                for (GoodsIssueDetail d : i.getDetails()) {
+                    if (d.getLineTotal() != null) {
+                        monthExportTotal = monthExportTotal.add(d.getLineTotal());
+                    }
+                }
             }
         }
 
         return DashboardStatsDTO.builder()
                 .totalProducts(totalProducts)
                 .lowStockCount(lowStockCount)
-                .pendingApprovalCount(pendingApprovals)
+                .pendingApprovalCount(pendingReceipts + pendingIssues)
                 .totalSuppliers(totalSuppliers)
-                .totalUsers(totalUsers)
+                .totalUsers(totalEmployees)
                 .monthImportTotal(monthImportTotal)
                 .monthExportTotal(monthExportTotal)
-                .monthImportCount(monthImportCount)
-                .monthExportCount(monthExportCount)
+                .monthImportCount(confirmedReceipts.size())
+                .monthExportCount(confirmedIssues.size())
                 .build();
     }
 
@@ -93,15 +85,15 @@ public class ReportService {
         List<InventoryReportDTO> report = new ArrayList<>(products.size());
 
         for (Product p : products) {
-            BigDecimal price = p.getImportPrice() != null ? p.getImportPrice() : BigDecimal.ZERO;
+            BigDecimal price = p.getUnitPrice() != null ? p.getUnitPrice() : BigDecimal.ZERO;
             int stock = p.getStock() != null ? p.getStock() : 0;
             BigDecimal totalValue = price.multiply(BigDecimal.valueOf(stock));
 
             report.add(InventoryReportDTO.builder()
                     .productId(p.getId())
-                    .sku(p.getSku())
-                    .name(p.getName())
-                    .categoryName(p.getCategory() != null ? p.getCategory().getName() : "")
+                    .sku(p.getProductCode())
+                    .name(p.getProductName())
+                    .categoryName(p.getCategory() != null ? p.getCategory().getCategoryName() : "")
                     .stock(stock)
                     .importPrice(price)
                     .totalValue(totalValue)

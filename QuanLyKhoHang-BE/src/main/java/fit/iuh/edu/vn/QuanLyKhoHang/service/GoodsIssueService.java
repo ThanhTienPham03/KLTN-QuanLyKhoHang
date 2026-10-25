@@ -1,0 +1,264 @@
+package fit.iuh.edu.vn.QuanLyKhoHang.service;
+
+import fit.iuh.edu.vn.QuanLyKhoHang.dto.receipt.*;
+import fit.iuh.edu.vn.QuanLyKhoHang.entity.*;
+import fit.iuh.edu.vn.QuanLyKhoHang.enums.*;
+import fit.iuh.edu.vn.QuanLyKhoHang.exception.BadRequestException;
+import fit.iuh.edu.vn.QuanLyKhoHang.exception.ResourceNotFoundException;
+import fit.iuh.edu.vn.QuanLyKhoHang.repository.*;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+public class GoodsIssueService {
+
+    private final GoodsIssueRepository goodsIssueRepository;
+    private final ProductRepository productRepository;
+    private final ProductSerialRepository productSerialRepository;
+    private final InventoryTransactionRepository inventoryTransactionRepository;
+
+    public GoodsIssueService(GoodsIssueRepository goodsIssueRepository,
+                             ProductRepository productRepository,
+                             ProductSerialRepository productSerialRepository,
+                             InventoryTransactionRepository inventoryTransactionRepository) {
+        this.goodsIssueRepository = goodsIssueRepository;
+        this.productRepository = productRepository;
+        this.productSerialRepository = productSerialRepository;
+        this.inventoryTransactionRepository = inventoryTransactionRepository;
+    }
+
+    public List<GoodsIssueResponse> getAllIssues(ReceiptStatus status) {
+        List<GoodsIssue> list = (status != null)
+                ? goodsIssueRepository.findByStatusOrderByIssueDateDesc(status)
+                : goodsIssueRepository.findAllByOrderByIssueDateDesc();
+        return list.stream().map(this::mapToResponse).collect(Collectors.toList());
+    }
+
+    public GoodsIssueResponse getIssueById(Long id) {
+        GoodsIssue issue = goodsIssueRepository.findByIdWithDetails(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiếu xuất kho với ID: " + id));
+        return mapToResponse(issue);
+    }
+
+    @Transactional
+    public GoodsIssueResponse createIssue(GoodsIssueRequest req, Employee currentUser) {
+        String code = generateCode();
+
+        GoodsIssue issue = GoodsIssue.builder()
+                .issueCode(code)
+                .recipient(req.getRecipient())
+                .createdBy(currentUser)
+                .status(ReceiptStatus.CHO_DUYET)
+                .issueDate(LocalDateTime.now())
+                .note(req.getNote())
+                .details(new ArrayList<>())
+                .build();
+
+        for (ReceiptDetailRequest itemReq : req.getDetails()) {
+            Product product = productRepository.findById(itemReq.getProductId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm ID: " + itemReq.getProductId()));
+
+            if (product.getStock() < itemReq.getQuantity()) {
+                throw new BadRequestException("Sản phẩm '" + product.getProductName() +
+                        "' không đủ tồn kho để xuất (Tồn: " + product.getStock() +
+                        ", Yêu cầu: " + itemReq.getQuantity() + ")!");
+            }
+
+            BigDecimal unitCost = itemReq.getUnitPrice() != null ? itemReq.getUnitPrice() : product.getUnitPrice();
+            BigDecimal lineTotal = unitCost.multiply(BigDecimal.valueOf(itemReq.getQuantity()));
+
+            GoodsIssueDetail detail = GoodsIssueDetail.builder()
+                    .goodsIssue(issue)
+                    .product(product)
+                    .quantity(itemReq.getQuantity())
+                    .unitCost(unitCost)
+                    .lineTotal(lineTotal)
+                    .serials(new ArrayList<>())
+                    .build();
+
+            if (product.getTrackingType() == TrackingType.SERIAL) {
+                if (itemReq.getImeiSerials() == null || itemReq.getImeiSerials().size() != itemReq.getQuantity()) {
+                    throw new BadRequestException("Sản phẩm '" + product.getProductName() +
+                            "' yêu cầu chọn đúng " + itemReq.getQuantity() + " số Serial/IMEI để xuất!");
+                }
+
+                List<String> cleanSerials = itemReq.getImeiSerials().stream()
+                        .map(s -> s.trim().toUpperCase())
+                        .collect(Collectors.toList());
+
+                List<ProductSerial> serialEntities = productSerialRepository.findBySerialNumberIn(cleanSerials);
+                if (serialEntities.size() != cleanSerials.size()) {
+                    throw new BadRequestException("Có số Serial/IMEI không tìm thấy trong hệ thống!");
+                }
+
+                for (ProductSerial ps : serialEntities) {
+                    if (ps.getStatus() != ImeiStatus.IN_STOCK) {
+                        throw new BadRequestException("Serial/IMEI '" + ps.getSerialNumber() +
+                                "' hiện không có sẵn trong kho (Trạng thái: " + ps.getStatus() + ")!");
+                    }
+                    if (!ps.getProduct().getId().equals(product.getId())) {
+                        throw new BadRequestException("Serial/IMEI '" + ps.getSerialNumber() +
+                                "' không thuộc về sản phẩm '" + product.getProductName() + "'!");
+                    }
+
+                    // Tạm khóa Serial
+                    ps.setStatus(ImeiStatus.PENDING_OUT);
+                    ps.setIssueDetail(detail);
+                    detail.getSerials().add(ps);
+                }
+            }
+
+            issue.getDetails().add(detail);
+        }
+
+        GoodsIssue saved = goodsIssueRepository.save(issue);
+        return mapToResponse(saved);
+    }
+
+    @Transactional
+    public GoodsIssueResponse confirmIssue(Long id, Employee approver) {
+        GoodsIssue issue = goodsIssueRepository.findByIdWithDetails(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiếu xuất kho với ID: " + id));
+
+        if (issue.getStatus() != ReceiptStatus.CHO_DUYET) {
+            throw new BadRequestException("Chỉ có thể xác nhận phiếu đang ở trạng thái chờ duyệt!");
+        }
+
+        issue.setStatus(ReceiptStatus.DA_DUYET);
+        issue.setConfirmedBy(approver);
+        issue.setConfirmedAt(LocalDateTime.now());
+
+        for (GoodsIssueDetail detail : issue.getDetails()) {
+            Product product = detail.getProduct();
+
+            // Giảm số lượng tồn kho
+            if (product.getStock() < detail.getQuantity()) {
+                throw new BadRequestException("Không thể duyệt phiếu: Sản phẩm '" + product.getProductName() +
+                        "' không còn đủ tồn kho!");
+            }
+            product.setStock(product.getStock() - detail.getQuantity());
+            productRepository.save(product);
+
+            // Cập nhật trạng thái Serial sang EXPORTED
+            for (ProductSerial ps : detail.getSerials()) {
+                ps.setStatus(ImeiStatus.EXPORTED);
+                productSerialRepository.save(ps);
+
+                // Ghi nhận Thẻ kho cho Serial
+                InventoryTransaction itSerial = InventoryTransaction.builder()
+                        .product(product)
+                        .employee(approver)
+                        .issueDetail(detail)
+                        .serial(ps)
+                        .transactionType(TransactionType.ISSUE)
+                        .quantityChange(-1)
+                        .transactionDate(LocalDateTime.now())
+                        .referenceCode(issue.getIssueCode())
+                        .build();
+                inventoryTransactionRepository.save(itSerial);
+            }
+
+            if (product.getTrackingType() == TrackingType.QUANTITY) {
+                InventoryTransaction itQty = InventoryTransaction.builder()
+                        .product(product)
+                        .employee(approver)
+                        .issueDetail(detail)
+                        .transactionType(TransactionType.ISSUE)
+                        .quantityChange(-detail.getQuantity())
+                        .transactionDate(LocalDateTime.now())
+                        .referenceCode(issue.getIssueCode())
+                        .build();
+                inventoryTransactionRepository.save(itQty);
+            }
+        }
+
+        GoodsIssue saved = goodsIssueRepository.save(issue);
+        return mapToResponse(saved);
+    }
+
+    @Transactional
+    public GoodsIssueResponse cancelIssue(Long id) {
+        GoodsIssue issue = goodsIssueRepository.findByIdWithDetails(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiếu xuất kho với ID: " + id));
+
+        if (issue.getStatus() != ReceiptStatus.CHO_DUYET) {
+            throw new BadRequestException("Chỉ có thể từ chối phiếu đang ở trạng thái chờ duyệt!");
+        }
+
+        issue.setStatus(ReceiptStatus.TU_CHOI);
+
+        // Trả lại trạng thái IN_STOCK cho các Serial
+        for (GoodsIssueDetail detail : issue.getDetails()) {
+            for (ProductSerial ps : detail.getSerials()) {
+                ps.setStatus(ImeiStatus.IN_STOCK);
+                ps.setIssueDetail(null);
+                productSerialRepository.save(ps);
+            }
+            detail.getSerials().clear();
+        }
+
+        GoodsIssue saved = goodsIssueRepository.save(issue);
+        return mapToResponse(saved);
+    }
+
+    private String generateCode() {
+        LocalDate today = LocalDate.now();
+        String prefix = "PX-" + today.format(DateTimeFormatter.ofPattern("yyMMdd")) + "-";
+        long count = goodsIssueRepository.countByDate(today.atStartOfDay(), today.plusDays(1).atStartOfDay()) + 1;
+        return prefix + String.format("%04d", count);
+    }
+
+    private GoodsIssueResponse mapToResponse(GoodsIssue issue) {
+        BigDecimal totalAmount = BigDecimal.ZERO;
+        int totalQty = 0;
+
+        List<ReceiptDetailResponse> detailResponses = new ArrayList<>();
+        if (issue.getDetails() != null) {
+            for (GoodsIssueDetail d : issue.getDetails()) {
+                if (d.getLineTotal() != null) {
+                    totalAmount = totalAmount.add(d.getLineTotal());
+                }
+                totalQty += (d.getQuantity() != null ? d.getQuantity() : 0);
+
+                List<String> serials = (d.getSerials() != null)
+                        ? d.getSerials().stream().map(ProductSerial::getSerialNumber).collect(Collectors.toList())
+                        : Collections.emptyList();
+
+                detailResponses.add(ReceiptDetailResponse.builder()
+                        .id(d.getId())
+                        .productId(d.getProduct().getId())
+                        .productSku(d.getProduct().getProductCode())
+                        .productName(d.getProduct().getProductName())
+                        .quantity(d.getQuantity())
+                        .unitPrice(d.getUnitCost())
+                        .totalPrice(d.getLineTotal())
+                        .imeiSerials(serials)
+                        .build());
+            }
+        }
+
+        return GoodsIssueResponse.builder()
+                .id(issue.getId())
+                .issueCode(issue.getIssueCode())
+                .recipient(issue.getRecipient())
+                .createdById(issue.getCreatedBy() != null ? issue.getCreatedBy().getId() : null)
+                .createdByName(issue.getCreatedBy() != null ? issue.getCreatedBy().getFullName() : null)
+                .confirmedById(issue.getConfirmedBy() != null ? issue.getConfirmedBy().getId() : null)
+                .confirmedByName(issue.getConfirmedBy() != null ? issue.getConfirmedBy().getFullName() : null)
+                .status(issue.getStatus())
+                .issueDate(issue.getIssueDate())
+                .confirmedAt(issue.getConfirmedAt())
+                .note(issue.getNote())
+                .totalAmount(totalAmount)
+                .totalQuantity(totalQty)
+                .details(detailResponses)
+                .build();
+    }
+}
