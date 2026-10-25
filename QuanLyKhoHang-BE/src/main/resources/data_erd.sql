@@ -2,6 +2,8 @@
 -- SAMPLE DATA INITIALIZATION FOR ERD SCHEMA
 -- ====================================================================
 
+SET NAMES utf8mb4;
+
 -- 1. EMPLOYEES (Password for all: 123456)
 INSERT INTO employees (employee_id, employee_code, full_name, email, password_hash, role, is_active, created_at) VALUES
 (1, 'EMP001', 'Quản Trị Viên Kho', 'admin@techwms.vn', '$2a$10$yMPUEfwW9jsXS50tdjuSMOvi3MpnFZOstzC2MSLmsRAdwtJvZ1CyO', 'QUAN_LY_KHO', TRUE, NOW()),

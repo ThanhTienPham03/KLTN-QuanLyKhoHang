@@ -3,6 +3,7 @@
 -- ====================================================================
 
 SET FOREIGN_KEY_CHECKS = 0;
+SET NAMES utf8mb4;
 
 DROP TABLE IF EXISTS inventory_transactions;
 DROP TABLE IF EXISTS product_serials;

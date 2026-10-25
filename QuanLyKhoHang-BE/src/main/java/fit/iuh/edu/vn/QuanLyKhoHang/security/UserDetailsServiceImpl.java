@@ -18,10 +18,16 @@ public class UserDetailsServiceImpl implements UserDetailsService {
 
     @Override
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
-        String cleanUsername = username.trim();
+        String cleanUsername = username != null ? username.trim() : "";
+        if ("admin".equalsIgnoreCase(cleanUsername)) {
+            cleanUsername = "EMP001";
+        } else if ("nhanvien".equalsIgnoreCase(cleanUsername)) {
+            cleanUsername = "EMP002";
+        }
+        final String searchKey = cleanUsername;
         // Support finding by employeeCode or email
-        return employeeRepository.findByEmployeeCode(cleanUsername)
-                .or(() -> employeeRepository.findByEmail(cleanUsername.toLowerCase()))
+        return employeeRepository.findByEmployeeCode(searchKey)
+                .or(() -> employeeRepository.findByEmail(searchKey.toLowerCase()))
                 .orElseThrow(() -> new UsernameNotFoundException("Không tìm thấy nhân viên với mã hoặc email: " + username));
     }
 }

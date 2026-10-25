@@ -107,6 +107,13 @@ export default function AppProvider({ children }) {
         reportApi.getInventoryReport(),
       ]);
 
+      // Kiểm tra nếu token không hợp lệ hoặc đã hết hạn (401/403 trên API dùng chung)
+      if (prodRes.status === 'rejected' && (prodRes.reason?.status === 401 || prodRes.reason?.status === 403)) {
+        console.warn('Phiên đăng nhập không hợp lệ hoặc đã hết hạn (401/403). Đang chuyển về màn hình đăng nhập...');
+        logout();
+        return;
+      }
+
       if (prodRes.status === 'fulfilled' && Array.isArray(prodRes.value)) {
         const normalizedProducts = prodRes.value.map(p => {
           let displayStatus = 'stopped';
