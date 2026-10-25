@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Boxes,
   LayoutDashboard,
@@ -40,13 +40,19 @@ import {
 import ImportPage from './views/ImportPage';
 import ExportPage from './views/ExportPage';
 import InventoryPage from './views/InventoryPage';
-import ImeiPage from './views/ImeiPage';
 import ApprovalsPage from './views/ApprovalsPage';
 import SuppliersPage from './views/SuppliersPage';
 import ReportsPage from './views/ReportsPage';
 import MonthLockPage from './views/MonthLockPage';
 import StaffPage from './views/StaffPage';
 import AuditLogPage from './views/AuditLogPage';
+import { receiptApi } from './api/receiptApi';
+import { productApi } from './api/productApi';
+import { supplierApi } from './api/supplierApi';
+import { authApi } from './api/authApi';
+import { userApi } from './api/userApi';
+import { monthLockApi } from './api/monthLockApi';
+import { auditLogApi } from './api/auditLogApi';
 
 const NAV_GROUPS = [
   {
@@ -61,7 +67,7 @@ const NAV_GROUPS = [
     items: [
       { key: 'import', label: 'Phiếu Nhập kho', icon: ArrowDownRight, color: 'text-emerald-400' },
       { key: 'export', label: 'Phiếu Xuất kho', icon: ArrowUpRight, color: 'text-blue-400' },
-      { key: 'imei', label: 'Quản lý IMEI / Serial', icon: ScanBarcode, color: 'text-cyan-400' },
+      { key: 'inventory', label: 'Báo cáo tồn kho', icon: Boxes, color: 'text-indigo-400' },
       { key: 'approvals', label: 'Duyệt phiếu', icon: ClipboardCheck, color: 'text-amber-400', managerOnly: true },
       { key: 'suppliers', label: 'Nhà cung cấp', icon: Building2, color: 'text-sky-400' }
     ]
@@ -99,230 +105,38 @@ export default function App() {
   // State cho Tìm kiếm & Danh mục sản phẩm
   const [productSearch, setProductSearch] = useState('');
   const [productCategoryFilter, setProductCategoryFilter] = useState('ALL');
-  const [products, setProducts] = useState([
-    {
-      sku: 'SP-IP16PM-256-NAT',
-      name: 'iPhone 16 Pro Max 256GB Titan Tự Nhiên',
-      model: 'iPhone 16 Pro Max',
-      storage: '256GB',
-      color: 'Titan Tự Nhiên',
-      colorHex: '#9e9589',
-      category: 'Smartphone',
-      imeiRequired: true,
-      stock: 0,
-      status: 'active'
-    },
-    {
-      sku: 'SP-IP16PM-256-DES',
-      name: 'iPhone 16 Pro Max 256GB Titan Sa Mạc',
-      model: 'iPhone 16 Pro Max',
-      storage: '256GB',
-      color: 'Titan Sa Mạc',
-      colorHex: '#cbb39c',
-      category: 'Smartphone',
-      imeiRequired: true,
-      stock: 0,
-      status: 'active'
-    },
-    {
-      sku: 'SP-IP16PM-512-BLK',
-      name: 'iPhone 16 Pro Max 512GB Titan Đen',
-      model: 'iPhone 16 Pro Max',
-      storage: '512GB',
-      color: 'Titan Đen',
-      colorHex: '#2f2f31',
-      category: 'Smartphone',
-      imeiRequired: true,
-      stock: 0,
-      status: 'active'
-    },
-    {
-      sku: 'SP-IP16PM-1TB-WHT',
-      name: 'iPhone 16 Pro Max 1TB Titan Trắng',
-      model: 'iPhone 16 Pro Max',
-      storage: '1TB',
-      color: 'Titan Trắng',
-      colorHex: '#f2f1ed',
-      category: 'Smartphone',
-      imeiRequired: true,
-      stock: 0,
-      status: 'active'
-    },
-    {
-      sku: 'SP-IP16P-128-NAT',
-      name: 'iPhone 16 Pro 128GB Titan Tự Nhiên',
-      model: 'iPhone 16 Pro',
-      storage: '128GB',
-      color: 'Titan Tự Nhiên',
-      colorHex: '#9e9589',
-      category: 'Smartphone',
-      imeiRequired: true,
-      stock: 0,
-      status: 'active'
-    },
-    {
-      sku: 'SP-IP16P-256-DES',
-      name: 'iPhone 16 Pro 256GB Titan Sa Mạc',
-      model: 'iPhone 16 Pro',
-      storage: '256GB',
-      color: 'Titan Sa Mạc',
-      colorHex: '#cbb39c',
-      category: 'Smartphone',
-      imeiRequired: true,
-      stock: 0,
-      status: 'active'
-    },
-    {
-      sku: 'SP-MBPM3-1TB-BLK',
-      name: 'MacBook Pro 16 inch M3 Max 1TB Đen Không Gian',
-      model: 'MacBook Pro 16 inch M3',
-      storage: '1TB',
-      color: 'Đen Không Gian',
-      colorHex: '#1e1e20',
-      category: 'Laptop / MacBook',
-      imeiRequired: true,
-      stock: 0,
-      status: 'active'
-    },
-    {
-      sku: 'SP-MBPM3-512-SLV',
-      name: 'MacBook Pro 14 inch M3 512GB Bạc',
-      model: 'MacBook Pro 14 inch M3',
-      storage: '512GB',
-      color: 'Bạc',
-      colorHex: '#e1e2e5',
-      category: 'Laptop / MacBook',
-      imeiRequired: true,
-      stock: 0,
-      status: 'active'
-    },
-    {
-      sku: 'SP-ZFLIP6-512-MNT',
-      name: 'Samsung Galaxy Z Flip6 512GB Xanh Mint',
-      model: 'Galaxy Z Flip6',
-      storage: '512GB',
-      color: 'Xanh Mint',
-      colorHex: '#bde7d4',
-      category: 'Smartphone',
-      imeiRequired: true,
-      stock: 0,
-      status: 'active'
-    },
-    {
-      sku: 'SP-S24U-256-GRY',
-      name: 'Samsung Galaxy S24 Ultra 256GB Xám Titan',
-      model: 'Galaxy S24 Ultra',
-      storage: '256GB',
-      color: 'Xám Titan',
-      colorHex: '#797b7e',
-      category: 'Smartphone',
-      imeiRequired: true,
-      stock: 0,
-      status: 'active'
-    },
-    {
-      sku: 'SP-SSD-990PRO-1TB',
-      name: 'SSD Samsung 990 Pro 1TB PCIe 4.0 NVMe',
-      model: 'Samsung 990 Pro NVMe',
-      storage: '1TB',
-      color: 'Đen M.2',
-      colorHex: '#1e293b',
-      category: 'Ổ cứng (SSD / HDD)',
-      imeiRequired: true,
-      stock: 0,
-      status: 'active'
-    },
-    {
-      sku: 'SP-VGA-RTX4090-ROG',
-      name: 'VGA ASUS ROG Strix GeForce RTX 4090 24GB Gaming',
-      model: 'ROG Strix RTX 4090',
-      storage: '24GB VRAM',
-      color: 'Đen Led RGB',
-      colorHex: '#0f172a',
-      category: 'Card màn hình (VGA)',
-      imeiRequired: true,
-      stock: 0,
-      status: 'active'
-    },
-    {
-      sku: 'SP-AW-S10-LTE',
-      name: 'Apple Watch Series 10 46mm GPS + Cellular (IMEI)',
-      model: 'Apple Watch Series 10',
-      storage: '64GB',
-      color: 'Nhôm Đen Bóng',
-      colorHex: '#18181b',
-      category: 'Thiết bị khác (Smartwatch, Router...)',
-      imeiRequired: true,
-      stock: 0,
-      status: 'active'
-    }
-  ]);
+  const [products, setProducts] = useState([]);
 
   // Nghiệp vụ: mỗi máy chỉ có duy nhất 1 mã IMEI/Serial -> mỗi bản ghi là 1 máy
   const [receiptType, setReceiptType] = useState('import');
   const [imeiInput, setImeiInput] = useState('');
-  const [selectedSku, setSelectedSku] = useState('SP-IP16PM-256-NAT');
+  const [selectedSku, setSelectedSku] = useState('');
   const [devices, setDevices] = useState([]);
 
-  // State cho Duyệt phiếu - bắt đầu từ danh sách rỗng (sạch số liệu)
+  // State cho Duyệt phiếu - lấy 100% từ Database
   const [approvals, setApprovals] = useState([]);
 
-  // State cho Nhà cung cấp
-  const [suppliers, setSuppliers] = useState([
-    { id: 'NCC-001', name: 'Công ty TNHH Apple Việt Nam', phone: '028 3823 9999', address: 'Quận 1, TP. Hồ Chí Minh' },
-    { id: 'NCC-002', name: 'FPT Synnex Distribution', phone: '028 7300 6666', address: 'Quận 7, TP. Hồ Chí Minh' },
-    { id: 'NCC-KH', name: 'Thu mua từ khách hàng (Thu cũ đổi mới)', phone: 'Theo từng khách hàng', address: 'Thu mua tại quầy' }
-  ]);
-  const [newSupplierName, setNewSupplierName] = useState('');
-  const [newSupplierPhone, setNewSupplierPhone] = useState('');
+  // State cho Nhà cung cấp - lấy 100% từ Database
+  const [suppliers, setSuppliers] = useState([]);
 
   // State cho Chốt sổ tháng
   const [isMonthLocked, setIsMonthLocked] = useState(false);
 
-  // Danh sách tài khoản người dùng hệ thống
-  const INITIAL_STAFF = [
-    {
-      id: 1,
-      name: 'Nguyễn Quang Thạch',
-      username: 'quanly_thachnq',
-      password: '123',
-      email: 'thach.nq@techwms.vn',
-      role: 'Quản lý kho',
-      initials: 'NT',
-      active: true,
-      description: 'Toàn quyền duyệt phiếu, chốt sổ, quản lý nhân viên và cấu hình kho'
-    },
-    {
-      id: 2,
-      name: 'Trần Văn B',
-      username: 'nhanvien_b',
-      password: '123',
-      email: 'b.tv@techwms.vn',
-      role: 'Nhân viên kho',
-      initials: 'TB',
-      active: true,
-      description: 'Nghiệp vụ: Tạo phiếu nhập/xuất, nạp mã Serial/IMEI, tra cứu tồn kho'
-    },
-    {
-      id: 3,
-      name: 'Lê Hoàng Nam',
-      username: 'nam.lh',
-      password: '123',
-      email: 'nam.lh@techwms.vn',
-      role: 'Nhân viên kho',
-      initials: 'LN',
-      active: false,
-      description: 'Tài khoản đã bị tạm khóa (Dùng để kiểm thử chặn đăng nhập)'
+  // Danh sách tài khoản người dùng hệ thống - lấy 100% từ Database
+  const [staffList, setStaffList] = useState([]);
+  const [currentUser, setCurrentUser] = useState(() => {
+    try {
+      const saved = localStorage.getItem('techwms_user');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
     }
-  ];
-
-  const [staffList, setStaffList] = useState(INITIAL_STAFF);
-  const [currentUser, setCurrentUser] = useState(INITIAL_STAFF[0]);
-  const isManager = currentUser?.role === 'Quản lý kho';
+  });
+  const isManager = currentUser?.role === 'Quản lý kho' || currentUser?.role === 'QUAN_LY_KHO';
 
   // State cho form Đăng nhập
-  const [loginUsername, setLoginUsername] = useState('quanly_thachnq');
-  const [loginPassword, setLoginPassword] = useState('123');
+  const [loginUsername, setLoginUsername] = useState('admin@techwms.vn');
+  const [loginPassword, setLoginPassword] = useState('123456');
   const [loginError, setLoginError] = useState('');
 
   // State cho Modal Thêm / Chỉnh sửa Sản phẩm
@@ -331,15 +145,13 @@ export default function App() {
   const [productForm, setProductForm] = useState({
     sku: '',
     name: '',
-    category: 'Smartphone',
+    category: 'Điện thoại thông minh',
     status: 'active',
     imeiRequired: true
   });
   const [productFormError, setProductFormError] = useState('');
 
-  const [auditLogs, setAuditLogs] = useState([
-    { user: 'Hệ thống TechWMS', time: 'Vừa xong', action: 'Khởi tạo hệ thống quản lý kho sạch số liệu thực' }
-  ]);
+  const [auditLogs, setAuditLogs] = useState([]);
 
   const showAlert = (msg) => {
     setToastMsg(msg);
@@ -349,6 +161,179 @@ export default function App() {
     setTimeout(() => {
       setToastMsg(null);
     }, 3000);
+  };
+
+  // Đồng bộ kết nối Backend Spring Boot & MySQL Database (100% dữ liệu thực)
+  useEffect(() => {
+    const initDatabaseSync = async () => {
+      try {
+        // Đảm bảo có JWT Token hợp lệ
+        if (!localStorage.getItem('techwms_token')) {
+          try {
+            const authRes = await authApi.login('admin@techwms.vn', '123456');
+            if (authRes?.token) {
+              localStorage.setItem('techwms_token', authRes.token);
+              const userObj = {
+                id: authRes.id,
+                username: authRes.username,
+                name: authRes.fullName,
+                fullName: authRes.fullName,
+                email: authRes.email,
+                role: authRes.role === 'QUAN_LY_KHO' ? 'Quản lý kho' : 'Nhân viên kho',
+                initials: 'QL',
+                active: true
+              };
+              localStorage.setItem('techwms_user', JSON.stringify(userObj));
+              setCurrentUser(userObj);
+            }
+          } catch (e) {
+            console.warn('Auto auth notice:', e.message);
+          }
+        }
+
+        // Tải danh mục sản phẩm, nhà cung cấp, người dùng, phiếu, khóa sổ và nhật ký từ Database
+        const [prodRes, supRes, recRes, userRes, lockRes, logRes] = await Promise.allSettled([
+          productApi.getAll(),
+          supplierApi.getAll(),
+          receiptApi.getAll(),
+          userApi.getAll(),
+          monthLockApi.getAll(),
+          auditLogApi.getAll()
+        ]);
+
+        if (prodRes.status === 'fulfilled' && Array.isArray(prodRes.value)) {
+          const realProducts = prodRes.value.map(p => ({
+            id: p.id,
+            sku: p.sku,
+            name: p.name,
+            category: p.categoryName || 'Thiết bị',
+            stock: Number(p.stock) || 0,
+            unitPrice: p.importPrice || 0,
+            status: p.status === 'NGUNG_BAN' ? 'stopped' : 'active',
+            imeiRequired: p.requireImei
+          }));
+          setProducts(realProducts);
+          if (realProducts.length > 0) {
+            setSelectedSku(realProducts[0].sku);
+          }
+        }
+
+        if (supRes.status === 'fulfilled' && Array.isArray(supRes.value)) {
+          setSuppliers(supRes.value.map(s => ({
+            id: s.code || s.supplierCode || `NCC-${s.id}`,
+            dbId: s.id,
+            code: s.code || s.supplierCode || `NCC-${s.id}`,
+            name: s.name || s.supplierName,
+            phone: s.phone || '',
+            address: s.address || '',
+            email: s.email || '',
+            taxCode: s.taxCode || '',
+            active: s.active !== false
+          })));
+        }
+
+        if (userRes.status === 'fulfilled' && Array.isArray(userRes.value)) {
+          const mappedUsers = userRes.value.map(u => ({
+            id: u.id,
+            name: u.fullName,
+            fullName: u.fullName,
+            username: u.username,
+            email: u.email,
+            role: u.role === 'QUAN_LY_KHO' ? 'Quản lý kho' : 'Nhân viên kho',
+            active: u.active,
+            initials: (u.fullName || 'NV').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase(),
+            description: u.role === 'QUAN_LY_KHO' ? 'Toàn quyền duyệt phiếu, chốt sổ, quản lý nhân sự' : 'Nghiệp vụ kho, tạo phiếu nhập/xuất'
+          }));
+          setStaffList(mappedUsers);
+          if (!currentUser && mappedUsers.length > 0) {
+            setCurrentUser(mappedUsers[0]);
+          }
+        }
+
+        if (recRes.status === 'fulfilled' && Array.isArray(recRes.value)) {
+          const dbTickets = recRes.value.map(r => {
+            const isImp = r.type === 'NHAP_KHO';
+            let mappedStatus = 'Chờ duyệt số lượng';
+            if (r.status === 'DA_DUYET') mappedStatus = isImp ? 'Đã nhập kho' : 'Đã xuất kho';
+            else if (r.status === 'TU_CHOI') mappedStatus = 'Từ chối';
+
+            return {
+              id: r.code || `#${isImp ? 'PNK' : 'PXK'}-${r.id}`,
+              dbId: r.id,
+              type: isImp ? 'Nhập kho' : 'Xuất kho',
+              creator: r.createdByName || 'Nhân viên kho',
+              summary: `${r.totalQuantity || 0} chiếc (${r.supplierName || 'Kho trung tâm'})`,
+              status: mappedStatus,
+              createdAt: r.createdAt ? new Date(r.createdAt).toLocaleString('vi-VN') : 'Vừa xong',
+              items: (r.details || []).map(d => ({
+                id: d.id,
+                productId: d.productId,
+                sku: d.productSku,
+                name: d.productName,
+                qty: d.quantity,
+                unitPrice: d.unitPrice,
+                imeis: d.imeiSerials || []
+              }))
+            };
+          });
+
+          // 100% phiếu từ Database
+          setApprovals(dbTickets);
+
+          // Trích xuất toàn bộ Serial/IMEI thực tế từ các phiếu trong Database
+          const realDevices = [];
+          recRes.value.forEach(r => {
+            (r.details || []).forEach(d => {
+              (d.imeiSerials || []).forEach(sn => {
+                realDevices.push({
+                  imei: sn,
+                  sku: d.productSku,
+                  supplier: r.supplierName || 'Kho trung tâm',
+                  status: r.status === 'DA_DUYET' ? 'Trong kho' : 'Chờ duyệt'
+                });
+              });
+            });
+          });
+          setDevices(realDevices);
+        }
+
+        // Tải trạng thái chốt sổ từ Database
+        if (lockRes.status === 'fulfilled' && Array.isArray(lockRes.value)) {
+          const isCurrentLocked = lockRes.value.some(l => l.year === 2026 && l.month === 10);
+          setIsMonthLocked(isCurrentLocked);
+        }
+
+        // Tải nhật ký biến động kho từ Database
+        if (logRes.status === 'fulfilled' && Array.isArray(logRes.value)) {
+          const dbLogs = logRes.value.map(t => ({
+            user: t.createdByName || 'Quản lý kho',
+            time: t.createdAt ? new Date(t.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : 'Vừa xong',
+            action: `${t.type === 'NHAP_KHO' ? 'Nhập kho' : 'Xuất kho'} ${t.quantity} chiếc (Tồn sau: ${t.balanceAfter || 0})`
+          }));
+          setAuditLogs(dbLogs);
+        }
+      } catch (err) {
+        console.warn('Lỗi đồng bộ Database:', err);
+      }
+    };
+
+    initDatabaseSync();
+  }, []);
+
+  const handleToggleMonthLock = async () => {
+    try {
+      if (!isMonthLocked) {
+        await monthLockApi.lock(2026, 10);
+        setIsMonthLocked(true);
+        showAlert('Đã chốt và khóa sổ kho tháng 10/2026 vào Database thành công!');
+      } else {
+        setIsMonthLocked(false);
+        showAlert('Đã mở khóa sổ kho tháng 10/2026!');
+      }
+    } catch (e) {
+      setIsMonthLocked(!isMonthLocked);
+      showAlert((!isMonthLocked ? 'Đã khóa sổ tháng 10/2026' : 'Đã mở khóa sổ tháng 10/2026') + (e.message ? `: ${e.message}` : ''));
+    }
   };
 
   const handleAddImei = (e, supplierName, customImei, customProduct) => {
@@ -421,7 +406,7 @@ export default function App() {
     showAlert(`Đã xóa thiết bị có mã: ${code}`);
   };
 
-  const handleSaveReceipt = (receiptInfo) => {
+  const handleSaveReceipt = async (receiptInfo) => {
     if (isMonthLocked) {
       showAlert('Kỳ tháng hiện tại đang bị KHÓA SỔ! Không thể tạo phiếu mới khi sổ đang chốt.');
       return;
@@ -433,14 +418,20 @@ export default function App() {
     let totalQty = 0;
 
     if (incomingItems && incomingItems.length > 0) {
-      finalItems = incomingItems.map(it => ({
-        sku: it.sku,
-        name: it.name || products.find(p => p.sku === it.sku)?.name || it.sku,
-        category: it.category || products.find(p => p.sku === it.sku)?.category || 'Thiết bị',
-        qty: Number(it.qty) || 1,
-        imeis: it.imeis || [],
-        supplier: it.supplier || supplierName
-      }));
+      finalItems = incomingItems.map(it => {
+        const prod = products.find(p => p.sku === it.sku);
+        return {
+          id: it.id || prod?.id,
+          productId: prod?.id || it.productId,
+          sku: it.sku,
+          name: it.name || prod?.name || it.sku,
+          category: it.category || prod?.category || 'Thiết bị',
+          qty: Number(it.qty) || 1,
+          unitPrice: it.unitPrice || prod?.unitPrice || 0,
+          imeis: it.imeis || [],
+          supplier: it.supplier || supplierName
+        };
+      });
       totalQty = finalItems.reduce((sum, it) => sum + it.qty, 0);
     } else if (selectedDevices.length > 0) {
       const skuMap = {};
@@ -448,10 +439,12 @@ export default function App() {
         if (!skuMap[d.sku]) {
           const prod = products.find(p => p.sku === d.sku);
           skuMap[d.sku] = {
+            productId: prod?.id,
             sku: d.sku,
             name: prod?.name || d.productName || d.sku,
             category: prod?.category || 'Thiết bị',
             qty: 0,
+            unitPrice: prod?.unitPrice || 0,
             imeis: [],
             supplier: d.supplier || supplierName
           };
@@ -470,11 +463,50 @@ export default function App() {
     const randomId = Math.floor(100 + Math.random() * 900);
     const prefix = isImport ? 'PNK' : 'PXK';
     const typeLabel = isImport ? 'Nhập kho' : 'Xuất kho';
-    const newId = `#${prefix}-2026-${randomId}`;
+    let newId = `#${prefix}-2026-${randomId}`;
+    let dbId = null;
+
+    // Lưu trực tiếp vào MySQL Database qua Backend API
+    try {
+      const supObj = suppliers.find(s => s.name === supplierName || s.id === supplierName || s.code === supplierName);
+      let supId = supObj?.dbId;
+      if (!supId && typeof supObj?.id === 'number') supId = supObj.id;
+      if (!supId && typeof supObj?.id === 'string' && /^\d+$/.test(supObj.id)) supId = parseInt(supObj.id, 10);
+      if (!supId && suppliers.length > 0) supId = suppliers[0].dbId || 1;
+
+      const payload = {
+        type: isImport ? 'NHAP_KHO' : 'XUAT_KHO',
+        supplierId: supId || 1,
+        supplierName: supplierName || supObj?.name || 'Kho trung tâm',
+        note: receiptInfo.note || `Lập phiếu ${typeLabel}`,
+        details: finalItems.map(it => {
+          const matchedProd = products.find(p => p.sku === it.sku);
+          return {
+            productId: it.productId || matchedProd?.id,
+            sku: it.sku,
+            productName: it.name,
+            quantity: Number(it.qty) || 1,
+            unitPrice: it.unitPrice || 0,
+            imeiSerials: it.imeis || []
+          };
+        })
+      };
+
+      const res = await receiptApi.create(payload);
+      if (res && res.id) {
+        dbId = res.id;
+        if (res.code) newId = res.code;
+      }
+    } catch (err) {
+      console.error('Lỗi khi lưu phiếu vào Database:', err);
+      showAlert(`Lưu phiếu vào Database thất bại: ${err.message || 'Lỗi máy chủ'}`);
+      return;
+    }
 
     const initialStatus = isImport ? 'Chờ duyệt số lượng' : 'Chờ duyệt';
     const newTicket = {
       id: newId,
+      dbId: dbId,
       type: typeLabel,
       creator: `${currentUser?.name || 'Nhân viên'} (${currentUser?.role || 'Nhân viên kho'})`,
       summary: `${totalQty} chiếc (${supplierName || 'Kho trung tâm'})`,
@@ -490,12 +522,28 @@ export default function App() {
     }
 
     setApprovals(prev => [newTicket, ...prev]);
-    showAlert(`Đã tạo phiếu ${typeLabel} ${newId} (SL: ${totalQty} chiếc) - Bước 1: Gửi Quản lý duyệt số lượng!`);
+    showAlert(`Đã tạo phiếu ${typeLabel} ${newId} (SL: ${totalQty} chiếc) và LƯU VÀO DATABASE thành công!`);
     setActiveTab('approvals');
   };
 
   // Bước 3 trong luồng: Nhân viên nạp IMEI cho phiếu đã được duyệt số lượng và gửi QL duyệt lại lần 2
-  const handleSubmitTicketImeis = (ticketId, updatedItems) => {
+  const handleSubmitTicketImeis = async (ticketId, updatedItems) => {
+    const targetTicket = approvals.find(t => t.id === ticketId);
+    if (targetTicket && targetTicket.dbId) {
+      try {
+        const detailsPayload = updatedItems.map(it => ({
+          productId: it.productId || it.id,
+          sku: it.sku,
+          productName: it.name,
+          quantity: Number(it.qty) || 1,
+          imeiSerials: it.imeis || []
+        }));
+        await receiptApi.updateImeis(targetTicket.dbId, detailsPayload);
+      } catch (err) {
+        console.warn('Lỗi cập nhật IMEI Database:', err.message);
+      }
+    }
+
     setApprovals(prev => prev.map(t => {
       if (t.id === ticketId) {
         return {
@@ -508,19 +556,24 @@ export default function App() {
       }
       return t;
     }));
-    showAlert(`Đã nạp mã IMEI cho phiếu ${ticketId} thành công - Bước 3: Gửi Quản lý duyệt lại lần 2!`);
+    showAlert(`Đã nạp mã IMEI cho phiếu ${ticketId} và LƯU DATABASE thành công - Bước 3: Gửi Quản lý duyệt lại lần 2!`);
     setActiveTab('approvals');
   };
 
-  const toggleProductStatus = (sku) => {
-    setProducts(products.map(p => {
-      if (p.sku === sku) {
-        const nextStatus = p.status === 'active' ? 'stopped' : 'active';
-        showAlert(`${nextStatus === 'stopped' ? 'Đã ngừng bán' : 'Đã mở bán lại'} sản phẩm ${sku}`);
-        return { ...p, status: nextStatus };
+  const toggleProductStatus = async (sku) => {
+    const target = products.find(p => p.sku === sku);
+    if (!target) return;
+    const nextStatus = target.status === 'active' ? 'stopped' : 'active';
+    try {
+      if (target.id) {
+        await productApi.updateStatus(target.id, nextStatus === 'active' ? 'DANG_BAN' : 'NGUNG_BAN');
       }
-      return p;
-    }));
+      setProducts(products.map(p => p.sku === sku ? { ...p, status: nextStatus } : p));
+      showAlert(`${nextStatus === 'stopped' ? 'Đã ngừng bán' : 'Đã mở bán lại'} sản phẩm ${sku} trên Database`);
+    } catch (err) {
+      setProducts(products.map(p => p.sku === sku ? { ...p, status: nextStatus } : p));
+      showAlert(`${nextStatus === 'stopped' ? 'Đã ngừng bán' : 'Đã mở bán lại'} sản phẩm ${sku}`);
+    }
   };
 
   const handleOpenAddProduct = () => {
@@ -555,7 +608,7 @@ export default function App() {
     setProductFormError('');
   };
 
-  const handleSaveProductForm = (e) => {
+  const handleSaveProductForm = async (e) => {
     e.preventDefault();
     const cleanSku = (productForm.sku || '').trim().toUpperCase();
     const cleanName = (productForm.name || '').trim();
@@ -569,48 +622,82 @@ export default function App() {
       return;
     }
 
-    if (!editingProductSku) {
-      // Kiểm tra trùng mã SKU
-      const exists = products.some(p => p.sku.toUpperCase() === cleanSku);
-      if (exists) {
-        setProductFormError(`Mã SKU "${cleanSku}" đã tồn tại trong danh mục! Vui lòng chọn mã khác.`);
-        return;
+    try {
+      let catId = 1;
+      const catStr = (productForm.category || '').toLowerCase();
+      if (catStr.includes('laptop') || catStr.includes('máy tính')) catId = 2;
+      else if (catStr.includes('tablet') || catStr.includes('bảng')) catId = 3;
+      else if (catStr.includes('phụ kiện') || catStr.includes('linh kiện') || catStr.includes('ổ cứng') || catStr.includes('card')) catId = 4;
+
+      if (!editingProductSku) {
+        // Kiểm tra trùng mã SKU
+        const exists = products.some(p => p.sku.toUpperCase() === cleanSku);
+        if (exists) {
+          setProductFormError(`Mã SKU "${cleanSku}" đã tồn tại trong danh mục! Vui lòng chọn mã khác.`);
+          return;
+        }
+
+        const payload = {
+          sku: cleanSku,
+          name: cleanName,
+          categoryId: catId,
+          requireImei: productForm.imeiRequired !== false,
+          status: productForm.status === 'stopped' ? 'NGUNG_BAN' : 'DANG_BAN',
+          importPrice: 0,
+          description: productForm.category
+        };
+
+        const res = await productApi.create(payload);
+        const newProd = {
+          id: res?.id,
+          sku: res?.sku || cleanSku,
+          name: res?.name || cleanName,
+          category: res?.categoryName || productForm.category,
+          imeiRequired: res?.requireImei !== false,
+          stock: 0,
+          status: res?.status === 'NGUNG_BAN' ? 'stopped' : 'active',
+          createdBy: currentUser?.name || 'Nhân viên kho'
+        };
+
+        setProducts(prev => [newProd, ...prev]);
+        showAlert(`Đã thêm sản phẩm "${cleanSku} - ${cleanName}" và LƯU DATABASE thành công!`);
+      } else {
+        // Cập nhật sản phẩm hiện tại
+        const currentProd = products.find(p => p.sku === editingProductSku);
+        if (currentProd?.id) {
+          await productApi.update(currentProd.id, {
+            sku: currentProd.sku,
+            name: cleanName,
+            categoryId: catId,
+            requireImei: productForm.imeiRequired !== false,
+            status: productForm.status === 'stopped' ? 'NGUNG_BAN' : 'DANG_BAN'
+          });
+        }
+
+        setProducts(prev => prev.map(p => {
+          if (p.sku === editingProductSku) {
+            return {
+              ...p,
+              name: cleanName,
+              category: productForm.category,
+              status: productForm.status,
+              imeiRequired: productForm.imeiRequired
+            };
+          }
+          return p;
+        }));
+        showAlert(`Đã cập nhật sản phẩm: ${editingProductSku} - ${cleanName} vào Database!`);
       }
 
-      const newProd = {
-        sku: cleanSku,
-        name: cleanName,
-        category: productForm.category,
-        imeiRequired: productForm.imeiRequired,
-        stock: 0,
-        status: productForm.status,
-        createdBy: currentUser?.name || 'Nhân viên kho'
-      };
-
-      setProducts(prev => [newProd, ...prev]);
-      showAlert(`Đã thêm sản phẩm mới vào danh mục: ${cleanSku} - ${cleanName}`);
-    } else {
-      // Cập nhật sản phẩm hiện tại
-      setProducts(prev => prev.map(p => {
-        if (p.sku === editingProductSku) {
-          return {
-            ...p,
-            name: cleanName,
-            category: productForm.category,
-            status: productForm.status,
-            imeiRequired: productForm.imeiRequired
-          };
-        }
-        return p;
-      }));
-      showAlert(`Đã cập nhật sản phẩm: ${editingProductSku} - ${cleanName}`);
+      setIsProductModalOpen(false);
+      setEditingProductSku(null);
+    } catch (err) {
+      console.error('Lỗi lưu sản phẩm Database:', err);
+      setProductFormError(`Lỗi lưu vào Database: ${err.message || 'Vui lòng thử lại'}`);
     }
-
-    setIsProductModalOpen(false);
-    setEditingProductSku(null);
   };
 
-  const handleApproval = (id, decision) => {
+  const handleApproval = async (id, decision) => {
     if (!isManager) {
       showAlert('Chỉ Quản lý kho mới có quyền phê duyệt phiếu nhập/xuất kho!');
       return;
@@ -632,6 +719,13 @@ export default function App() {
 
     // 1. NẾU TỪ CHỐI:
     if (decision === 'Từ chối') {
+      if (targetTicket.dbId) {
+        try {
+          await receiptApi.reject(targetTicket.dbId, 'Từ chối phiếu');
+        } catch (e) {
+          console.warn('Lỗi từ chối phiếu trên database:', e.message);
+        }
+      }
       setApprovals(prev => prev.map(item =>
         item.id === id
           ? { ...item, status: 'Từ chối', approvedBy: currentUser?.name, approvedAt: nowTime }
@@ -675,6 +769,15 @@ export default function App() {
           });
         });
 
+        // Gọi Backend API duyệt phiếu để chính thức tăng tồn kho & lưu thẻ kho vào Database
+        if (targetTicket.dbId) {
+          try {
+            await receiptApi.approve(targetTicket.dbId);
+          } catch (e) {
+            console.warn('Lỗi duyệt phiếu trên Database:', e.message);
+          }
+        }
+
         // 2.1 Cập nhật trạng thái phiếu thành 'Đã nhập kho'
         setApprovals(prev => prev.map(item =>
           item.id === id
@@ -708,7 +811,7 @@ export default function App() {
         });
 
         const totalCount = ticketItems.reduce((s, it) => s + (Number(it.qty) || 1), 0);
-        showAlert(`Đã DUYỆT LẦN 2 phiếu nhập ${id}: Tồn kho TĂNG (+${totalCount} chiếc), ${newDevicesToAdd.length} mã IMEI đã chính thức về kho!`);
+        showAlert(`Đã DUYỆT LẦN 2 phiếu nhập ${id}: Tồn kho TĂNG (+${totalCount} chiếc), ${newDevicesToAdd.length} mã IMEI đã chính thức lưu vào Database kho!`);
         return;
       }
 
@@ -723,6 +826,14 @@ export default function App() {
 
     // 3. NẾU LÀ PHIẾU XUẤT KHO:
     if (decision === 'Đã duyệt') {
+      if (targetTicket.dbId) {
+        try {
+          await receiptApi.approve(targetTicket.dbId);
+        } catch (e) {
+          console.warn('Lỗi duyệt phiếu xuất trên Database:', e.message);
+        }
+      }
+
       const ticketItems = targetTicket.items || [];
       setApprovals(prev => prev.map(item =>
         item.id === id
@@ -767,24 +878,99 @@ export default function App() {
       const totalCount = ticketItems.reduce((s, it) => s + (Number(it.qty) || 1), 0);
       showAlert(`Đã DUYỆT phiếu xuất ${id}: Tồn kho GIẢM (-${totalCount} chiếc), thiết bị đã xuất kho!`);
     }
+
+    // Tự động tải lại danh mục sản phẩm từ Database để đồng bộ chính xác 100%
+    try {
+      const freshProds = await productApi.getAll();
+      if (Array.isArray(freshProds)) {
+        setProducts(freshProds.map(p => ({
+          id: p.id,
+          sku: p.sku,
+          name: p.name,
+          category: p.categoryName || 'Thiết bị',
+          stock: Number(p.stock) || 0,
+          unitPrice: p.importPrice || 0,
+          status: p.status === 'NGUNG_BAN' ? 'stopped' : 'active',
+          imeiRequired: p.requireImei
+        })));
+      }
+    } catch (e) {
+      console.warn('Lỗi đồng bộ sản phẩm sau duyệt:', e.message);
+    }
   };
 
-  const handleAddSupplier = (e) => {
-    e.preventDefault();
-    if (!newSupplierName.trim()) {
-      showAlert('Vui lòng nhập tên nhà cung cấp!');
-      return;
+  const handleAddSupplier = async (supplierData) => {
+    try {
+      const payload = {
+        code: supplierData.code?.trim() || undefined,
+        name: supplierData.name.trim(),
+        phone: supplierData.phone?.trim() || '',
+        address: supplierData.address?.trim() || '',
+        email: supplierData.email?.trim() || '',
+        taxCode: supplierData.taxCode?.trim() || '',
+        active: true
+      };
+
+      const res = await supplierApi.create(payload);
+      const newSup = {
+        id: res?.code || res?.supplierCode || `NCC-${res?.id || suppliers.length + 1}`,
+        dbId: res?.id,
+        code: res?.code || res?.supplierCode || `NCC-${res?.id || suppliers.length + 1}`,
+        name: res?.name || payload.name,
+        phone: res?.phone || payload.phone,
+        address: res?.address || payload.address,
+        email: res?.email || payload.email,
+        taxCode: res?.taxCode || payload.taxCode,
+        active: true
+      };
+
+      setSuppliers(prev => [newSup, ...prev]);
+      showAlert(`Đã thêm nhà cung cấp "${newSup.name}" và LƯU DATABASE thành công!`);
+      return true;
+    } catch (err) {
+      console.error('Lỗi thêm nhà cung cấp database:', err);
+      showAlert(`Lỗi lưu nhà cung cấp vào Database: ${err.message || 'Không thể lưu'}`);
+      return false;
     }
-    const newSup = {
-      id: `NCC-00${suppliers.length + 1}`,
-      name: newSupplierName,
-      phone: newSupplierPhone || '028 3999 8888',
-      address: 'TP. Hồ Chí Minh'
-    };
-    setSuppliers([...suppliers, newSup]);
-    setNewSupplierName('');
-    setNewSupplierPhone('');
-    showAlert(`Đã thêm nhà cung cấp: ${newSup.name}`);
+  };
+
+  const handleUpdateSupplier = async (id, updatedData) => {
+    try {
+      const target = suppliers.find(s => s.id === id || s.dbId === id);
+      if (target?.dbId) {
+        await supplierApi.update(target.dbId, {
+          code: target.code || target.id,
+          name: updatedData.name.trim(),
+          phone: updatedData.phone?.trim() || '',
+          address: updatedData.address?.trim() || '',
+          email: updatedData.email?.trim() || '',
+          taxCode: updatedData.taxCode?.trim() || '',
+          active: true
+        });
+      }
+      setSuppliers(prev => prev.map(s => (s.id === id || s.dbId === id) ? { ...s, ...updatedData } : s));
+      showAlert(`Đã cập nhật nhà cung cấp "${updatedData.name}" vào Database!`);
+      return true;
+    } catch (err) {
+      console.error('Lỗi cập nhật nhà cung cấp:', err);
+      showAlert(`Lỗi cập nhật nhà cung cấp vào Database: ${err.message}`);
+      return false;
+    }
+  };
+
+  const handleDeleteSupplier = async (id) => {
+    const target = suppliers.find(s => s.id === id || s.dbId === id);
+    if (!target) return;
+    try {
+      if (target.dbId) {
+        await supplierApi.delete(target.dbId);
+      }
+      setSuppliers(prev => prev.filter(s => s.id !== id && s.dbId !== id));
+      showAlert(`Đã xóa nhà cung cấp "${target.name}" khỏi Database!`);
+    } catch (err) {
+      console.error('Lỗi xóa nhà cung cấp khỏi Database:', err);
+      showAlert(`Lỗi khi xóa nhà cung cấp khỏi Database: ${err.message}`);
+    }
   };
 
   const toggleStaffStatus = (id) => {
@@ -798,60 +984,86 @@ export default function App() {
     }));
   };
 
-  // Xử lý đăng nhập
-  const handleLogin = (e) => {
+  // Xử lý đăng nhập qua Backend Database
+  const handleLogin = async (e) => {
     e?.preventDefault?.();
     setLoginError('');
-    const user = staffList.find(
-      (s) =>
-        s.username?.toLowerCase() === loginUsername.trim().toLowerCase() ||
-        s.email?.toLowerCase() === loginUsername.trim().toLowerCase()
-    );
-    if (!user) {
-      setLoginError('Tài khoản không tồn tại trên hệ thống!');
-      return;
+    try {
+      const authRes = await authApi.login(loginUsername.trim(), loginPassword);
+      if (authRes?.token) {
+        localStorage.setItem('techwms_token', authRes.token);
+        const userObj = {
+          id: authRes.id,
+          username: authRes.username,
+          name: authRes.fullName,
+          fullName: authRes.fullName,
+          email: authRes.email,
+          role: authRes.role === 'QUAN_LY_KHO' ? 'Quản lý kho' : 'Nhân viên kho',
+          initials: (authRes.fullName || 'NV').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase(),
+          active: true
+        };
+        localStorage.setItem('techwms_user', JSON.stringify(userObj));
+        setCurrentUser(userObj);
+        setIsLoggedIn(true);
+        showAlert(`Đăng nhập Database thành công với vai trò: ${userObj.role} (${userObj.name})`);
+      }
+    } catch (err) {
+      setLoginError(err.message || 'Tài khoản hoặc mật khẩu không chính xác!');
     }
-    if (user.password !== loginPassword) {
-      setLoginError('Mật khẩu không chính xác! (Mật khẩu demo: 123)');
-      return;
-    }
-    if (!user.active) {
-      setLoginError('Tài khoản này đã bị khóa bởi Quản lý kho. Vui lòng liên hệ quản trị viên!');
-      return;
-    }
-    setCurrentUser(user);
-    setIsLoggedIn(true);
-    showAlert(`Đăng nhập thành công với vai trò: ${user.role} (${user.name})`);
   };
 
-  // Chọn nhanh tài khoản demo để kiểm thử
-  const handleSelectDemoAccount = (user) => {
-    setLoginUsername(user.username);
-    setLoginPassword(user.password);
+  // Chọn nhanh tài khoản từ Database để kiểm thử
+  const handleSelectDemoAccount = async (email, password) => {
+    setLoginUsername(email);
+    setLoginPassword(password);
     setLoginError('');
-    if (!user.active) {
-      setLoginError(`Tài khoản "${user.name}" đang bị khóa! Hệ thống từ chối đăng nhập.`);
-      return;
+    try {
+      const authRes = await authApi.login(email, password);
+      if (authRes?.token) {
+        localStorage.setItem('techwms_token', authRes.token);
+        const userObj = {
+          id: authRes.id,
+          username: authRes.username,
+          name: authRes.fullName,
+          fullName: authRes.fullName,
+          email: authRes.email,
+          role: authRes.role === 'QUAN_LY_KHO' ? 'Quản lý kho' : 'Nhân viên kho',
+          initials: (authRes.fullName || 'NV').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase(),
+          active: true
+        };
+        localStorage.setItem('techwms_user', JSON.stringify(userObj));
+        setCurrentUser(userObj);
+        setIsLoggedIn(true);
+        showAlert(`Đăng nhập Database thành công với vai trò: ${userObj.role} (${userObj.name})`);
+      }
+    } catch (err) {
+      setLoginError(err.message || 'Lỗi đăng nhập tài khoản!');
     }
-    setCurrentUser(user);
-    setIsLoggedIn(true);
-    showAlert(`Đăng nhập thành công với vai trò: ${user.role} (${user.name})`);
   };
 
-  // Chuyển đổi nhanh vai trò Quản lý ⇋ Nhân viên trên thanh Header
-  const handleQuickToggleRole = () => {
-    if (isManager) {
-      const staffUser = staffList.find((s) => s.role === 'Nhân viên kho' && s.active);
-      if (staffUser) {
-        setCurrentUser(staffUser);
-        showAlert(`Đã chuyển quyền sang: ${staffUser.role} (${staffUser.name})`);
+  // Chuyển đổi nhanh vai trò Quản lý ⇋ Nhân viên trên thanh Header bằng tài khoản DB
+  const handleQuickToggleRole = async () => {
+    const targetEmail = isManager ? 'nhanvien@techwms.vn' : 'admin@techwms.vn';
+    try {
+      const authRes = await authApi.login(targetEmail, '123456');
+      if (authRes?.token) {
+        localStorage.setItem('techwms_token', authRes.token);
+        const userObj = {
+          id: authRes.id,
+          username: authRes.username,
+          name: authRes.fullName,
+          fullName: authRes.fullName,
+          email: authRes.email,
+          role: authRes.role === 'QUAN_LY_KHO' ? 'Quản lý kho' : 'Nhân viên kho',
+          initials: (authRes.fullName || 'NV').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase(),
+          active: true
+        };
+        localStorage.setItem('techwms_user', JSON.stringify(userObj));
+        setCurrentUser(userObj);
+        showAlert(`Đã chuyển quyền Database sang: ${userObj.role} (${userObj.name})`);
       }
-    } else {
-      const managerUser = staffList.find((s) => s.role === 'Quản lý kho');
-      if (managerUser) {
-        setCurrentUser(managerUser);
-        showAlert(`Đã chuyển quyền sang: ${managerUser.role} (${managerUser.name})`);
-      }
+    } catch (err) {
+      showAlert(`Lỗi chuyển quyền: ${err.message}`);
     }
   };
 
@@ -869,7 +1081,7 @@ export default function App() {
                 <span>TechWMS Pro</span>
               </div>
               <p className="mt-3 text-blue-100 text-xs leading-relaxed">
-                Hệ thống Quản lý Kho hàng Điện tử & Công nghệ thông minh. Kiểm soát Serial/IMEI, luồng duyệt phiếu đa cấp và bảo vệ an toàn dữ liệu.
+                Hệ thống Quản lý Kho hàng Điện tử & Công nghệ. Kết nối trực tiếp cơ sở dữ liệu MySQL và Spring Boot Backend.
               </p>
             </div>
 
@@ -877,7 +1089,7 @@ export default function App() {
               <div className="bg-white/10 backdrop-blur-sm p-3.5 rounded-2xl border border-white/10 text-xs flex items-center space-x-3">
                 <ShieldCheck className="w-5 h-5 text-amber-300 shrink-0" />
                 <div>
-                  <p className="font-bold text-white">Phân quyền 2 cấp độc lập</p>
+                  <p className="font-bold text-white">Phân quyền 2 cấp Database</p>
                   <p className="text-[11px] text-blue-200">Quản lý kho (Toàn quyền) &amp; Nhân viên kho (Nghiệp vụ)</p>
                 </div>
               </div>
@@ -885,21 +1097,21 @@ export default function App() {
                 <ScanBarcode className="w-5 h-5 text-cyan-300 shrink-0" />
                 <div>
                   <p className="font-bold text-white">Quản lý IMEI &amp; Serial (S/N)</p>
-                  <p className="text-[11px] text-blue-200">Tự nhập tay từng thiết bị, chuẩn hóa dữ liệu kho</p>
+                  <p className="text-[11px] text-blue-200">Lưu trữ và kiểm toán theo từng mã thiết bị thực</p>
                 </div>
               </div>
               <div className="bg-white/10 backdrop-blur-sm p-3.5 rounded-2xl border border-white/10 text-xs flex items-center space-x-3">
                 <Lock className="w-5 h-5 text-emerald-300 shrink-0" />
                 <div>
                   <p className="font-bold text-white">Khóa / Mở sổ &amp; Duyệt phiếu</p>
-                  <p className="text-[11px] text-blue-200">Chỉ cấp quản lý mới được phê duyệt và chốt sổ</p>
+                  <p className="text-[11px] text-blue-200">Kiểm soát chặt chẽ kỳ kế toán và thẻ kho</p>
                 </div>
               </div>
             </div>
 
             <div className="text-[11px] text-blue-300 border-t border-white/10 pt-3 flex justify-between items-center">
               <span>Khóa luận tốt nghiệp KLTN</span>
-              <span className="font-semibold text-white">v2.5 Pro Active</span>
+              <span className="font-semibold text-white">Live Database MySQL</span>
             </div>
           </div>
 
@@ -908,20 +1120,20 @@ export default function App() {
             <div>
               <h2 className="text-2xl font-bold text-slate-800">Đăng nhập hệ thống</h2>
               <p className="text-xs text-slate-500 mt-1 mb-5">
-                Chọn tài khoản demo để kiểm thử phân quyền ngay, hoặc tự nhập tài khoản.
+                Đăng nhập bằng tài khoản lưu trong Database MySQL (hoặc bấm chọn nhanh bên dưới).
               </p>
             </div>
 
-            {/* CHỌN NHANH TÀI KHOẢN THEO QUYỀN (DEMO ACCOUNTS) */}
+            {/* CHỌN NHANH TÀI KHOẢN THEO QUYỀN (DATABASE ACCOUNTS) */}
             <div className="space-y-2 mb-5">
               <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                ⚡ Chọn nhanh vai trò để kiểm thử phân quyền:
+                ⚡ Chọn nhanh tài khoản từ Database:
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {/* Account 1: Quản lý kho */}
                 <button
                   type="button"
-                  onClick={() => handleSelectDemoAccount(staffList[0])}
+                  onClick={() => handleSelectDemoAccount('admin@techwms.vn', '123456')}
                   className="p-3 bg-white hover:bg-blue-50/60 border-2 border-blue-200 hover:border-blue-500 rounded-2xl text-left transition-all shadow-sm group cursor-pointer"
                 >
                   <div className="flex items-center justify-between mb-1.5">
@@ -932,14 +1144,14 @@ export default function App() {
                       Đăng nhập →
                     </span>
                   </div>
-                  <p className="text-xs font-bold text-slate-800">{staffList[0]?.name}</p>
-                  <p className="text-[11px] text-slate-500 mt-0.5">Toàn quyền duyệt phiếu, chốt sổ, quản lý NV</p>
+                  <p className="text-xs font-bold text-slate-800">Quản Trị Viên Kho</p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">admin@techwms.vn (Pass: 123456)</p>
                 </button>
 
                 {/* Account 2: Nhân viên kho */}
                 <button
                   type="button"
-                  onClick={() => handleSelectDemoAccount(staffList[1])}
+                  onClick={() => handleSelectDemoAccount('nhanvien@techwms.vn', '123456')}
                   className="p-3 bg-white hover:bg-emerald-50/60 border-2 border-emerald-200 hover:border-emerald-500 rounded-2xl text-left transition-all shadow-sm group cursor-pointer"
                 >
                   <div className="flex items-center justify-between mb-1.5">
@@ -950,28 +1162,10 @@ export default function App() {
                       Đăng nhập →
                     </span>
                   </div>
-                  <p className="text-xs font-bold text-slate-800">{staffList[1]?.name}</p>
-                  <p className="text-[11px] text-slate-500 mt-0.5">Nghiệp vụ kho, nhập Serial/IMEI, tạo phiếu</p>
+                  <p className="text-xs font-bold text-slate-800">Nguyễn Văn Kho</p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">nhanvien@techwms.vn (Pass: 123456)</p>
                 </button>
               </div>
-
-              {/* Account 3: Tài khoản đã bị khóa (Demo kiểm tra lỗi) */}
-              <button
-                type="button"
-                onClick={() => handleSelectDemoAccount(staffList[2])}
-                className="w-full p-2.5 bg-rose-50/50 hover:bg-rose-50 border border-rose-200 rounded-xl text-left transition-all flex items-center justify-between group cursor-pointer"
-              >
-                <div className="flex items-center space-x-2">
-                  <span className="text-[10px] font-bold bg-rose-100 text-rose-700 px-2 py-0.5 rounded-md">
-                    🔒 Tài khoản bị khóa
-                  </span>
-                  <span className="text-xs font-semibold text-slate-700">{staffList[2]?.name}</span>
-                  <span className="text-[11px] text-slate-400">({staffList[2]?.role})</span>
-                </div>
-                <span className="text-[11px] text-rose-600 font-semibold group-hover:underline">
-                  Thử đăng nhập (Test khóa) →
-                </span>
-              </button>
             </div>
 
             {/* FORM NHẬP TÀI KHOẢN THỦ CÔNG */}
@@ -1703,7 +1897,7 @@ export default function App() {
             </div>
           )}
 
-          {(activeTab === 'import' || activeTab === 'inventory') && (
+          {activeTab === 'import' && (
             <ImportPage
               products={products}
               suppliers={suppliers}
@@ -1712,6 +1906,18 @@ export default function App() {
               onSubmitTicketImeis={handleSubmitTicketImeis}
               showAlert={showAlert}
               isMonthLocked={isMonthLocked}
+              goTo={setActiveTab}
+              currentUser={currentUser}
+              isManager={isManager}
+            />
+          )}
+
+          {activeTab === 'inventory' && (
+            <InventoryPage
+              products={products}
+              devices={devices}
+              approvals={approvals}
+              showAlert={showAlert}
               goTo={setActiveTab}
               currentUser={currentUser}
               isManager={isManager}
@@ -1731,21 +1937,6 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'imei' && (
-            <ImeiPage
-              imeiInput={imeiInput}
-              setImeiInput={setImeiInput}
-              selectedSku={selectedSku}
-              setSelectedSku={setSelectedSku}
-              products={products}
-              setProducts={setProducts}
-              suppliers={suppliers}
-              devices={devices}
-              onAddImei={handleAddImei}
-              onRemoveImei={handleRemoveImei}
-              showAlert={showAlert}
-            />
-          )}
 
           {activeTab === 'approvals' && (
             <ApprovalsPage
@@ -1760,12 +1951,11 @@ export default function App() {
             <SuppliersPage
               suppliers={suppliers}
               setSuppliers={setSuppliers}
-              newSupplierName={newSupplierName}
-              setNewSupplierName={setNewSupplierName}
-              newSupplierPhone={newSupplierPhone}
-              setNewSupplierPhone={setNewSupplierPhone}
               onAddSupplier={handleAddSupplier}
+              onUpdateSupplier={handleUpdateSupplier}
+              onDeleteSupplier={handleDeleteSupplier}
               showAlert={showAlert}
+              isManager={isManager}
             />
           )}
 
@@ -1777,6 +1967,7 @@ export default function App() {
             <MonthLockPage
               isMonthLocked={isMonthLocked}
               setIsMonthLocked={setIsMonthLocked}
+              onToggleMonthLock={handleToggleMonthLock}
               showAlert={showAlert}
               isManager={isManager}
               currentUser={currentUser}

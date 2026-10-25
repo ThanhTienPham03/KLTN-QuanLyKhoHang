@@ -33,7 +33,7 @@ public class SupplierController {
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('QUAN_LY_KHO')")
+    @PreAuthorize("hasAnyRole('QUAN_LY_KHO', 'NHAN_VIEN_KHO')")
     public ResponseEntity<ApiResponse<SupplierDTO>> createSupplier(@Valid @RequestBody SupplierDTO dto) {
         SupplierDTO created = supplierService.createSupplier(dto);
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -41,7 +41,7 @@ public class SupplierController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasRole('QUAN_LY_KHO')")
+    @PreAuthorize("hasAnyRole('QUAN_LY_KHO', 'NHAN_VIEN_KHO')")
     public ResponseEntity<ApiResponse<SupplierDTO>> updateSupplier(
             @PathVariable Long id,
             @Valid @RequestBody SupplierDTO dto) {

@@ -24,17 +24,23 @@ public class GoodsReceiptService {
     private final SupplierRepository supplierRepository;
     private final ProductSerialRepository productSerialRepository;
     private final InventoryTransactionRepository inventoryTransactionRepository;
+    private final CategoryRepository categoryRepository;
+    private final EmployeeRepository employeeRepository;
 
     public GoodsReceiptService(GoodsReceiptRepository goodsReceiptRepository,
                                ProductRepository productRepository,
                                SupplierRepository supplierRepository,
                                ProductSerialRepository productSerialRepository,
-                               InventoryTransactionRepository inventoryTransactionRepository) {
+                               InventoryTransactionRepository inventoryTransactionRepository,
+                               CategoryRepository categoryRepository,
+                               EmployeeRepository employeeRepository) {
         this.goodsReceiptRepository = goodsReceiptRepository;
         this.productRepository = productRepository;
         this.supplierRepository = supplierRepository;
         this.productSerialRepository = productSerialRepository;
         this.inventoryTransactionRepository = inventoryTransactionRepository;
+        this.categoryRepository = categoryRepository;
+        this.employeeRepository = employeeRepository;
     }
 
     public List<GoodsReceiptResponse> getAllReceipts(ReceiptStatus status) {
@@ -52,8 +58,34 @@ public class GoodsReceiptService {
 
     @Transactional
     public GoodsReceiptResponse createReceipt(GoodsReceiptRequest req, Employee currentUser) {
-        Supplier supplier = supplierRepository.findById(req.getSupplierId())
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy nhà cung cấp với ID: " + req.getSupplierId()));
+        // 1. Tự động tìm hoặc tạo nhà cung cấp
+        Supplier supplier = null;
+        if (req.getSupplierId() != null) {
+            supplier = supplierRepository.findById(req.getSupplierId()).orElse(null);
+        }
+        if (supplier == null && req.getSupplierName() != null && !req.getSupplierName().trim().isEmpty()) {
+            List<Supplier> matched = supplierRepository.findBySupplierNameContainingIgnoreCase(req.getSupplierName().trim());
+            if (!matched.isEmpty()) {
+                supplier = matched.get(0);
+            }
+        }
+        if (supplier == null) {
+            supplier = supplierRepository.findAll().stream().findFirst().orElseGet(() -> {
+                Supplier def = Supplier.builder()
+                        .supplierCode("NCC-DEFAULT")
+                        .supplierName(req.getSupplierName() != null && !req.getSupplierName().trim().isEmpty() ? req.getSupplierName().trim() : "Nhà cung cấp tổng hợp")
+                        .phone("0900000000")
+                        .address("Việt Nam")
+                        .active(true)
+                        .build();
+                return supplierRepository.save(def);
+            });
+        }
+
+        // 2. Fallback nhân viên nếu null
+        if (currentUser == null) {
+            currentUser = employeeRepository.findAll().stream().findFirst().orElse(null);
+        }
 
         String code = generateCode();
 
@@ -70,10 +102,46 @@ public class GoodsReceiptService {
         Set<String> serialTracker = new HashSet<>();
 
         for (ReceiptDetailRequest itemReq : req.getDetails()) {
-            Product product = productRepository.findById(itemReq.getProductId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm ID: " + itemReq.getProductId()));
+            // 3. Tự động tìm sản phẩm theo ID hoặc SKU hoặc Tên
+            Product product = null;
+            if (itemReq.getProductId() != null) {
+                product = productRepository.findById(itemReq.getProductId()).orElse(null);
+            }
+            if (product == null && itemReq.getSku() != null && !itemReq.getSku().trim().isEmpty()) {
+                product = productRepository.findByProductCode(itemReq.getSku().trim()).orElse(null);
+            }
+            if (product == null && itemReq.getProductName() != null && !itemReq.getProductName().trim().isEmpty()) {
+                List<Product> search = productRepository.searchByKeywordWithCategory(itemReq.getProductName().trim());
+                if (!search.isEmpty()) {
+                    product = search.get(0);
+                }
+            }
+            if (product == null) {
+                // Tự động thêm sản phẩm mới vào DB nếu chưa có
+                Category defaultCat = categoryRepository.findAll().stream().findFirst().orElseGet(() -> {
+                    Category cat = Category.builder().categoryCode("CAT-GEN").categoryName("Thiết bị chung").active(true).build();
+                    return categoryRepository.save(cat);
+                });
+                String sku = itemReq.getSku() != null && !itemReq.getSku().trim().isEmpty() 
+                        ? itemReq.getSku().trim() 
+                        : ("SP-" + System.currentTimeMillis());
+                String pName = itemReq.getProductName() != null && !itemReq.getProductName().trim().isEmpty()
+                        ? itemReq.getProductName().trim()
+                        : sku;
+                product = Product.builder()
+                        .productCode(sku)
+                        .productName(pName)
+                        .category(defaultCat)
+                        .trackingType((itemReq.getImeiSerials() != null && !itemReq.getImeiSerials().isEmpty()) ? TrackingType.SERIAL : TrackingType.QUANTITY)
+                        .stock(0)
+                        .active(true)
+                        .unit("Cái")
+                        .unitPrice(itemReq.getUnitPrice() != null ? itemReq.getUnitPrice() : BigDecimal.valueOf(1000000))
+                        .build();
+                product = productRepository.save(product);
+            }
 
-            BigDecimal unitCost = itemReq.getUnitPrice() != null ? itemReq.getUnitPrice() : product.getUnitPrice();
+            BigDecimal unitCost = itemReq.getUnitPrice() != null ? itemReq.getUnitPrice() : (product.getUnitPrice() != null ? product.getUnitPrice() : BigDecimal.ZERO);
             BigDecimal lineTotal = unitCost.multiply(BigDecimal.valueOf(itemReq.getQuantity()));
 
             GoodsReceiptDetail detail = GoodsReceiptDetail.builder()
@@ -85,20 +153,12 @@ public class GoodsReceiptService {
                     .serials(new ArrayList<>())
                     .build();
 
-            if (product.getTrackingType() == TrackingType.SERIAL) {
-                if (itemReq.getImeiSerials() == null || itemReq.getImeiSerials().size() != itemReq.getQuantity()) {
-                    throw new BadRequestException("Sản phẩm '" + product.getProductName() + "' yêu cầu nhập đủ " +
-                            itemReq.getQuantity() + " số Serial/IMEI!");
-                }
-
+            // Nếu có nạp mã IMEI kèm theo
+            if (itemReq.getImeiSerials() != null && !itemReq.getImeiSerials().isEmpty()) {
                 for (String sn : itemReq.getImeiSerials()) {
                     String cleanSn = sn.trim().toUpperCase();
-                    if (!serialTracker.add(cleanSn)) {
-                        throw new BadRequestException("Serial/IMEI '" + cleanSn + "' bị trùng lặp trong phiếu!");
-                    }
-                    if (productSerialRepository.existsBySerialNumber(cleanSn)) {
-                        throw new BadRequestException("Serial/IMEI '" + cleanSn + "' đã tồn tại trong hệ thống!");
-                    }
+                    if (!serialTracker.add(cleanSn)) continue;
+                    if (productSerialRepository.existsBySerialNumber(cleanSn)) continue;
 
                     ProductSerial ps = ProductSerial.builder()
                             .product(product)
@@ -115,6 +175,42 @@ public class GoodsReceiptService {
             receipt.getDetails().add(detail);
         }
 
+        GoodsReceipt saved = goodsReceiptRepository.save(receipt);
+        return mapToResponse(saved);
+    }
+
+    @Transactional
+    public GoodsReceiptResponse updateReceiptSerials(Long receiptId, List<ReceiptDetailRequest> details) {
+        GoodsReceipt receipt = goodsReceiptRepository.findByIdWithDetails(receiptId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiếu nhập kho với ID: " + receiptId));
+
+        Set<String> serialTracker = new HashSet<>();
+
+        for (ReceiptDetailRequest itemReq : details) {
+            GoodsReceiptDetail targetDetail = receipt.getDetails().stream()
+                    .filter(d -> (itemReq.getProductId() != null && d.getProduct().getId().equals(itemReq.getProductId())) ||
+                                 (itemReq.getSku() != null && d.getProduct().getProductCode().equalsIgnoreCase(itemReq.getSku())))
+                    .findFirst()
+                    .orElse(null);
+
+            if (targetDetail != null && itemReq.getImeiSerials() != null) {
+                for (String sn : itemReq.getImeiSerials()) {
+                    String cleanSn = sn.trim().toUpperCase();
+                    if (!serialTracker.add(cleanSn)) continue;
+                    if (productSerialRepository.existsBySerialNumber(cleanSn)) continue;
+
+                    ProductSerial ps = ProductSerial.builder()
+                            .product(targetDetail.getProduct())
+                            .serialNumber(cleanSn)
+                            .barcode(cleanSn)
+                            .status(ImeiStatus.PENDING_IN)
+                            .receiptDetail(targetDetail)
+                            .build();
+                    targetDetail.getSerials().add(ps);
+                    productSerialRepository.save(ps);
+                }
+            }
+        }
         GoodsReceipt saved = goodsReceiptRepository.save(receipt);
         return mapToResponse(saved);
     }

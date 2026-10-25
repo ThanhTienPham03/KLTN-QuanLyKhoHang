@@ -9,24 +9,34 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
       let exportedQty = 0;
 
       approvals.forEach((ticket) => {
-        if (ticket.status === 'Đã duyệt' && ticket.items) {
+        const isApproved =
+          ticket.status === 'Đã duyệt' ||
+          ticket.status === 'Đã nhập kho' ||
+          ticket.status === 'Đã xuất kho' ||
+          ticket.status === 'DA_DUYET';
+
+        if (isApproved && ticket.items) {
           const itemInTicket = ticket.items.find((it) => it.sku === prod.sku);
           if (itemInTicket) {
-            const count = itemInTicket.qty || itemInTicket.imeis?.length || 1;
-            if (ticket.type === 'Nhập kho') {
+            const count = itemInTicket.qty || itemInTicket.quantity || itemInTicket.imeis?.length || 1;
+            const isImport = ticket.type === 'Nhập kho' || ticket.type === 'NHAP_KHO';
+            const isExport = ticket.type === 'Xuất kho' || ticket.type === 'XUAT_KHO';
+            if (isImport) {
               importedQty += count;
-            } else if (ticket.type === 'Xuất kho') {
+            } else if (isExport) {
               exportedQty += count;
             }
           }
         }
       });
 
+      const beginningStock = Math.max(0, (prod.stock || 0) - importedQty + exportedQty);
+
       return {
         sku: prod.sku,
         name: prod.name,
         category: prod.category,
-        beginningStock: 0,
+        beginningStock,
         importedQty,
         exportedQty,
         endingStock: prod.stock || 0

@@ -4,6 +4,7 @@ import { Lock, Unlock, ArrowLeftRight } from 'lucide-react';
 export default function MonthLockPage({
   isMonthLocked,
   setIsMonthLocked,
+  onToggleMonthLock,
   showAlert,
   isManager = true,
   currentUser,
@@ -66,9 +67,13 @@ export default function MonthLockPage({
         </div>
         <button
           onClick={() => {
-            const nextLock = !isMonthLocked;
-            setIsMonthLocked(nextLock);
-            showAlert(nextLock ? 'Đã khóa sổ tháng 10/2026 thành công!' : 'Đã mở khóa sổ tháng 10/2026!');
+            if (onToggleMonthLock) {
+              onToggleMonthLock();
+            } else {
+              const nextLock = !isMonthLocked;
+              setIsMonthLocked(nextLock);
+              showAlert(nextLock ? 'Đã khóa sổ tháng 10/2026 thành công!' : 'Đã mở khóa sổ tháng 10/2026!');
+            }
           }}
           className={`font-bold px-5 py-2.5 rounded-xl text-sm transition-all shadow-lg cursor-pointer ${
             isMonthLocked

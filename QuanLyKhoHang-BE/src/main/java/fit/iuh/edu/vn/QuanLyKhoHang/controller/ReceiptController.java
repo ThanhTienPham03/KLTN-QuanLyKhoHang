@@ -53,6 +53,14 @@ public class ReceiptController {
                 .body(ApiResponse.ok("Tạo phiếu kho thành công", response));
     }
 
+    @PutMapping("/{id}/imeis")
+    public ResponseEntity<ApiResponse<ReceiptResponse>> updateReceiptImeis(
+            @PathVariable Long id,
+            @RequestBody List<fit.iuh.edu.vn.QuanLyKhoHang.dto.receipt.ReceiptDetailRequest> details) {
+        ReceiptResponse response = receiptService.updateReceiptImeis(id, details);
+        return ResponseEntity.ok(ApiResponse.ok("Cập nhật mã Serial/IMEI cho phiếu kho thành công", response));
+    }
+
     @PutMapping("/{id}/approve")
     @PreAuthorize("hasRole('QUAN_LY_KHO')")
     public ResponseEntity<ApiResponse<ReceiptResponse>> approveReceipt(

@@ -20,6 +20,8 @@ public class ReceiptRequest {
 
     private Long supplierId;
 
+    private String supplierName;
+
     private String note;
 
     @NotEmpty(message = "Danh sách sản phẩm không được để trống")

@@ -45,7 +45,7 @@ public class ProductController {
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('QUAN_LY_KHO')")
+    @PreAuthorize("hasAnyRole('QUAN_LY_KHO', 'NHAN_VIEN_KHO')")
     public ResponseEntity<ApiResponse<ProductResponse>> createProduct(
             @Valid @RequestBody ProductRequest req,
             @AuthenticationPrincipal Employee currentUser) {
@@ -55,7 +55,7 @@ public class ProductController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasRole('QUAN_LY_KHO')")
+    @PreAuthorize("hasAnyRole('QUAN_LY_KHO', 'NHAN_VIEN_KHO')")
     public ResponseEntity<ApiResponse<ProductResponse>> updateProduct(
             @PathVariable Long id,
             @Valid @RequestBody ProductRequest req,
@@ -65,7 +65,7 @@ public class ProductController {
     }
 
     @PatchMapping("/{id}/status")
-    @PreAuthorize("hasRole('QUAN_LY_KHO')")
+    @PreAuthorize("hasAnyRole('QUAN_LY_KHO', 'NHAN_VIEN_KHO')")
     public ResponseEntity<ApiResponse<ProductResponse>> updateStatus(
             @PathVariable Long id,
             @RequestParam ProductStatus status,

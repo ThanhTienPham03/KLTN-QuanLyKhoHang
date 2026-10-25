@@ -131,6 +131,7 @@ public class ReceiptService {
         if (req.getType() == ReceiptType.NHAP_KHO) {
             GoodsReceiptRequest grReq = GoodsReceiptRequest.builder()
                     .supplierId(req.getSupplierId())
+                    .supplierName(req.getSupplierName())
                     .note(req.getNote())
                     .details(req.getDetails())
                     .build();
@@ -145,6 +146,11 @@ public class ReceiptService {
             GoodsIssueResponse i = goodsIssueService.createIssue(giReq, currentUser);
             return getReceiptById(i.getId());
         }
+    }
+
+    public ReceiptResponse updateReceiptImeis(Long id, List<ReceiptDetailRequest> details) {
+        GoodsReceiptResponse r = goodsReceiptService.updateReceiptSerials(id, details);
+        return getReceiptById(r.getId());
     }
 
     public ReceiptResponse approveReceipt(Long id, String note, Employee currentUser) {

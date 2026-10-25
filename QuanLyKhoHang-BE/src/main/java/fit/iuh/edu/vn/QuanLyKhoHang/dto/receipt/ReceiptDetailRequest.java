@@ -14,8 +14,11 @@ import java.util.List;
 @Builder
 public class ReceiptDetailRequest {
 
-    @NotNull(message = "Sản phẩm không được để trống")
     private Long productId;
+
+    private String sku;
+
+    private String productName;
 
     @NotNull(message = "Số lượng không được để trống")
     @Min(value = 1, message = "Số lượng phải lớn hơn 0")

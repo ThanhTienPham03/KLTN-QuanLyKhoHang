@@ -15,8 +15,9 @@ import java.util.List;
 @Builder
 public class GoodsReceiptRequest {
 
-    @NotNull(message = "Nhà cung cấp không được để trống")
     private Long supplierId;
+
+    private String supplierName;
 
     private String note;
 

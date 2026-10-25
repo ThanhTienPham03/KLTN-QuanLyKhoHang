@@ -3,7 +3,7 @@
 const BASE_URL = '/api';
 
 export async function request(endpoint, options = {}) {
-  const token = localStorage.getItem('techwms_token');
+  const token = localStorage.getItem('techwms_token') || localStorage.getItem('token');
   
   const headers = {
     'Content-Type': 'application/json',

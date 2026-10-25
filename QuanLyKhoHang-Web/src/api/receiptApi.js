@@ -21,6 +21,10 @@ export const receiptApi = {
     return api.post('/receipts', data);
   },
 
+  updateImeis: async (id, details) => {
+    return api.put(`/receipts/${id}/imeis`, details);
+  },
+
   approve: async (id, note) => {
     return api.put(`/receipts/${id}/approve`, { note });
   },
