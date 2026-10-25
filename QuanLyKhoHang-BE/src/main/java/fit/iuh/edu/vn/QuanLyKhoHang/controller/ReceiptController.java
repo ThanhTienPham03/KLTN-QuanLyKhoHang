@@ -44,6 +44,11 @@ public class ReceiptController {
         return ResponseEntity.ok(ApiResponse.ok(receiptService.getAvailableImeisForProduct(productId)));
     }
 
+    @GetMapping("/imeis")
+    public ResponseEntity<ApiResponse<List<fit.iuh.edu.vn.QuanLyKhoHang.dto.receipt.ImeiSerialResponse>>> getAllImeis() {
+        return ResponseEntity.ok(ApiResponse.ok(receiptService.getAllImeiSerials()));
+    }
+
     @PostMapping
     public ResponseEntity<ApiResponse<ReceiptResponse>> createReceipt(
             @Valid @RequestBody ReceiptRequest req,

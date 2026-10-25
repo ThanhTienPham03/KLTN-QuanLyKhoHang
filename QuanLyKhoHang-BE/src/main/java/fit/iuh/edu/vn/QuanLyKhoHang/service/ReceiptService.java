@@ -404,4 +404,33 @@ public class ReceiptService {
                 .updatedAt(r.getUpdatedAt())
                 .build();
     }
+
+    public List<ImeiSerialResponse> getAllImeiSerials() {
+        return imeiSerialRepository.findAll().stream().map(i -> {
+            String supplierName = "Kho trung tâm";
+            if (i.getImportDetail() != null && i.getImportDetail().getReceipt() != null && i.getImportDetail().getReceipt().getSupplier() != null) {
+                supplierName = i.getImportDetail().getReceipt().getSupplier().getName();
+            }
+
+            String displayStatus = "Trong kho";
+            if (i.getStatus() == ImeiStatus.PENDING_IN || i.getStatus() == ImeiStatus.PENDING_OUT) {
+                displayStatus = "Chờ duyệt";
+            } else if (i.getStatus() == ImeiStatus.EXPORTED) {
+                displayStatus = "Đã xuất";
+            }
+
+            return ImeiSerialResponse.builder()
+                    .id(i.getId())
+                    .imei(i.getCode())
+                    .sku(i.getProduct() != null ? i.getProduct().getSku() : "")
+                    .name(i.getProduct() != null ? i.getProduct().getName() : "")
+                    .category(i.getProduct() != null && i.getProduct().getCategory() != null ? i.getProduct().getCategory().getName() : "Thiết bị")
+                    .supplier(supplierName)
+                    .status(displayStatus)
+                    .rawStatus(i.getStatus().name())
+                    .createdAt(i.getCreatedAt())
+                    .build();
+        }).collect(Collectors.toList());
+    }
 }
+

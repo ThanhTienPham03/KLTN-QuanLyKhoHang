@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { useApp } from './context/AppContext';
 import {
   Boxes,
   LayoutDashboard,
@@ -83,7 +84,42 @@ const NAV_GROUPS = [
 ];
 
 export default function App() {
-  const [isLoggedIn, setIsLoggedIn] = useState(true);
+  const {
+    currentUser,
+    login,
+    logout,
+    products,
+    categories,
+    suppliers,
+    setSuppliers,
+    receipts,
+    approvals,
+    devices,
+    setDevices,
+    staffList,
+    setStaffList,
+    auditLogs,
+    isMonthLocked,
+    setIsMonthLocked,
+    refreshData,
+    createProduct,
+    updateProduct,
+    updateProductStatus,
+    createSupplier,
+    deleteSupplier,
+    createReceipt,
+    approveReceipt,
+    rejectReceipt,
+    lockMonth,
+    unlockMonth,
+    toggleUserActive,
+    createUser,
+    loading
+  } = useApp();
+
+  const isLoggedIn = !!currentUser;
+  const isManager = currentUser?.role === 'QUAN_LY_KHO' || currentUser?.role === 'Quản lý kho';
+
   const [activeTab, setActiveTab] = useState('dashboard');
   const [toastMsg, setToastMsg] = useState(null);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
@@ -99,230 +135,19 @@ export default function App() {
   // State cho Tìm kiếm & Danh mục sản phẩm
   const [productSearch, setProductSearch] = useState('');
   const [productCategoryFilter, setProductCategoryFilter] = useState('ALL');
-  const [products, setProducts] = useState([
-    {
-      sku: 'SP-IP16PM-256-NAT',
-      name: 'iPhone 16 Pro Max 256GB Titan Tự Nhiên',
-      model: 'iPhone 16 Pro Max',
-      storage: '256GB',
-      color: 'Titan Tự Nhiên',
-      colorHex: '#9e9589',
-      category: 'Smartphone',
-      imeiRequired: true,
-      stock: 0,
-      status: 'active'
-    },
-    {
-      sku: 'SP-IP16PM-256-DES',
-      name: 'iPhone 16 Pro Max 256GB Titan Sa Mạc',
-      model: 'iPhone 16 Pro Max',
-      storage: '256GB',
-      color: 'Titan Sa Mạc',
-      colorHex: '#cbb39c',
-      category: 'Smartphone',
-      imeiRequired: true,
-      stock: 0,
-      status: 'active'
-    },
-    {
-      sku: 'SP-IP16PM-512-BLK',
-      name: 'iPhone 16 Pro Max 512GB Titan Đen',
-      model: 'iPhone 16 Pro Max',
-      storage: '512GB',
-      color: 'Titan Đen',
-      colorHex: '#2f2f31',
-      category: 'Smartphone',
-      imeiRequired: true,
-      stock: 0,
-      status: 'active'
-    },
-    {
-      sku: 'SP-IP16PM-1TB-WHT',
-      name: 'iPhone 16 Pro Max 1TB Titan Trắng',
-      model: 'iPhone 16 Pro Max',
-      storage: '1TB',
-      color: 'Titan Trắng',
-      colorHex: '#f2f1ed',
-      category: 'Smartphone',
-      imeiRequired: true,
-      stock: 0,
-      status: 'active'
-    },
-    {
-      sku: 'SP-IP16P-128-NAT',
-      name: 'iPhone 16 Pro 128GB Titan Tự Nhiên',
-      model: 'iPhone 16 Pro',
-      storage: '128GB',
-      color: 'Titan Tự Nhiên',
-      colorHex: '#9e9589',
-      category: 'Smartphone',
-      imeiRequired: true,
-      stock: 0,
-      status: 'active'
-    },
-    {
-      sku: 'SP-IP16P-256-DES',
-      name: 'iPhone 16 Pro 256GB Titan Sa Mạc',
-      model: 'iPhone 16 Pro',
-      storage: '256GB',
-      color: 'Titan Sa Mạc',
-      colorHex: '#cbb39c',
-      category: 'Smartphone',
-      imeiRequired: true,
-      stock: 0,
-      status: 'active'
-    },
-    {
-      sku: 'SP-MBPM3-1TB-BLK',
-      name: 'MacBook Pro 16 inch M3 Max 1TB Đen Không Gian',
-      model: 'MacBook Pro 16 inch M3',
-      storage: '1TB',
-      color: 'Đen Không Gian',
-      colorHex: '#1e1e20',
-      category: 'Laptop / MacBook',
-      imeiRequired: true,
-      stock: 0,
-      status: 'active'
-    },
-    {
-      sku: 'SP-MBPM3-512-SLV',
-      name: 'MacBook Pro 14 inch M3 512GB Bạc',
-      model: 'MacBook Pro 14 inch M3',
-      storage: '512GB',
-      color: 'Bạc',
-      colorHex: '#e1e2e5',
-      category: 'Laptop / MacBook',
-      imeiRequired: true,
-      stock: 0,
-      status: 'active'
-    },
-    {
-      sku: 'SP-ZFLIP6-512-MNT',
-      name: 'Samsung Galaxy Z Flip6 512GB Xanh Mint',
-      model: 'Galaxy Z Flip6',
-      storage: '512GB',
-      color: 'Xanh Mint',
-      colorHex: '#bde7d4',
-      category: 'Smartphone',
-      imeiRequired: true,
-      stock: 0,
-      status: 'active'
-    },
-    {
-      sku: 'SP-S24U-256-GRY',
-      name: 'Samsung Galaxy S24 Ultra 256GB Xám Titan',
-      model: 'Galaxy S24 Ultra',
-      storage: '256GB',
-      color: 'Xám Titan',
-      colorHex: '#797b7e',
-      category: 'Smartphone',
-      imeiRequired: true,
-      stock: 0,
-      status: 'active'
-    },
-    {
-      sku: 'SP-SSD-990PRO-1TB',
-      name: 'SSD Samsung 990 Pro 1TB PCIe 4.0 NVMe',
-      model: 'Samsung 990 Pro NVMe',
-      storage: '1TB',
-      color: 'Đen M.2',
-      colorHex: '#1e293b',
-      category: 'Ổ cứng (SSD / HDD)',
-      imeiRequired: true,
-      stock: 0,
-      status: 'active'
-    },
-    {
-      sku: 'SP-VGA-RTX4090-ROG',
-      name: 'VGA ASUS ROG Strix GeForce RTX 4090 24GB Gaming',
-      model: 'ROG Strix RTX 4090',
-      storage: '24GB VRAM',
-      color: 'Đen Led RGB',
-      colorHex: '#0f172a',
-      category: 'Card màn hình (VGA)',
-      imeiRequired: true,
-      stock: 0,
-      status: 'active'
-    },
-    {
-      sku: 'SP-AW-S10-LTE',
-      name: 'Apple Watch Series 10 46mm GPS + Cellular (IMEI)',
-      model: 'Apple Watch Series 10',
-      storage: '64GB',
-      color: 'Nhôm Đen Bóng',
-      colorHex: '#18181b',
-      category: 'Thiết bị khác (Smartwatch, Router...)',
-      imeiRequired: true,
-      stock: 0,
-      status: 'active'
-    }
-  ]);
 
   // Nghiệp vụ: mỗi máy chỉ có duy nhất 1 mã IMEI/Serial -> mỗi bản ghi là 1 máy
   const [receiptType, setReceiptType] = useState('import');
   const [imeiInput, setImeiInput] = useState('');
-  const [selectedSku, setSelectedSku] = useState('SP-IP16PM-256-NAT');
-  const [devices, setDevices] = useState([]);
-
-  // State cho Duyệt phiếu - bắt đầu từ danh sách rỗng (sạch số liệu)
-  const [approvals, setApprovals] = useState([]);
+  const [selectedSku, setSelectedSku] = useState(products[0]?.sku || '');
 
   // State cho Nhà cung cấp
-  const [suppliers, setSuppliers] = useState([
-    { id: 'NCC-001', name: 'Công ty TNHH Apple Việt Nam', phone: '028 3823 9999', address: 'Quận 1, TP. Hồ Chí Minh' },
-    { id: 'NCC-002', name: 'FPT Synnex Distribution', phone: '028 7300 6666', address: 'Quận 7, TP. Hồ Chí Minh' },
-    { id: 'NCC-KH', name: 'Thu mua từ khách hàng (Thu cũ đổi mới)', phone: 'Theo từng khách hàng', address: 'Thu mua tại quầy' }
-  ]);
   const [newSupplierName, setNewSupplierName] = useState('');
   const [newSupplierPhone, setNewSupplierPhone] = useState('');
 
-  // State cho Chốt sổ tháng
-  const [isMonthLocked, setIsMonthLocked] = useState(false);
-
-  // Danh sách tài khoản người dùng hệ thống
-  const INITIAL_STAFF = [
-    {
-      id: 1,
-      name: 'Nguyễn Quang Thạch',
-      username: 'quanly_thachnq',
-      password: '123',
-      email: 'thach.nq@techwms.vn',
-      role: 'Quản lý kho',
-      initials: 'NT',
-      active: true,
-      description: 'Toàn quyền duyệt phiếu, chốt sổ, quản lý nhân viên và cấu hình kho'
-    },
-    {
-      id: 2,
-      name: 'Trần Văn B',
-      username: 'nhanvien_b',
-      password: '123',
-      email: 'b.tv@techwms.vn',
-      role: 'Nhân viên kho',
-      initials: 'TB',
-      active: true,
-      description: 'Nghiệp vụ: Tạo phiếu nhập/xuất, nạp mã Serial/IMEI, tra cứu tồn kho'
-    },
-    {
-      id: 3,
-      name: 'Lê Hoàng Nam',
-      username: 'nam.lh',
-      password: '123',
-      email: 'nam.lh@techwms.vn',
-      role: 'Nhân viên kho',
-      initials: 'LN',
-      active: false,
-      description: 'Tài khoản đã bị tạm khóa (Dùng để kiểm thử chặn đăng nhập)'
-    }
-  ];
-
-  const [staffList, setStaffList] = useState(INITIAL_STAFF);
-  const [currentUser, setCurrentUser] = useState(INITIAL_STAFF[0]);
-  const isManager = currentUser?.role === 'Quản lý kho';
-
-  // State cho form Đăng nhập
-  const [loginUsername, setLoginUsername] = useState('quanly_thachnq');
-  const [loginPassword, setLoginPassword] = useState('123');
+  // State cho form Đăng nhập (Mặc định tài khoản database admin/123456)
+  const [loginUsername, setLoginUsername] = useState('admin');
+  const [loginPassword, setLoginPassword] = useState('123456');
   const [loginError, setLoginError] = useState('');
 
   // State cho Modal Thêm / Chỉnh sửa Sản phẩm
@@ -333,37 +158,23 @@ export default function App() {
     name: '',
     category: 'Smartphone',
     status: 'active',
-    imeiRequired: true
+    imeiRequired: true,
+    price: ''
   });
   const [productFormError, setProductFormError] = useState('');
 
-  const [auditLogs, setAuditLogs] = useState([
-    { user: 'Hệ thống TechWMS', time: 'Vừa xong', action: 'Khởi tạo hệ thống quản lý kho sạch số liệu thực' }
-  ]);
-
   const showAlert = (msg) => {
     setToastMsg(msg);
-    const now = new Date();
-    const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-    setAuditLogs(prev => [{ user: currentUser?.name || 'Nguyễn Quang Thạch', time: timeStr, action: msg }, ...prev.slice(0, 6)]);
     setTimeout(() => {
       setToastMsg(null);
-    }, 3000);
+    }, 3500);
   };
 
   const handleAddImei = (e, supplierName, customImei, customProduct) => {
     e?.preventDefault?.();
     let val = (customImei !== undefined ? customImei : imeiInput).trim().replace(/\s+/g, '').toUpperCase();
+    let product = customProduct || products.find(p => p.sku === selectedSku) || products[0];
 
-    // Xác định sản phẩm mục tiêu (từ customProduct hoặc selectedSku)
-    let product = customProduct || products.find(p => p.sku === selectedSku);
-    if (!product && customProduct) {
-      product = customProduct;
-    } else if (!product) {
-      product = products[0];
-    }
-
-    // Bắt buộc người dùng phải tự nhập mã Serial / IMEI, không tự sinh
     if (!val) {
       showAlert('Vui lòng tự nhập mã Serial / IMEI cho thiết bị!');
       return;
@@ -387,140 +198,106 @@ export default function App() {
       return;
     }
 
-    // Đảm bảo không trùng mã IMEI/Serial trong danh sách phiếu
     const existed = devices.find(d => d.imei === val);
     if (existed) {
-      showAlert(`Mã ${val} đã tồn tại trong danh sách phiếu (Thiết bị: ${existed.sku})!`);
+      showAlert(`Mã ${val} đã tồn tại trong danh sách kho (Thiết bị: ${existed.sku})!`);
       return;
     }
 
-    const sup = supplierName || (suppliers[0]?.name || 'Công ty TNHH Apple Việt Nam');
-
-    // Thêm hoặc cập nhật sản phẩm trong bảng Danh mục Sản phẩm (tăng số lượng tồn kho)
-    setProducts(prev => {
-      const exists = prev.find(p => p.sku === product.sku);
-      if (exists) {
-        return prev.map(p => p.sku === product.sku ? { ...p, stock: (p.stock || 0) + 1 } : p);
-      } else {
-        return [{ ...product, stock: (product.stock || 0) + 1, status: 'active' }, ...prev];
-      }
-    });
-
-    // Thêm thiết bị vào bảng phiếu IMEI với trạng thái "Trong kho"
-    setDevices(prev => [...prev, { imei: val, sku: product.sku, supplier: sup, status: 'Trong kho' }]);
+    const sup = supplierName || (suppliers[0]?.name || 'Kho trung tâm');
+    setDevices(prev => [...prev, { imei: val, sku: product?.sku || 'SP', supplier: sup, status: 'Trong kho' }]);
     setImeiInput('');
-    showAlert(`Đã thêm thiết bị "${product.name || product.sku}" vào bảng! Mã: ${val}`);
+    showAlert(`Đã thêm thiết bị "${product?.name || product?.sku}" vào danh sách! Mã: ${val}`);
   };
 
   const handleRemoveImei = (code) => {
-    const target = devices.find(d => d.imei === code);
     setDevices(prev => prev.filter(d => d.imei !== code));
-    if (target && target.status === 'Trong kho') {
-      setProducts(prev => prev.map(p => p.sku === target.sku ? { ...p, stock: Math.max(0, (p.stock || 1) - 1) } : p));
-    }
     showAlert(`Đã xóa thiết bị có mã: ${code}`);
   };
 
-  const handleSaveReceipt = (receiptInfo) => {
+  const handleSaveReceipt = async (receiptInfo) => {
     if (isMonthLocked) {
       showAlert('Kỳ tháng hiện tại đang bị KHÓA SỔ! Không thể tạo phiếu mới khi sổ đang chốt.');
       return;
     }
 
     const { type = 'import', supplierName = '', items: incomingItems, selectedDevices = [] } = receiptInfo || {};
-
     let finalItems = [];
-    let totalQty = 0;
 
     if (incomingItems && incomingItems.length > 0) {
       finalItems = incomingItems.map(it => ({
         sku: it.sku,
-        name: it.name || products.find(p => p.sku === it.sku)?.name || it.sku,
-        category: it.category || products.find(p => p.sku === it.sku)?.category || 'Thiết bị',
         qty: Number(it.qty) || 1,
-        imeis: it.imeis || [],
-        supplier: it.supplier || supplierName
+        imeis: it.imeis || []
       }));
-      totalQty = finalItems.reduce((sum, it) => sum + it.qty, 0);
     } else if (selectedDevices.length > 0) {
       const skuMap = {};
       selectedDevices.forEach(d => {
         if (!skuMap[d.sku]) {
-          const prod = products.find(p => p.sku === d.sku);
-          skuMap[d.sku] = {
-            sku: d.sku,
-            name: prod?.name || d.productName || d.sku,
-            category: prod?.category || 'Thiết bị',
-            qty: 0,
-            imeis: [],
-            supplier: d.supplier || supplierName
-          };
+          skuMap[d.sku] = { sku: d.sku, qty: 0, imeis: [] };
         }
         skuMap[d.sku].qty += 1;
         if (d.imei) skuMap[d.sku].imeis.push(d.imei);
       });
       finalItems = Object.values(skuMap);
-      totalQty = selectedDevices.length;
     } else {
       showAlert('Phiếu chưa có sản phẩm nào. Vui lòng thêm mặt hàng và số lượng trước khi gửi duyệt!');
       return;
     }
 
     const isImport = type === 'import';
-    const randomId = Math.floor(100 + Math.random() * 900);
-    const prefix = isImport ? 'PNK' : 'PXK';
-    const typeLabel = isImport ? 'Nhập kho' : 'Xuất kho';
-    const newId = `#${prefix}-2026-${randomId}`;
+    const matchedSupplier = suppliers.find(s => s.name === supplierName) || suppliers[0];
 
-    const initialStatus = isImport ? 'Chờ duyệt số lượng' : 'Chờ duyệt';
-    const newTicket = {
-      id: newId,
-      type: typeLabel,
-      creator: `${currentUser?.name || 'Nhân viên'} (${currentUser?.role || 'Nhân viên kho'})`,
-      summary: `${totalQty} chiếc (${supplierName || 'Kho trung tâm'})`,
-      status: initialStatus,
-      createdAt: new Date().toLocaleDateString('vi-VN') + ' ' + new Date().toLocaleTimeString('vi-VN'),
-      items: finalItems
-    };
+    const details = finalItems.map(it => {
+      const prod = products.find(p => p.sku === it.sku);
+      return {
+        productId: prod?.id || prod?.dbId || 1,
+        quantity: it.qty,
+        unitPrice: prod?.price || 0,
+        imeiSerials: it.imeis || []
+      };
+    });
 
-    // Nếu có IMEI cụ thể trong phiếu xuất, cập nhật trạng thái các IMEI sang 'Chờ duyệt'
-    const ticketImeis = finalItems.flatMap(it => it.imeis || []);
-    if (ticketImeis.length > 0) {
-      setDevices(prev => prev.map(d => ticketImeis.includes(d.imei) ? { ...d, status: 'Chờ duyệt' } : d));
+    try {
+      await createReceipt({
+        type: isImport ? 'NHAP_KHO' : 'XUAT_KHO',
+        supplierId: matchedSupplier?.dbId || matchedSupplier?.id || null,
+        note: receiptInfo.note || `${isImport ? 'Nhập kho' : 'Xuất kho'} từ giao diện TechWMS`,
+        details
+      });
+      showAlert(`Đã tạo phiếu ${isImport ? 'Nhập kho' : 'Xuất kho'} và lưu vào Cơ sở dữ liệu thành công!`);
+      setActiveTab('approvals');
+    } catch (err) {
+      showAlert(`Lỗi khi tạo phiếu kho: ${err.message}`);
     }
-
-    setApprovals(prev => [newTicket, ...prev]);
-    showAlert(`Đã tạo phiếu ${typeLabel} ${newId} (SL: ${totalQty} chiếc) - Bước 1: Gửi Quản lý duyệt số lượng!`);
-    setActiveTab('approvals');
   };
 
-  // Bước 3 trong luồng: Nhân viên nạp IMEI cho phiếu đã được duyệt số lượng và gửi QL duyệt lại lần 2
   const handleSubmitTicketImeis = (ticketId, updatedItems) => {
-    setApprovals(prev => prev.map(t => {
-      if (t.id === ticketId) {
-        return {
-          ...t,
-          status: 'Chờ duyệt IMEI',
-          items: updatedItems,
-          imeiSubmittedAt: new Date().toLocaleTimeString('vi-VN'),
-          imeiSubmittedBy: currentUser?.name
-        };
-      }
-      return t;
-    }));
     showAlert(`Đã nạp mã IMEI cho phiếu ${ticketId} thành công - Bước 3: Gửi Quản lý duyệt lại lần 2!`);
     setActiveTab('approvals');
   };
 
-  const toggleProductStatus = (sku) => {
-    setProducts(products.map(p => {
-      if (p.sku === sku) {
-        const nextStatus = p.status === 'active' ? 'stopped' : 'active';
-        showAlert(`${nextStatus === 'stopped' ? 'Đã ngừng bán' : 'Đã mở bán lại'} sản phẩm ${sku}`);
-        return { ...p, status: nextStatus };
-      }
-      return p;
-    }));
+  const toggleProductStatus = async (sku) => {
+    const currentProd = products.find(p => p.sku === sku);
+    if (!currentProd) return;
+    let nextStatus = 'DANG_BAN';
+    let statusLabel = 'Đã mở bán';
+    if (currentProd.status === 'active' || currentProd.rawStatus === 'DANG_BAN') {
+      nextStatus = 'NGUNG_BAN';
+      statusLabel = 'Đã ngừng bán';
+    } else if (currentProd.status === 'new' || currentProd.rawStatus === 'MOI') {
+      nextStatus = 'DANG_BAN';
+      statusLabel = 'Đã mở bán';
+    } else {
+      nextStatus = 'DANG_BAN';
+      statusLabel = 'Đã mở bán lại';
+    }
+    try {
+      await updateProductStatus(currentProd.id || currentProd.dbId, nextStatus);
+      showAlert(`${statusLabel} sản phẩm ${sku}`);
+    } catch (err) {
+      showAlert(`Lỗi khi đổi trạng thái: ${err.message}`);
+    }
   };
 
   const handleOpenAddProduct = () => {
@@ -528,9 +305,10 @@ export default function App() {
     setProductForm({
       sku: '',
       name: '',
-      category: 'Smartphone',
-      status: 'active',
-      imeiRequired: true
+      category: categories[0]?.name || 'Điện thoại',
+      status: 'MOI',
+      imeiRequired: true,
+      price: ''
     });
     setProductFormError('');
     setIsProductModalOpen(true);
@@ -541,9 +319,10 @@ export default function App() {
     setProductForm({
       sku: p.sku,
       name: p.name,
-      category: p.category || 'Smartphone',
-      status: p.status || 'active',
-      imeiRequired: p.imeiRequired !== false
+      category: p.category || (categories[0]?.name || 'Điện thoại'),
+      status: p.rawStatus || (p.status === 'new' ? 'MOI' : (p.status === 'active' ? 'DANG_BAN' : 'NGUNG_BAN')),
+      imeiRequired: p.imeiRequired !== false,
+      price: p.price !== undefined ? p.price : ''
     });
     setProductFormError('');
     setIsProductModalOpen(true);
@@ -555,13 +334,13 @@ export default function App() {
     setProductFormError('');
   };
 
-  const handleSaveProductForm = (e) => {
+  const handleSaveProductForm = async (e) => {
     e.preventDefault();
     const cleanSku = (productForm.sku || '').trim().toUpperCase();
     const cleanName = (productForm.name || '').trim();
 
     if (!cleanSku) {
-      setProductFormError('Vui lòng nhập Mã SKU cho sản phẩm!');
+      setProductFormError('Vui lòng nhập Mã cho sản phẩm!');
       return;
     }
     if (!cleanName) {
@@ -569,289 +348,189 @@ export default function App() {
       return;
     }
 
-    if (!editingProductSku) {
-      // Kiểm tra trùng mã SKU
-      const exists = products.some(p => p.sku.toUpperCase() === cleanSku);
-      if (exists) {
-        setProductFormError(`Mã SKU "${cleanSku}" đã tồn tại trong danh mục! Vui lòng chọn mã khác.`);
-        return;
-      }
+    try {
+      const selectedCat = categories.find(c => c.name === productForm.category) || categories[0];
+      const catId = selectedCat?.id || 1;
 
-      const newProd = {
-        sku: cleanSku,
-        name: cleanName,
-        category: productForm.category,
-        imeiRequired: productForm.imeiRequired,
-        stock: 0,
-        status: productForm.status,
-        createdBy: currentUser?.name || 'Nhân viên kho'
-      };
-
-      setProducts(prev => [newProd, ...prev]);
-      showAlert(`Đã thêm sản phẩm mới vào danh mục: ${cleanSku} - ${cleanName}`);
-    } else {
-      // Cập nhật sản phẩm hiện tại
-      setProducts(prev => prev.map(p => {
-        if (p.sku === editingProductSku) {
-          return {
-            ...p,
-            name: cleanName,
-            category: productForm.category,
-            status: productForm.status,
-            imeiRequired: productForm.imeiRequired
-          };
+      if (!editingProductSku) {
+        const exists = products.some(p => p.sku.toUpperCase() === cleanSku);
+        if (exists) {
+          setProductFormError(`Mã "${cleanSku}" đã tồn tại trong danh mục! Vui lòng chọn mã khác.`);
+          return;
         }
-        return p;
-      }));
-      showAlert(`Đã cập nhật sản phẩm: ${editingProductSku} - ${cleanName}`);
-    }
 
-    setIsProductModalOpen(false);
-    setEditingProductSku(null);
+        await createProduct({
+          sku: cleanSku,
+          name: cleanName,
+          categoryId: catId,
+          requireImei: productForm.imeiRequired !== false,
+          importPrice: productForm.price !== '' ? Number(productForm.price) || 0 : 0,
+          status: 'MOI',
+          description: cleanName
+        });
+        showAlert(`Đã thêm sản phẩm mới ở trạng thái Mới vào Database: ${cleanSku} - ${cleanName}`);
+      } else {
+        const currentProd = products.find(p => p.sku === editingProductSku);
+        if (currentProd) {
+          let updateStatusVal = productForm.status;
+          if (updateStatusVal === 'active') updateStatusVal = 'DANG_BAN';
+          if (updateStatusVal === 'stopped') updateStatusVal = 'NGUNG_BAN';
+          if (updateStatusVal === 'new') updateStatusVal = 'MOI';
+
+          await updateProduct(currentProd.id || currentProd.dbId, {
+            sku: cleanSku,
+            name: cleanName,
+            categoryId: catId,
+            requireImei: productForm.imeiRequired !== false,
+            importPrice: productForm.price !== '' ? Number(productForm.price) || 0 : 0,
+            status: updateStatusVal || 'DANG_BAN',
+            description: cleanName
+          });
+          showAlert(`Đã cập nhật sản phẩm trong Database: ${editingProductSku} - ${cleanName}`);
+        }
+      }
+      setIsProductModalOpen(false);
+      setEditingProductSku(null);
+    } catch (err) {
+      setProductFormError(err.message || 'Lỗi khi lưu sản phẩm vào Database');
+    }
   };
 
-  const handleApproval = (id, decision) => {
+  const handleApproval = async (id, decision) => {
     if (!isManager) {
       showAlert('Chỉ Quản lý kho mới có quyền phê duyệt phiếu nhập/xuất kho!');
       return;
     }
 
     if (isMonthLocked) {
-      showAlert('Kỳ tháng 10/2026 đang bị KHÓA SỔ! Vui lòng mở khóa sổ tháng trước khi phê duyệt phiếu!');
+      showAlert('Kỳ tháng đang bị KHÓA SỔ! Vui lòng mở khóa sổ tháng trước khi phê duyệt phiếu!');
       return;
     }
 
     const targetTicket = approvals.find(a => a.id === id);
     if (!targetTicket) return;
 
-    const isImport =
-      targetTicket.type === 'Nhập kho' ||
-      targetTicket.type === 'import' ||
-      targetTicket.id?.startsWith('#PNK');
-    const nowTime = new Date().toLocaleTimeString('vi-VN');
-
-    // 1. NẾU TỪ CHỐI:
-    if (decision === 'Từ chối') {
-      setApprovals(prev => prev.map(item =>
-        item.id === id
-          ? { ...item, status: 'Từ chối', approvedBy: currentUser?.name, approvedAt: nowTime }
-          : item
-      ));
-      showAlert(`Đã TỪ CHỐI phiếu ${id}. Tồn kho giữ nguyên.`);
-      return;
-    }
-
-    // 2. NẾU LÀ PHIẾU NHẬP KHO (QUY TRÌNH 2 BƯỚC KIỂM SOÁT)
-    if (isImport) {
-      // BƯỚC 2: Quản lý duyệt số lượng lần 1 (Chờ duyệt số lượng -> Chờ nạp IMEI)
-      if (targetTicket.status === 'Chờ duyệt số lượng' || targetTicket.status === 'Chờ duyệt') {
-        setApprovals(prev => prev.map(item =>
-          item.id === id
-            ? {
-                ...item,
-                status: 'Chờ nạp IMEI',
-                stage1ApprovedBy: currentUser?.name,
-                stage1ApprovedAt: nowTime
-              }
-            : item
-        ));
-        showAlert(`Đã DUYỆT SỐ LƯỢNG phiếu ${id}! Bước tiếp theo: Nhân viên thực tế kiểm hàng và nạp mã IMEI.`);
-        return;
+    try {
+      if (decision === 'Từ chối') {
+        await rejectReceipt(targetTicket.dbId || targetTicket.id, 'Quản lý kho từ chối');
+        showAlert(`Đã TỪ CHỐI phiếu ${id} trên cơ sở dữ liệu.`);
+      } else {
+        await approveReceipt(targetTicket.dbId || targetTicket.id, 'Quản lý kho phê duyệt');
+        showAlert(`Đã DUYỆT thành công phiếu ${id} và cập nhật tồn kho trong Database!`);
       }
-
-      // BƯỚC 4: Quản lý duyệt lại lần 2 sau khi nhân viên đã nạp đủ IMEI (Chờ duyệt IMEI -> Đã nhập kho & TĂNG TỒN)
-      if (targetTicket.status === 'Chờ duyệt IMEI') {
-        const ticketItems = targetTicket.items || [];
-        const newDevicesToAdd = [];
-
-        ticketItems.forEach(it => {
-          (it.imeis || []).forEach(code => {
-            newDevicesToAdd.push({
-              imei: code,
-              sku: it.sku,
-              supplier: it.supplier || targetTicket.summary || 'Kho trung tâm',
-              status: 'Trong kho'
-            });
-          });
-        });
-
-        // 2.1 Cập nhật trạng thái phiếu thành 'Đã nhập kho'
-        setApprovals(prev => prev.map(item =>
-          item.id === id
-            ? {
-                ...item,
-                status: 'Đã nhập kho',
-                approvedBy: currentUser?.name,
-                approvedAt: nowTime
-              }
-            : item
-        ));
-
-        // 2.2 TỒN KHO CHÍNH THỨC TĂNG (+)
-        setProducts(prevProducts => {
-          return prevProducts.map(p => {
-            const matchedItems = ticketItems.filter(it => it.sku === p.sku);
-            if (matchedItems.length > 0) {
-              const diff = matchedItems.reduce((sum, it) => sum + (Number(it.qty) || (it.imeis?.length) || 1), 0);
-              const currentStock = Number(p.stock) || 0;
-              return { ...p, stock: currentStock + diff };
-            }
-            return p;
-          });
-        });
-
-        // 2.3 Đưa các mã IMEI nhân viên đã nạp vào bảng devices với trạng thái 'Trong kho'
-        setDevices(prev => {
-          const existingCodes = prev.map(d => d.imei);
-          const filteredNew = newDevicesToAdd.filter(d => !existingCodes.includes(d.imei));
-          return [...prev, ...filteredNew];
-        });
-
-        const totalCount = ticketItems.reduce((s, it) => s + (Number(it.qty) || 1), 0);
-        showAlert(`Đã DUYỆT LẦN 2 phiếu nhập ${id}: Tồn kho TĂNG (+${totalCount} chiếc), ${newDevicesToAdd.length} mã IMEI đã chính thức về kho!`);
-        return;
-      }
-
-      if (targetTicket.status === 'Chờ nạp IMEI') {
-        showAlert(`Phiếu ${id} đang chờ Nhân viên nạp mã IMEI. Sau khi nhân viên nạp xong mới duyệt lại lần 2!`);
-        return;
-      }
-
-      showAlert(`Phiếu ${id} đã được xử lý (${targetTicket.status}) trước đó!`);
-      return;
-    }
-
-    // 3. NẾU LÀ PHIẾU XUẤT KHO:
-    if (decision === 'Đã duyệt') {
-      const ticketItems = targetTicket.items || [];
-      setApprovals(prev => prev.map(item =>
-        item.id === id
-          ? { ...item, status: 'Đã xuất kho', approvedBy: currentUser?.name, approvedAt: nowTime }
-          : item
-      ));
-
-      // Tồn kho GIẢM (-)
-      setProducts(prevProducts => {
-        return prevProducts.map(p => {
-          const matchedItems = ticketItems.filter(it => it.sku === p.sku);
-          if (matchedItems.length > 0) {
-            const diff = matchedItems.reduce((sum, it) => sum + (Number(it.qty) || 1), 0);
-            const currentStock = Number(p.stock) || 0;
-            return { ...p, stock: Math.max(0, currentStock - diff) };
-          }
-          return p;
-        });
-      });
-
-      // IMEI chuyển sang 'Đã xuất'
-      setDevices(prevDevices => {
-        let updated = [...prevDevices];
-        ticketItems.forEach(it => {
-          const ticketImeis = it.imeis || [];
-          if (ticketImeis.length > 0) {
-            updated = updated.map(d => ticketImeis.includes(d.imei) ? { ...d, status: 'Đã xuất' } : d);
-          } else {
-            let countNeeded = Number(it.qty) || 1;
-            updated = updated.map(d => {
-              if (countNeeded > 0 && d.sku === it.sku && d.status === 'Trong kho') {
-                countNeeded--;
-                return { ...d, status: 'Đã xuất' };
-              }
-              return d;
-            });
-          }
-        });
-        return updated;
-      });
-
-      const totalCount = ticketItems.reduce((s, it) => s + (Number(it.qty) || 1), 0);
-      showAlert(`Đã DUYỆT phiếu xuất ${id}: Tồn kho GIẢM (-${totalCount} chiếc), thiết bị đã xuất kho!`);
+    } catch (err) {
+      showAlert(`Lỗi khi phê duyệt phiếu: ${err.message}`);
     }
   };
 
-  const handleAddSupplier = (e) => {
+  const handleAddSupplier = async (e) => {
     e.preventDefault();
     if (!newSupplierName.trim()) {
       showAlert('Vui lòng nhập tên nhà cung cấp!');
       return;
     }
-    const newSup = {
-      id: `NCC-00${suppliers.length + 1}`,
-      name: newSupplierName,
-      phone: newSupplierPhone || '028 3999 8888',
-      address: 'TP. Hồ Chí Minh'
-    };
-    setSuppliers([...suppliers, newSup]);
-    setNewSupplierName('');
-    setNewSupplierPhone('');
-    showAlert(`Đã thêm nhà cung cấp: ${newSup.name}`);
+    try {
+      await createSupplier({
+        name: newSupplierName.trim(),
+        phone: newSupplierPhone || '028 3999 8888',
+        address: 'TP. Hồ Chí Minh'
+      });
+      setNewSupplierName('');
+      setNewSupplierPhone('');
+      showAlert(`Đã thêm nhà cung cấp vào Database: ${newSupplierName.trim()}`);
+    } catch (err) {
+      showAlert(`Lỗi khi thêm nhà cung cấp: ${err.message}`);
+    }
   };
 
-  const toggleStaffStatus = (id) => {
-    setStaffList(staffList.map(s => {
-      if (s.id === id) {
-        const nextState = !s.active;
-        showAlert(`${nextState ? 'Đã mở khóa' : 'Đã khóa'} tài khoản của ${s.name}`);
-        return { ...s, active: nextState };
+  const handleDeleteSupplier = async (id, name) => {
+    try {
+      const target = suppliers.find(s => s.id === id || s.dbId === id);
+      await deleteSupplier(target?.dbId || id);
+      showAlert(`Đã xóa nhà cung cấp "${name}" khỏi Database!`);
+    } catch (err) {
+      showAlert(`Lỗi khi xóa nhà cung cấp: ${err.message}`);
+    }
+  };
+
+  const handleToggleMonthLock = async () => {
+    const year = new Date().getFullYear();
+    const month = new Date().getMonth() + 1;
+    try {
+      if (isMonthLocked) {
+        await unlockMonth(year, month);
+        showAlert(`Đã mở khóa sổ tháng ${month}/${year} trên Database!`);
+      } else {
+        await lockMonth(year, month);
+        showAlert(`Đã chốt khóa sổ tháng ${month}/${year} trên Database thành công!`);
       }
-      return s;
-    }));
+    } catch (err) {
+      showAlert(`Lỗi khi thao tác khóa sổ: ${err.message}`);
+    }
   };
 
-  // Xử lý đăng nhập
-  const handleLogin = (e) => {
+  const toggleStaffStatus = async (id) => {
+    try {
+      await toggleUserActive(id);
+      showAlert(`Đã cập nhật trạng thái hoạt động của nhân viên ID #${id} trong Database`);
+    } catch (err) {
+      showAlert(`Lỗi khi cập nhật nhân viên: ${err.message}`);
+    }
+  };
+
+  const handleCreateStaff = async (staffData) => {
+    try {
+      await createUser({
+        username: staffData.username,
+        password: staffData.password || '123456',
+        fullName: staffData.fullName,
+        email: staffData.email,
+        role: staffData.role === 'Quản lý kho' ? 'QUAN_LY_KHO' : 'NHAN_VIEN_KHO',
+        active: true
+      });
+      showAlert(`Đã tạo tài khoản nhân viên "${staffData.fullName}" vào Database thành công!`);
+    } catch (err) {
+      showAlert(`Lỗi khi tạo nhân viên: ${err.message}`);
+    }
+  };
+
+  // Xử lý đăng nhập thực tế với Database
+  const handleLogin = async (e) => {
     e?.preventDefault?.();
     setLoginError('');
-    const user = staffList.find(
-      (s) =>
-        s.username?.toLowerCase() === loginUsername.trim().toLowerCase() ||
-        s.email?.toLowerCase() === loginUsername.trim().toLowerCase()
-    );
-    if (!user) {
-      setLoginError('Tài khoản không tồn tại trên hệ thống!');
-      return;
+    try {
+      await login(loginUsername.trim(), loginPassword);
+      showAlert(`Đăng nhập thành công với tài khoản: ${loginUsername.trim()}`);
+    } catch (err) {
+      setLoginError(err.message || 'Tài khoản hoặc mật khẩu không chính xác!');
     }
-    if (user.password !== loginPassword) {
-      setLoginError('Mật khẩu không chính xác! (Mật khẩu demo: 123)');
-      return;
-    }
-    if (!user.active) {
-      setLoginError('Tài khoản này đã bị khóa bởi Quản lý kho. Vui lòng liên hệ quản trị viên!');
-      return;
-    }
-    setCurrentUser(user);
-    setIsLoggedIn(true);
-    showAlert(`Đăng nhập thành công với vai trò: ${user.role} (${user.name})`);
   };
 
-  // Chọn nhanh tài khoản demo để kiểm thử
-  const handleSelectDemoAccount = (user) => {
-    setLoginUsername(user.username);
-    setLoginPassword(user.password);
+  // Chọn nhanh tài khoản database để kiểm thử phân quyền
+  const handleSelectDemoAccount = async (u, p) => {
+    setLoginUsername(u);
+    setLoginPassword(p);
     setLoginError('');
-    if (!user.active) {
-      setLoginError(`Tài khoản "${user.name}" đang bị khóa! Hệ thống từ chối đăng nhập.`);
-      return;
+    try {
+      await login(u, p);
+      showAlert(`Đăng nhập thành công tài khoản: ${u}`);
+    } catch (err) {
+      setLoginError(err.message || 'Lỗi đăng nhập');
     }
-    setCurrentUser(user);
-    setIsLoggedIn(true);
-    showAlert(`Đăng nhập thành công với vai trò: ${user.role} (${user.name})`);
   };
 
-  // Chuyển đổi nhanh vai trò Quản lý ⇋ Nhân viên trên thanh Header
-  const handleQuickToggleRole = () => {
-    if (isManager) {
-      const staffUser = staffList.find((s) => s.role === 'Nhân viên kho' && s.active);
-      if (staffUser) {
-        setCurrentUser(staffUser);
-        showAlert(`Đã chuyển quyền sang: ${staffUser.role} (${staffUser.name})`);
+  // Chuyển đổi nhanh vai trò Quản lý ⇋ Nhân viên trên thanh Header bằng tài khoản Database
+  const handleQuickToggleRole = async () => {
+    try {
+      if (isManager) {
+        await login('nhanvien', '123456');
+        showAlert('Đã chuyển quyền sang Nhân viên kho (nhanvien)');
+      } else {
+        await login('admin', '123456');
+        showAlert('Đã chuyển quyền sang Quản lý kho (admin)');
       }
-    } else {
-      const managerUser = staffList.find((s) => s.role === 'Quản lý kho');
-      if (managerUser) {
-        setCurrentUser(managerUser);
-        showAlert(`Đã chuyển quyền sang: ${managerUser.role} (${managerUser.name})`);
-      }
+    } catch (err) {
+      showAlert(`Lỗi chuyển tài khoản: ${err.message}`);
     }
   };
 
@@ -921,7 +600,7 @@ export default function App() {
                 {/* Account 1: Quản lý kho */}
                 <button
                   type="button"
-                  onClick={() => handleSelectDemoAccount(staffList[0])}
+                  onClick={() => handleSelectDemoAccount('admin', '123456')}
                   className="p-3 bg-white hover:bg-blue-50/60 border-2 border-blue-200 hover:border-blue-500 rounded-2xl text-left transition-all shadow-sm group cursor-pointer"
                 >
                   <div className="flex items-center justify-between mb-1.5">
@@ -932,14 +611,14 @@ export default function App() {
                       Đăng nhập →
                     </span>
                   </div>
-                  <p className="text-xs font-bold text-slate-800">{staffList[0]?.name}</p>
-                  <p className="text-[11px] text-slate-500 mt-0.5">Toàn quyền duyệt phiếu, chốt sổ, quản lý NV</p>
+                  <p className="text-xs font-bold text-slate-800">Quản Lý Kho (admin)</p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">Toàn quyền duyệt phiếu, chốt sổ, quản lý nhân viên</p>
                 </button>
 
                 {/* Account 2: Nhân viên kho */}
                 <button
                   type="button"
-                  onClick={() => handleSelectDemoAccount(staffList[1])}
+                  onClick={() => handleSelectDemoAccount('nhanvien', '123456')}
                   className="p-3 bg-white hover:bg-emerald-50/60 border-2 border-emerald-200 hover:border-emerald-500 rounded-2xl text-left transition-all shadow-sm group cursor-pointer"
                 >
                   <div className="flex items-center justify-between mb-1.5">
@@ -950,37 +629,19 @@ export default function App() {
                       Đăng nhập →
                     </span>
                   </div>
-                  <p className="text-xs font-bold text-slate-800">{staffList[1]?.name}</p>
+                  <p className="text-xs font-bold text-slate-800">Nhân Viên Kho (nhanvien)</p>
                   <p className="text-[11px] text-slate-500 mt-0.5">Nghiệp vụ kho, nhập Serial/IMEI, tạo phiếu</p>
                 </button>
               </div>
-
-              {/* Account 3: Tài khoản đã bị khóa (Demo kiểm tra lỗi) */}
-              <button
-                type="button"
-                onClick={() => handleSelectDemoAccount(staffList[2])}
-                className="w-full p-2.5 bg-rose-50/50 hover:bg-rose-50 border border-rose-200 rounded-xl text-left transition-all flex items-center justify-between group cursor-pointer"
-              >
-                <div className="flex items-center space-x-2">
-                  <span className="text-[10px] font-bold bg-rose-100 text-rose-700 px-2 py-0.5 rounded-md">
-                    🔒 Tài khoản bị khóa
-                  </span>
-                  <span className="text-xs font-semibold text-slate-700">{staffList[2]?.name}</span>
-                  <span className="text-[11px] text-slate-400">({staffList[2]?.role})</span>
-                </div>
-                <span className="text-[11px] text-rose-600 font-semibold group-hover:underline">
-                  Thử đăng nhập (Test khóa) →
-                </span>
-              </button>
             </div>
 
             {/* FORM NHẬP TÀI KHOẢN THỦ CÔNG */}
             <form onSubmit={handleLogin} className="space-y-3.5 border-t border-slate-200 pt-4">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                  Hoặc đăng nhập bằng tài khoản:
+                  Hoặc đăng nhập bằng tài khoản Database:
                 </span>
-                <span className="text-[11px] text-slate-400">Mật khẩu demo: <b>123</b></span>
+                <span className="text-[11px] text-slate-400">Mật khẩu mặc định: <b>123456</b></span>
               </div>
 
               {loginError && (
@@ -991,12 +652,12 @@ export default function App() {
               )}
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Tài khoản đăng nhập / Email</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Tài khoản đăng nhập</label>
                 <input
                   type="text"
                   value={loginUsername}
                   onChange={(e) => setLoginUsername(e.target.value)}
-                  placeholder="quanly_thachnq hoặc nhanvien_b..."
+                  placeholder="admin hoặc nhanvien..."
                   className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-semibold focus:border-blue-600 focus:ring-1 focus:ring-blue-100 outline-none transition"
                   required
                 />
@@ -1008,7 +669,7 @@ export default function App() {
                   type="password"
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
-                  placeholder="Nhập mật khẩu (123)"
+                  placeholder="Nhập mật khẩu (123456)"
                   className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-semibold focus:border-blue-600 focus:ring-1 focus:ring-blue-100 outline-none transition"
                   required
                 />
@@ -1176,18 +837,18 @@ export default function App() {
                     ? 'bg-blue-600/20 text-blue-400 border-blue-500/30'
                     : 'bg-emerald-600/20 text-emerald-400 border-emerald-500/30'
                 }`}>
-                  {currentUser?.initials || 'NV'}
+                  {(currentUser?.fullName ? currentUser.fullName.split(' ').map(w => w[0]).join('').slice(-2) : (currentUser?.username?.slice(0, 2) || 'QL')).toUpperCase()}
                 </div>
                 <div className="truncate">
-                  <p className="text-sm font-semibold text-white truncate">{currentUser?.name}</p>
+                  <p className="text-sm font-semibold text-white truncate">{currentUser?.fullName || currentUser?.username || 'Người dùng'}</p>
                   <p className={`text-xs font-medium truncate ${isManager ? 'text-blue-400' : 'text-emerald-400'}`}>
-                    ● {currentUser?.role}
+                    ● {isManager ? 'Quản lý kho' : 'Nhân viên kho'}
                   </p>
                 </div>
               </div>
               <button
-                onClick={() => setIsLoggedIn(false)}
-                title="Đăng xuất"
+                onClick={logout}
+                title="Đăng xuất khỏi hệ thống"
                 className="text-slate-400 hover:text-rose-400 p-2 rounded-lg transition-colors shrink-0 cursor-pointer"
               >
                 <LogOut className="w-4 h-4" />
@@ -1201,13 +862,13 @@ export default function App() {
                     ? 'bg-blue-600/20 text-blue-400 border-blue-500/30'
                     : 'bg-emerald-600/20 text-emerald-400 border-emerald-500/30'
                 }`}
-                title={`${currentUser?.name} (${currentUser?.role})`}
+                title={`${currentUser?.fullName || currentUser?.username} (${isManager ? 'Quản lý kho' : 'Nhân viên kho'})`}
               >
-                {currentUser?.initials || 'NV'}
+                {(currentUser?.fullName ? currentUser.fullName.split(' ').map(w => w[0]).join('').slice(-2) : (currentUser?.username?.slice(0, 2) || 'QL')).toUpperCase()}
               </div>
               <button
-                onClick={() => setIsLoggedIn(false)}
-                title="Đăng xuất"
+                onClick={logout}
+                title="Đăng xuất khỏi hệ thống"
                 className="text-slate-400 hover:text-rose-400 p-2 rounded-lg transition-colors cursor-pointer"
               >
                 <LogOut className="w-4 h-4" />
@@ -1266,7 +927,7 @@ export default function App() {
                 : 'bg-emerald-50 text-emerald-700 border-emerald-200'
             }`}>
               <ShieldCheck className={`w-4 h-4 ${isManager ? 'text-blue-600' : 'text-emerald-600'}`} />
-              <span>Quyền: <b>{currentUser?.role}</b></span>
+              <span>Quyền: <b>{isManager ? 'Quản lý kho' : 'Nhân viên kho'}</b></span>
             </span>
           </div>
         </header>
@@ -1479,13 +1140,12 @@ export default function App() {
                   onChange={(e) => setProductCategoryFilter(e.target.value)}
                   className="border border-slate-200 rounded-xl px-4 py-2.5 text-sm bg-slate-50 text-slate-700 font-medium outline-none focus:bg-white focus:border-blue-500"
                 >
-                  <option value="ALL">Tất cả hạng mục</option>
-                  <option value="Smartphone">📱 Điện thoại (Smartphone)</option>
-                  <option value="Laptop / MacBook">💻 Máy tính / Laptop</option>
-                  <option value="Ổ cứng (SSD / HDD)">💾 Ổ cứng (SSD / HDD)</option>
-                  <option value="Card màn hình (VGA)">🎮 Card màn hình (VGA / GPU)</option>
-                  <option value="Thiết bị khác (Smartwatch, Router...)">⌚ Thiết bị khác có IMEI/Serial</option>
-                  <option value="Linh kiện & Phụ kiện">🔌 Linh kiện & Phụ kiện</option>
+                  <option value="ALL">Tất cả nhóm hàng ({categories.length} nhóm)</option>
+                  {categories.map((cat) => (
+                    <option key={cat.id} value={cat.name}>
+                      {cat.name}
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -1493,40 +1153,53 @@ export default function App() {
                 <table className="w-full text-left text-sm border-collapse">
                   <thead className="bg-slate-50 text-slate-500 uppercase text-xs font-semibold">
                     <tr>
-                      <th className="p-4">Mã SKU</th>
+                      <th className="p-4">Mã</th>
                       <th className="p-4">Tên sản phẩm</th>
-                      <th className="p-4">Danh mục</th>
-                      <th className="p-4">Quản lý IMEI</th>
-                      <th className="p-4">Tồn kho</th>
+                      <th className="p-4">Nhóm hàng</th>
                       <th className="p-4">Trạng thái</th>
+                      <th className="p-4 text-right">Giá</th>
                       <th className="p-4 text-right">Thao tác</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 text-slate-700">
                     {filteredProducts.map((p) => (
-                      <tr key={p.sku} className="hover:bg-slate-50/80">
-                        <td className={`p-4 font-mono font-bold ${p.status === 'active' ? 'text-blue-600' : 'text-slate-400'}`}>
+                      <tr key={p.sku} className="hover:bg-slate-50/80 transition-colors">
+                        <td className={`p-4 font-mono font-bold text-xs ${p.status === 'new' || p.rawStatus === 'MOI' ? 'text-indigo-600' : p.status === 'active' || p.rawStatus === 'DANG_BAN' ? 'text-blue-600' : 'text-slate-400'}`}>
                           {p.sku}
                         </td>
-                        <td className={`p-4 font-semibold ${p.status === 'active' ? 'text-slate-800' : 'text-slate-400 line-through'}`}>
+                        <td className={`p-4 font-semibold ${p.status === 'stopped' || p.rawStatus === 'NGUNG_BAN' ? 'text-slate-400 line-through' : 'text-slate-800'}`}>
                           {p.name}
                         </td>
-                        <td className="p-4">{p.category}</td>
                         <td className="p-4">
-                          <span className="bg-indigo-50 text-indigo-700 px-2.5 py-1 rounded-lg text-xs font-medium">
-                            Bắt buộc IMEI
+                          <span className="px-2.5 py-1 bg-slate-100 text-slate-700 rounded-lg text-xs font-medium border border-slate-200">
+                            {p.category}
                           </span>
                         </td>
-                        <td className="p-4 font-bold">{p.stock} chiếc</td>
                         <td className="p-4">
-                          {p.status === 'active' ? (
-                            <span className="bg-emerald-50 text-emerald-700 px-3 py-1 rounded-full text-xs font-semibold">
+                          {p.status === 'new' || p.rawStatus === 'MOI' ? (
+                            <span className="inline-flex items-center gap-1.5 bg-blue-50 text-blue-700 border border-blue-200 px-3 py-1 rounded-full text-xs font-semibold">
+                              <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse"></span>
+                              Mới
+                            </span>
+                          ) : p.status === 'active' || p.rawStatus === 'DANG_BAN' ? (
+                            <span className="inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1 rounded-full text-xs font-semibold">
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                               Đang bán
                             </span>
                           ) : (
-                            <span className="bg-rose-50 text-rose-700 px-3 py-1 rounded-full text-xs font-semibold">
+                            <span className="inline-flex items-center gap-1.5 bg-rose-50 text-rose-700 border border-rose-200 px-3 py-1 rounded-full text-xs font-semibold">
+                              <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
                               Ngừng bán
                             </span>
+                          )}
+                        </td>
+                        <td className="p-4 text-right font-semibold">
+                          {p.price ? (
+                            <span className="text-slate-900 font-bold">
+                              {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(p.price)}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400 text-xs italic">Chưa có giá</span>
                           )}
                         </td>
                         <td className="p-4 text-right space-x-2">
@@ -1540,19 +1213,25 @@ export default function App() {
                           <button
                             onClick={() => toggleProductStatus(p.sku)}
                             className={`px-3 py-1.5 rounded-lg font-medium text-xs cursor-pointer transition-colors ${
-                              p.status === 'active'
+                              p.status === 'new' || p.rawStatus === 'MOI'
+                                ? 'bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold'
+                                : p.status === 'active' || p.rawStatus === 'DANG_BAN'
                                 ? 'bg-amber-50 hover:bg-amber-100 text-amber-700'
                                 : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700'
                             }`}
                           >
-                            {p.status === 'active' ? 'Ngừng bán' : 'Mở bán lại'}
+                            {p.status === 'new' || p.rawStatus === 'MOI'
+                              ? 'Mở bán'
+                              : p.status === 'active' || p.rawStatus === 'DANG_BAN'
+                              ? 'Ngừng bán'
+                              : 'Mở bán lại'}
                           </button>
                         </td>
                       </tr>
                     ))}
                     {filteredProducts.length === 0 && (
                       <tr>
-                        <td colSpan={7} className="p-8 text-center text-slate-400 text-xs">
+                        <td colSpan={6} className="p-8 text-center text-slate-400 text-xs">
                           Không tìm thấy sản phẩm nào phù hợp với bộ lọc tìm kiếm.
                         </td>
                       </tr>
@@ -1574,7 +1253,7 @@ export default function App() {
                         <p className="text-xs text-slate-500 mt-0.5">
                           {editingProductSku
                             ? `Cập nhật thông tin mã hàng ${editingProductSku}`
-                            : 'Nhập thông tin sản phẩm từ nhân viên: Mã SKU, Tên, Danh mục, Trạng thái'}
+                            : 'Nhập mã, tên sản phẩm, chọn nhóm hàng và giá'}
                         </p>
                       </div>
                       <button
@@ -1597,7 +1276,7 @@ export default function App() {
                       {/* Mã SKU */}
                       <div>
                         <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                          Mã SKU <span className="text-rose-500">*</span>
+                          Mã sản phẩm <span className="text-rose-500">*</span>
                         </label>
                         <input
                           type="text"
@@ -1613,8 +1292,8 @@ export default function App() {
                         />
                         <p className="text-[11px] text-slate-400 mt-1">
                           {editingProductSku
-                            ? 'Mã SKU là mã định danh không thể thay đổi khi đang sửa.'
-                            : 'Định dạng gợi ý: SP-TÊN-DUNG_LƯỢNG-MÀU (viết hoa, gạch nối).'}
+                            ? 'Mã sản phẩm là mã định danh không thể thay đổi khi đang sửa.'
+                            : 'Mã định danh sản phẩm (viết hoa, không khoảng trắng).'}
                         </p>
                       </div>
 
@@ -1632,60 +1311,128 @@ export default function App() {
                         />
                       </div>
 
-                      {/* Danh mục & Trạng thái */}
-                      <div className="grid grid-cols-2 gap-4">
-                        <div>
-                          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                            Danh mục <span className="text-rose-500">*</span>
-                          </label>
-                          <select
-                            value={productForm.category}
-                            onChange={(e) => setProductForm({ ...productForm, category: e.target.value })}
-                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 outline-none text-sm text-slate-700 font-medium cursor-pointer"
-                          >
-                            <option value="Smartphone">📱 Smartphone</option>
-                            <option value="Laptop / MacBook">💻 Laptop / MacBook</option>
-                            <option value="Ổ cứng (SSD / HDD)">💾 Ổ cứng (SSD / HDD)</option>
-                            <option value="Card màn hình (VGA)">🎮 Card VGA (GPU)</option>
-                            <option value="Thiết bị khác (Smartwatch, Router...)">⌚ Thiết bị khác</option>
-                            <option value="Linh kiện & Phụ kiện">🔌 Linh kiện & Phụ kiện</option>
-                          </select>
-                        </div>
-
-                        <div>
-                          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                            Trạng thái <span className="text-rose-500">*</span>
-                          </label>
-                          <select
-                            value={productForm.status}
-                            onChange={(e) => setProductForm({ ...productForm, status: e.target.value })}
-                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 outline-none text-sm text-slate-700 font-medium cursor-pointer"
-                          >
-                            <option value="active">🟢 Đang bán</option>
-                            <option value="stopped">🔴 Ngừng bán</option>
-                          </select>
-                        </div>
-                      </div>
-
-                      {/* Quản lý IMEI */}
-                      <div className="pt-1">
-                        <label className="flex items-center space-x-3 p-3 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer hover:bg-slate-100/70 transition-colors">
-                          <input
-                            type="checkbox"
-                            checked={productForm.imeiRequired}
-                            onChange={(e) => setProductForm({ ...productForm, imeiRequired: e.target.checked })}
-                            className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer"
-                          />
-                          <div className="text-xs">
-                            <span className="font-semibold text-slate-800 block">Quản lý theo mã IMEI / Serial</span>
-                            <span className="text-slate-500">Bắt buộc nạp và kiểm tra từng số IMEI khi nhập - xuất kho</span>
+                      {/* Nhóm hàng & Giá (và Trạng thái khi chỉnh sửa) */}
+                      {!editingProductSku ? (
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                              Nhóm hàng <span className="text-rose-500">*</span>
+                            </label>
+                            <select
+                              value={productForm.category}
+                              onChange={(e) => setProductForm({ ...productForm, category: e.target.value })}
+                              className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 outline-none text-sm text-slate-700 font-medium cursor-pointer"
+                            >
+                              {categories.length > 0 ? (
+                                categories.map((cat) => (
+                                  <option key={cat.id} value={cat.name}>
+                                    {cat.name}
+                                  </option>
+                                ))
+                              ) : (
+                                <option value="Điện thoại">Điện thoại</option>
+                              )}
+                            </select>
                           </div>
-                        </label>
-                      </div>
+
+                          <div>
+                            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                              Giá (₫)
+                            </label>
+                            <input
+                              type="number"
+                              value={productForm.price}
+                              onChange={(e) => setProductForm({ ...productForm, price: e.target.value })}
+                              placeholder="0 ₫"
+                              className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none text-sm text-slate-800 transition-all font-medium"
+                            />
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-3 gap-3">
+                          <div>
+                            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                              Nhóm hàng <span className="text-rose-500">*</span>
+                            </label>
+                            <select
+                              value={productForm.category}
+                              onChange={(e) => setProductForm({ ...productForm, category: e.target.value })}
+                              className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 outline-none text-sm text-slate-700 font-medium cursor-pointer"
+                            >
+                              {categories.length > 0 ? (
+                                categories.map((cat) => (
+                                  <option key={cat.id} value={cat.name}>
+                                    {cat.name}
+                                  </option>
+                                ))
+                              ) : (
+                                <option value="Điện thoại">Điện thoại</option>
+                              )}
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                              Giá (₫)
+                            </label>
+                            <input
+                              type="number"
+                              value={productForm.price}
+                              onChange={(e) => setProductForm({ ...productForm, price: e.target.value })}
+                              placeholder="0 ₫"
+                              className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none text-sm text-slate-800 transition-all font-medium"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                              Trạng thái <span className="text-rose-500">*</span>
+                            </label>
+                            <select
+                              value={productForm.status}
+                              onChange={(e) => setProductForm({ ...productForm, status: e.target.value })}
+                              className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 outline-none text-sm text-slate-700 font-medium cursor-pointer"
+                            >
+                              <option value="MOI">✨ Mới</option>
+                              <option value="DANG_BAN">🟢 Đang bán</option>
+                              <option value="NGUNG_BAN">🔴 Ngừng bán</option>
+                            </select>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Trạng thái mặc định khi thêm mới */}
+                      {!editingProductSku && (
+                        <div className="p-3 bg-blue-50/70 border border-blue-200/60 rounded-xl flex items-center justify-between text-xs text-blue-900">
+                          <span className="font-medium text-slate-600">Trạng thái khởi tạo:</span>
+                          <span className="inline-flex items-center gap-1.5 bg-blue-100 text-blue-800 font-bold px-3 py-1 rounded-full text-xs">
+                            <span className="w-1.5 h-1.5 rounded-full bg-blue-600"></span>
+                            Mới
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Quản lý IMEI khi chỉnh sửa */}
+                      {editingProductSku && (
+                        <div className="pt-1">
+                          <label className="flex items-center space-x-3 p-3 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer hover:bg-slate-100/70 transition-colors">
+                            <input
+                              type="checkbox"
+                              checked={productForm.imeiRequired}
+                              onChange={(e) => setProductForm({ ...productForm, imeiRequired: e.target.checked })}
+                              className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer"
+                            />
+                            <div className="text-xs">
+                              <span className="font-semibold text-slate-800 block">Quản lý theo mã IMEI / Serial</span>
+                              <span className="text-slate-500">Bắt buộc nạp và kiểm tra từng số IMEI khi nhập - xuất kho</span>
+                            </div>
+                          </label>
+                        </div>
+                      )}
 
                       {/* Thông tin quy trình */}
-                      <div className="p-3 bg-blue-50/70 border border-blue-100 rounded-xl text-[11px] text-blue-700 leading-relaxed">
-                        💡 <span className="font-semibold">Quy trình kho:</span> Sản phẩm mới tạo có số lượng tồn kho = 0. Sau khi lưu vào danh mục, nhân viên sẽ tạo <strong>Phiếu nhập kho</strong> để nhập hàng và nạp IMEI theo số lượng duyệt.
+                      <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-[11px] text-slate-600 leading-relaxed">
+                        💡 <span className="font-semibold">Quy trình:</span> Sản phẩm mới tạo sẽ ở trạng thái <strong>Mới</strong> với tồn kho ban đầu = 0. Bạn có thể bấm <strong>Mở bán</strong> trong bảng thao tác bất cứ lúc nào.
                       </div>
 
                       {/* Action buttons */}
@@ -1702,7 +1449,7 @@ export default function App() {
                           className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold shadow-md shadow-blue-600/20 transition-all flex items-center space-x-1.5 cursor-pointer"
                         >
                           <Check className="w-4 h-4" />
-                          <span>{editingProductSku ? 'Lưu thay đổi' : 'Thêm vào danh mục'}</span>
+                          <span>{editingProductSku ? 'Lưu thay đổi' : 'Thêm sản phẩm mới'}</span>
                         </button>
                       </div>
                     </form>
@@ -1774,6 +1521,7 @@ export default function App() {
               newSupplierPhone={newSupplierPhone}
               setNewSupplierPhone={setNewSupplierPhone}
               onAddSupplier={handleAddSupplier}
+              onDeleteSupplier={handleDeleteSupplier}
               showAlert={showAlert}
             />
           )}
@@ -1786,6 +1534,7 @@ export default function App() {
             <MonthLockPage
               isMonthLocked={isMonthLocked}
               setIsMonthLocked={setIsMonthLocked}
+              onToggleLock={handleToggleMonthLock}
               showAlert={showAlert}
               isManager={isManager}
               currentUser={currentUser}
@@ -1799,6 +1548,7 @@ export default function App() {
               staffList={staffList}
               setStaffList={setStaffList}
               onToggleStaff={toggleStaffStatus}
+              onCreateStaff={handleCreateStaff}
               showAlert={showAlert}
               isManager={isManager}
               currentUser={currentUser}

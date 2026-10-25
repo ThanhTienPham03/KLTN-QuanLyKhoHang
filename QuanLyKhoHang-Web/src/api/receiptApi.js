@@ -17,6 +17,10 @@ export const receiptApi = {
     return api.get(`/receipts/products/${productId}/available-imeis`);
   },
 
+  getAllImeis: async () => {
+    return api.get('/receipts/imeis');
+  },
+
   create: async (data) => {
     return api.post('/receipts', data);
   },

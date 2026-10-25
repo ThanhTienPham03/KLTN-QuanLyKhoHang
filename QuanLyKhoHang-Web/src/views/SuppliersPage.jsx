@@ -9,6 +9,7 @@ export default function SuppliersPage({
   newSupplierPhone,
   setNewSupplierPhone,
   onAddSupplier,
+  onDeleteSupplier,
   showAlert
 }) {
   return (
@@ -70,10 +71,14 @@ export default function SuppliersPage({
                   </button>
                   <button
                     onClick={() => {
-                      setSuppliers(suppliers.filter((s) => s.id !== sup.id));
-                      showAlert(`Đã xóa nhà cung cấp ${sup.name}`);
+                      if (onDeleteSupplier) {
+                        onDeleteSupplier(sup.dbId || sup.id, sup.name);
+                      } else {
+                        setSuppliers(suppliers.filter((s) => s.id !== sup.id));
+                        showAlert(`Đã xóa nhà cung cấp ${sup.name}`);
+                      }
                     }}
-                    className="text-rose-600 hover:underline font-medium text-xs"
+                    className="text-rose-600 hover:underline font-medium text-xs cursor-pointer"
                   >
                     Xóa
                   </button>

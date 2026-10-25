@@ -9,13 +9,14 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
       let exportedQty = 0;
 
       approvals.forEach((ticket) => {
-        if (ticket.status === 'Đã duyệt' && ticket.items) {
+        const isApproved = ticket.rawStatus === 'DA_DUYET' || ticket.status === 'Đã duyệt' || ticket.status === 'Đã nhập kho' || ticket.status === 'Đã xuất kho';
+        if (isApproved && ticket.items) {
           const itemInTicket = ticket.items.find((it) => it.sku === prod.sku);
           if (itemInTicket) {
             const count = itemInTicket.qty || itemInTicket.imeis?.length || 1;
-            if (ticket.type === 'Nhập kho') {
+            if (ticket.type === 'Nhập kho' || ticket.type === 'NHAP_KHO') {
               importedQty += count;
-            } else if (ticket.type === 'Xuất kho') {
+            } else if (ticket.type === 'Xuất kho' || ticket.type === 'XUAT_KHO') {
               exportedQty += count;
             }
           }

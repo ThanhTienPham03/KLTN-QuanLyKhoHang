@@ -4,12 +4,16 @@ import { Lock, Unlock, ArrowLeftRight } from 'lucide-react';
 export default function MonthLockPage({
   isMonthLocked,
   setIsMonthLocked,
+  onToggleLock,
   showAlert,
   isManager = true,
   currentUser,
   onSwitchRole,
   onGoHome
 }) {
+  const currentMonth = new Date().getMonth() + 1;
+  const currentYear = new Date().getFullYear();
+
   if (!isManager) {
     return (
       <div className="bg-white rounded-2xl p-10 max-w-xl mx-auto mt-8 shadow-sm border border-slate-200 text-center space-y-4">
@@ -21,7 +25,7 @@ export default function MonthLockPage({
           <p className="text-xs text-amber-600 font-semibold mt-1">Yêu cầu quyền: Quản lý kho</p>
         </div>
         <p className="text-sm text-slate-600 leading-relaxed">
-          Bạn đang đăng nhập với vai trò <span className="font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">{currentUser?.role}</span> ({currentUser?.name}).
+          Bạn đang đăng nhập với vai trò <span className="font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">{currentUser?.role}</span> ({currentUser?.fullName || currentUser?.name}).
           Thao tác <b>Khóa / Mở chốt sổ kho</b> chỉ có <b>Quản lý kho</b> mới được phép thực hiện để bảo vệ số liệu kế toán và kiểm toán.
         </p>
         <div className="pt-3 flex flex-col sm:flex-row justify-center gap-3">
@@ -47,7 +51,7 @@ export default function MonthLockPage({
     <div className="space-y-6">
       <div>
         <h2 className="text-2xl font-bold text-slate-800">Chốt Sổ Tồn Kho</h2>
-        <p className="text-sm text-slate-500 mt-0.5">Khóa / mở sổ theo kỳ tháng để bảo toàn số liệu.</p>
+        <p className="text-sm text-slate-500 mt-0.5">Khóa / mở sổ theo kỳ tháng để bảo toàn số liệu trong Cơ sở dữ liệu.</p>
       </div>
 
       <div className="bg-slate-900 text-white p-6 rounded-2xl shadow-lg flex flex-col md:flex-row justify-between items-center gap-4">
@@ -57,18 +61,22 @@ export default function MonthLockPage({
           </div>
           <div>
             <h3 className="text-lg font-bold">
-              Chốt sổ tồn kho kỳ tháng 10/2026 ({isMonthLocked ? 'ĐÃ KHÓA SỔ' : 'ĐANG MỞ SỔ'})
+              Chốt sổ tồn kho kỳ tháng {currentMonth}/{currentYear} ({isMonthLocked ? 'ĐÃ KHÓA SỔ' : 'ĐANG MỞ SỔ'})
             </h3>
             <p className="text-xs text-slate-400 mt-0.5">
-              Khóa / Mở tháng. Ngăn chặn chỉnh sửa phiếu trái phép khi kế toán kiểm toán.
+              Khóa / Mở tháng trong Database. Ngăn chặn chỉnh sửa phiếu trái phép khi kế toán kiểm toán.
             </p>
           </div>
         </div>
         <button
-          onClick={() => {
-            const nextLock = !isMonthLocked;
-            setIsMonthLocked(nextLock);
-            showAlert(nextLock ? 'Đã khóa sổ tháng 10/2026 thành công!' : 'Đã mở khóa sổ tháng 10/2026!');
+          onClick={async () => {
+            if (onToggleLock) {
+              await onToggleLock();
+            } else {
+              const nextLock = !isMonthLocked;
+              setIsMonthLocked(nextLock);
+              showAlert(nextLock ? `Đã khóa sổ tháng ${currentMonth}/${currentYear} thành công!` : `Đã mở khóa sổ tháng ${currentMonth}/${currentYear}!`);
+            }
           }}
           className={`font-bold px-5 py-2.5 rounded-xl text-sm transition-all shadow-lg cursor-pointer ${
             isMonthLocked

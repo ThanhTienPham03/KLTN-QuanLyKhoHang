@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class CategoryDTO {
+public class    CategoryDTO {
     private Long id;
 
     @NotBlank(message = "Tên danh mục không được để trống")

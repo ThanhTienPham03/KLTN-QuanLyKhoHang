@@ -43,7 +43,7 @@ public class Product {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     @Builder.Default
-    private ProductStatus status = ProductStatus.DANG_BAN;
+    private ProductStatus status = ProductStatus.MOI;
 
     private String description;
 

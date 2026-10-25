@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { authApi } from '../api/authApi';
 import { productApi } from '../api/productApi';
 import { categoryApi } from '../api/categoryApi';
@@ -12,73 +12,31 @@ import { auditLogApi } from '../api/auditLogApi';
 const AppContext = createContext(null);
 export const useApp = () => useContext(AppContext);
 
-// Initial fallback sample data in case backend is loading
-const INITIAL_PRODUCTS = [
-  { id: 1, sku: 'IPHONE-15-PM-256', name: 'iPhone 15 Pro Max 256GB Titan Tự Nhiên', categoryId: 1, categoryName: 'Điện thoại thông minh', stock: 5, status: 'DANG_BAN', importPrice: 28500000, requireImei: true },
-  { id: 2, sku: 'S24-ULTRA-512',   name: 'Samsung Galaxy S24 Ultra 512GB Xám Titan', categoryId: 1, categoryName: 'Điện thoại thông minh', stock: 4, status: 'DANG_BAN', importPrice: 29000000, requireImei: true },
-  { id: 3, sku: 'MACBOOK-PRO-14-M3', name: 'MacBook Pro 14 M3 Pro 18GB/512GB',       categoryId: 2, categoryName: 'Laptop & Máy tính xách tay', stock: 3, status: 'DANG_BAN', importPrice: 48000000, requireImei: true },
-  { id: 4, sku: 'SONY-WH1000XM5',   name: 'Tai nghe Sony WH-1000XM5 Chống Ồn Bạc',   categoryId: 4, categoryName: 'Phụ kiện công nghệ', stock: 12, status: 'DANG_BAN', importPrice: 6800000, requireImei: false },
-];
-
-const INITIAL_CATEGORIES = [
-  { id: 1, name: 'Điện thoại thông minh', description: 'Smartphone cao cấp & chính hãng' },
-  { id: 2, name: 'Laptop & Máy tính xách tay', description: 'Laptop văn phòng & gaming' },
-  { id: 3, name: 'Máy tính bảng', description: 'iPad và máy tính bảng Android' },
-  { id: 4, name: 'Phụ kiện công nghệ', description: 'Tai nghe, sạc, cáp, ốp lưng' },
-];
-
-const INITIAL_SUPPLIERS = [
-  { id: 1, code: 'NCC-001', name: 'Apple Authorized Distributor Vietnam', phone: '028.3822.9999', address: 'Tòa nhà Bitexco, Q1, TP.HCM' },
-  { id: 2, code: 'NCC-002', name: 'Samsung Electronics Vietnam Distribution', phone: '028.3822.8888', address: 'Khu Công Nghệ Cao, TP. Thủ Đức' },
-  { id: 3, code: 'NCC-003', name: 'Synnex FPT Distribution JSC', phone: '024.7300.6666', address: 'Tòa nhà FPT, Cầu Giấy, Hà Nội' },
-];
-
-const INITIAL_RECEIPTS = [
-  {
-    id: 1, code: 'PNK-202610-001', type: 'NHAP_KHO', status: 'DA_DUYET',
-    supplierId: 1, supplierName: 'Apple Authorized Distributor Vietnam',
-    createdByName: 'Nhân Viên Trần Thị Kho', approvedByName: 'Trưởng Kho Nguyễn Văn Quản',
-    totalQuantity: 5, totalAmount: 142500000, note: 'Nhập kho lô hàng Apple đầu tháng',
-    createdAt: new Date().toISOString(),
-    details: [
-      { id: 1, productId: 1, productSku: 'IPHONE-15-PM-256', productName: 'iPhone 15 Pro Max 256GB Titan Tự Nhiên', quantity: 5, unitPrice: 28500000, totalPrice: 142500000, imeiSerials: ['358921102938401', '358921102938402', '358921102938403', '358921102938404', '358921102938405'] }
-    ]
-  }
-];
-
-const INITIAL_STAFF = [
-  { id: 1, username: 'admin', fullName: 'Trưởng Kho Nguyễn Văn Quản', email: 'admin@techwms.vn', role: 'QUAN_LY_KHO', active: true },
-  { id: 2, username: 'nhanvien', fullName: 'Nhân Viên Trần Thị Kho', email: 'nhanvien@techwms.vn', role: 'NHAN_VIEN_KHO', active: true },
-];
-
-const INITIAL_LOGS = [
-  { id: 1, user: { fullName: 'Trưởng Kho Nguyễn Văn Quản' }, action: 'DUYET_PHIEU', description: 'Phê duyệt phiếu nhập kho PNK-202610-001', createdAt: new Date().toISOString() },
-  { id: 2, user: { fullName: 'Nhân Viên Trần Thị Kho' }, action: 'TAO_PHIEU', description: 'Lập phiếu nhập kho lô hàng Apple mới', createdAt: new Date(Date.now() - 3600000).toISOString() },
-];
-
 export default function AppProvider({ children }) {
   const [page, setPage] = useState('dashboard');
   const [toast, setToast] = useState(null);
   const [isBackendConnected, setIsBackendConnected] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  // Authentication State
+  // Authentication State - chỉ lấy từ localStorage nếu có token hợp lệ
   const [currentUser, setCurrentUser] = useState(() => {
     try {
       const saved = localStorage.getItem('techwms_user');
-      return saved ? JSON.parse(saved) : null;
+      const token = localStorage.getItem('techwms_token');
+      return saved && token ? JSON.parse(saved) : null;
     } catch {
       return null;
     }
   });
 
-  // Business Datasets
-  const [products, setProducts] = useState(INITIAL_PRODUCTS);
-  const [categories, setCategories] = useState(INITIAL_CATEGORIES);
-  const [suppliers, setSuppliers] = useState(INITIAL_SUPPLIERS);
-  const [receipts, setReceipts] = useState(INITIAL_RECEIPTS);
-  const [staffList, setStaffList] = useState(INITIAL_STAFF);
-  const [auditLogs, setAuditLogs] = useState(INITIAL_LOGS);
+  // Business Datasets: Khởi tạo hoàn toàn rỗng - KHÔNG sử dụng mock data
+  const [products, setProducts] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [suppliers, setSuppliers] = useState([]);
+  const [receipts, setReceipts] = useState([]);
+  const [devices, setDevices] = useState([]);
+  const [staffList, setStaffList] = useState([]);
+  const [auditLogs, setAuditLogs] = useState([]);
   const [monthLocks, setMonthLocks] = useState([]);
   const [dashboardStats, setDashboardStats] = useState(null);
   const [inventoryReports, setInventoryReports] = useState([]);
@@ -89,8 +47,8 @@ export default function AppProvider({ children }) {
     setTimeout(() => setToast(null), 4000);
   }, []);
 
-  // Login handler with Spring Boot Backend + Graceful Fallback
-  const login = async (username, password, allowFallback = true) => {
+  // Đăng nhập THỰC TẾ với Spring Boot & MySQL Database - KHÔNG dùng fallback
+  const login = async (username, password) => {
     try {
       setLoading(true);
       const data = await authApi.login(username, password);
@@ -105,25 +63,9 @@ export default function AppProvider({ children }) {
       localStorage.setItem('techwms_user', JSON.stringify(userObj));
       setCurrentUser(userObj);
       setIsBackendConnected(true);
-      showToast(`Đăng nhập Live Backend thành công! Chào mừng ${userObj.fullName}`, 'success');
+      showToast(`Đăng nhập thành công! Chào mừng ${userObj.fullName}`, 'success');
       return userObj;
     } catch (err) {
-      if (allowFallback && err.isNetworkError) {
-        // Fallback demo mode when Spring Boot is offline
-        const isAdm = username.toLowerCase() === 'admin';
-        const fallbackUser = {
-          id: isAdm ? 1 : 2,
-          username: username,
-          fullName: isAdm ? 'Trưởng Kho Nguyễn Văn Quản' : 'Nhân Viên Trần Thị Kho',
-          email: isAdm ? 'admin@techwms.vn' : 'nhanvien@techwms.vn',
-          role: isAdm ? 'QUAN_LY_KHO' : 'NHAN_VIEN_KHO',
-        };
-        localStorage.setItem('techwms_user', JSON.stringify(fallbackUser));
-        setCurrentUser(fallbackUser);
-        setIsBackendConnected(false);
-        showToast('Đang mở giao diện! (Hãy khởi động Spring Boot để đồng bộ Database trực tiếp)', 'warning');
-        return fallbackUser;
-      }
       showToast(err.message || 'Đăng nhập không thành công', 'error');
       throw err;
     } finally {
@@ -135,37 +77,82 @@ export default function AppProvider({ children }) {
     localStorage.removeItem('techwms_token');
     localStorage.removeItem('techwms_user');
     setCurrentUser(null);
+    setProducts([]);
+    setCategories([]);
+    setSuppliers([]);
+    setReceipts([]);
+    setDevices([]);
+    setStaffList([]);
+    setAuditLogs([]);
+    setMonthLocks([]);
+    setDashboardStats(null);
+    setInventoryReports([]);
     setPage('dashboard');
     showToast('Đã đăng xuất khỏi hệ thống', 'info');
   };
 
-  // Refresh all backend data
+  // Đồng bộ toàn bộ dữ liệu từ Database
   const refreshData = useCallback(async () => {
     if (!localStorage.getItem('techwms_token')) return;
 
     try {
       setLoading(true);
-      const [prodRes, catRes, supRes, recRes, dashRes, invRes] = await Promise.allSettled([
+      const [prodRes, catRes, supRes, recRes, imeiRes, dashRes, invRes] = await Promise.allSettled([
         productApi.getAll(),
         categoryApi.getAll(),
         supplierApi.getAll(),
         receiptApi.getAll(),
+        receiptApi.getAllImeis(),
         reportApi.getDashboardStats(),
         reportApi.getInventoryReport(),
       ]);
 
       if (prodRes.status === 'fulfilled' && Array.isArray(prodRes.value)) {
-        setProducts(prodRes.value);
+        const normalizedProducts = prodRes.value.map(p => {
+          let displayStatus = 'stopped';
+          if (p.status === 'MOI' || p.status === 'new') {
+            displayStatus = 'new';
+          } else if (p.status === 'DANG_BAN' || p.status === 'active') {
+            displayStatus = 'active';
+          }
+          return {
+            ...p,
+            id: p.id,
+            sku: p.sku,
+            name: p.name,
+            category: p.categoryName || 'Khác',
+            categoryName: p.categoryName || 'Khác',
+            price: Number(p.importPrice) || 0,
+            importPrice: Number(p.importPrice) || 0,
+            status: displayStatus,
+            rawStatus: p.status,
+            imeiRequired: p.requireImei !== false,
+            stock: p.stock || 0
+          };
+        });
+        setProducts(normalizedProducts);
         setIsBackendConnected(true);
       }
       if (catRes.status === 'fulfilled' && Array.isArray(catRes.value)) {
         setCategories(catRes.value);
       }
       if (supRes.status === 'fulfilled' && Array.isArray(supRes.value)) {
-        setSuppliers(supRes.value);
+        const normalizedSuppliers = supRes.value.map(s => ({
+          ...s,
+          dbId: s.id,
+          id: s.code || `NCC-00${s.id}`,
+          code: s.code || `NCC-00${s.id}`,
+          name: s.name,
+          phone: s.phone || '028 3999 8888',
+          address: s.address || 'TP. Hồ Chí Minh'
+        }));
+        setSuppliers(normalizedSuppliers);
       }
       if (recRes.status === 'fulfilled' && Array.isArray(recRes.value)) {
         setReceipts(recRes.value);
+      }
+      if (imeiRes.status === 'fulfilled' && Array.isArray(imeiRes.value)) {
+        setDevices(imeiRes.value);
       }
       if (dashRes.status === 'fulfilled' && dashRes.value) {
         setDashboardStats(dashRes.value);
@@ -174,7 +161,7 @@ export default function AppProvider({ children }) {
         setInventoryReports(invRes.value);
       }
 
-      // If Quản lý kho, load staff, audit logs and month locks
+      // Nếu là Quản lý kho, load thêm dữ liệu quản trị
       if (currentUser?.role === 'QUAN_LY_KHO') {
         const [usersRes, logsRes, locksRes] = await Promise.allSettled([
           userApi.getAll(),
@@ -183,10 +170,26 @@ export default function AppProvider({ children }) {
         ]);
 
         if (usersRes.status === 'fulfilled' && Array.isArray(usersRes.value)) {
-          setStaffList(usersRes.value);
+          const normalizedStaff = usersRes.value.map(u => ({
+            id: u.id,
+            name: u.fullName || u.username,
+            username: u.username,
+            email: u.email || `${u.username}@techwms.vn`,
+            role: u.role === 'QUAN_LY_KHO' ? 'Quản lý kho' : 'Nhân viên kho',
+            rawRole: u.role,
+            initials: (u.fullName ? u.fullName.split(' ').map(w => w[0]).join('').slice(-2) : u.username.slice(0, 2)).toUpperCase(),
+            active: u.active
+          }));
+          setStaffList(normalizedStaff);
         }
         if (logsRes.status === 'fulfilled' && Array.isArray(logsRes.value)) {
-          setAuditLogs(logsRes.value);
+          const normalizedLogs = logsRes.value.map(l => ({
+            id: l.id,
+            user: l.user?.fullName || l.user?.username || 'Hệ thống',
+            time: l.createdAt ? new Date(l.createdAt).toLocaleTimeString('vi-VN') : 'Vừa xong',
+            action: l.description || l.action || 'Thao tác hệ thống'
+          }));
+          setAuditLogs(normalizedLogs);
         }
         if (locksRes.status === 'fulfilled' && Array.isArray(locksRes.value)) {
           setMonthLocks(locksRes.value);
@@ -196,27 +199,122 @@ export default function AppProvider({ children }) {
           setIsMonthLocked(lockedNow);
         }
       } else {
-        // Nhân viên kho: xóa dữ liệu fallback cũ, không có quyền xem
         setStaffList([]);
         setAuditLogs([]);
         setMonthLocks([]);
         setIsMonthLocked(false);
       }
     } catch (err) {
-      console.warn('Lỗi đồng bộ dữ liệu Backend:', err.message);
+      console.warn('Lỗi khi tải dữ liệu từ Database:', err.message);
     } finally {
       setLoading(false);
     }
   }, [currentUser]);
 
-  // Initial fetch on mount or auth change
+  // Hành động ghi vào Database thực tế
+  const createProduct = async (data) => {
+    const payload = {
+      ...data,
+      status: data.status || 'MOI'
+    };
+    const res = await productApi.create(payload);
+    await refreshData();
+    showToast(`Đã thêm sản phẩm: ${data.name}`);
+    return res;
+  };
+
+  const updateProduct = async (id, data) => {
+    const res = await productApi.update(id, data);
+    await refreshData();
+    showToast(`Đã cập nhật sản phẩm: ${data.name}`);
+    return res;
+  };
+
+  const updateProductStatus = async (id, status) => {
+    const res = await productApi.updateStatus(id, status);
+    await refreshData();
+    showToast('Đã đổi trạng thái sản phẩm');
+    return res;
+  };
+
+  const createSupplier = async (data) => {
+    const res = await supplierApi.create(data);
+    await refreshData();
+    showToast(`Đã thêm nhà cung cấp: ${data.name}`);
+    return res;
+  };
+
+  const deleteSupplier = async (id) => {
+    const res = await supplierApi.delete(id);
+    await refreshData();
+    showToast('Đã xóa nhà cung cấp');
+    return res;
+  };
+
+  const createReceipt = async (data) => {
+    const res = await receiptApi.create(data);
+    await refreshData();
+    showToast('Tạo phiếu kho thành công và đã lưu vào cơ sở dữ liệu!');
+    return res;
+  };
+
+  const approveReceipt = async (id, note) => {
+    const res = await receiptApi.approve(id, note);
+    await refreshData();
+    showToast('Đã phê duyệt phiếu kho thành công!');
+    return res;
+  };
+
+  const rejectReceipt = async (id, note) => {
+    const res = await receiptApi.reject(id, note);
+    await refreshData();
+    showToast('Đã từ chối phiếu kho!');
+    return res;
+  };
+
+  const deleteReceipt = async (id) => {
+    const res = await receiptApi.delete(id);
+    await refreshData();
+    showToast('Đã xóa phiếu kho');
+    return res;
+  };
+
+  const lockMonth = async (year, month) => {
+    const res = await monthLockApi.lock(year, month);
+    await refreshData();
+    showToast(`Đã chốt sổ kho tháng ${month}/${year}`);
+    return res;
+  };
+
+  const unlockMonth = async (year, month) => {
+    const res = await monthLockApi.unlock(year, month);
+    await refreshData();
+    showToast(`Đã mở lại sổ kho tháng ${month}/${year}`);
+    return res;
+  };
+
+  const toggleUserActive = async (id) => {
+    const res = await userApi.toggleActive(id);
+    await refreshData();
+    showToast('Đã cập nhật trạng thái nhân viên');
+    return res;
+  };
+
+  const createUser = async (data) => {
+    const res = await userApi.create(data);
+    await refreshData();
+    showToast(`Đã tạo tài khoản cho nhân viên: ${data.fullName}`);
+    return res;
+  };
+
+  // Khởi chạy đồng bộ dữ liệu khi người dùng đăng nhập
   useEffect(() => {
     if (currentUser) {
       refreshData();
     }
   }, [currentUser, refreshData]);
 
-  // Listen to forced logout
+  // Bắt sự kiện buộc logout từ HTTP client (401)
   useEffect(() => {
     const handleLogoutEvent = () => {
       setCurrentUser(null);
@@ -225,6 +323,41 @@ export default function AppProvider({ children }) {
     window.addEventListener('techwms_logout', handleLogoutEvent);
     return () => window.removeEventListener('techwms_logout', handleLogoutEvent);
   }, [showToast]);
+
+  // Chuyển đổi dữ liệu phiếu từ Database thành cấu trúc approvals cho giao diện
+  const approvals = useMemo(() => {
+    return receipts.map(r => {
+      const isImport = r.type === 'NHAP_KHO';
+      let displayStatus = 'Chờ duyệt';
+      if (r.status === 'DA_DUYET') {
+        displayStatus = isImport ? 'Đã nhập kho' : 'Đã xuất kho';
+      } else if (r.status === 'TU_CHOI') {
+        displayStatus = 'Từ chối';
+      } else {
+        displayStatus = isImport ? 'Chờ duyệt số lượng' : 'Chờ duyệt';
+      }
+
+      return {
+        id: r.code || `#REC-${r.id}`,
+        dbId: r.id,
+        type: isImport ? 'Nhập kho' : 'Xuất kho',
+        creator: r.createdByName || 'Nhân viên kho',
+        summary: `${r.totalQuantity || 0} chiếc (${r.supplierName || 'Kho trung tâm'})`,
+        status: displayStatus,
+        rawStatus: r.status,
+        createdAt: r.createdAt ? new Date(r.createdAt).toLocaleString('vi-VN') : '',
+        approvedBy: r.approvedByName,
+        approvedAt: r.approvedAt ? new Date(r.approvedAt).toLocaleString('vi-VN') : null,
+        items: (r.details || []).map(d => ({
+          sku: d.productSku,
+          name: d.productName,
+          qty: d.quantity,
+          price: d.unitPrice,
+          imeis: d.imeiSerials || []
+        }))
+      };
+    });
+  }, [receipts]);
 
   return (
     <AppContext.Provider value={{
@@ -237,6 +370,8 @@ export default function AppProvider({ children }) {
       categories, setCategories,
       suppliers, setSuppliers,
       receipts, setReceipts,
+      approvals,
+      devices, setDevices,
       staffList, setStaffList,
       auditLogs, setAuditLogs,
       monthLocks, setMonthLocks,
@@ -244,6 +379,19 @@ export default function AppProvider({ children }) {
       inventoryReports, setInventoryReports,
       isMonthLocked, setIsMonthLocked,
       refreshData,
+      createProduct,
+      updateProduct,
+      updateProductStatus,
+      createSupplier,
+      deleteSupplier,
+      createReceipt,
+      approveReceipt,
+      rejectReceipt,
+      deleteReceipt,
+      lockMonth,
+      unlockMonth,
+      toggleUserActive,
+      createUser,
     }}>
       {children}
     </AppContext.Provider>

@@ -86,7 +86,7 @@ public class ProductService {
                 .requireImei(req.isRequireImei())
                 .stock(0)
                 .importPrice(req.getImportPrice())
-                .status(req.getStatus() != null ? req.getStatus() : ProductStatus.DANG_BAN)
+                .status(req.getStatus() != null ? req.getStatus() : ProductStatus.MOI)
                 .description(req.getDescription())
                 .build();
 
