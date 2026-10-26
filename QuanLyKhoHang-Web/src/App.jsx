@@ -92,19 +92,23 @@ const NAV_GROUPS = [
 export default function App() {
   const {
     currentUser,
+    setCurrentUser,
     login,
     logout,
     products,
+    setProducts,
     categories,
     suppliers,
     setSuppliers,
     receipts,
-    approvals,
+    setReceipts,
+    approvals: contextApprovals,
     devices,
     setDevices,
     staffList,
     setStaffList,
     auditLogs,
+    setAuditLogs,
     isMonthLocked,
     setIsMonthLocked,
     refreshData,
@@ -138,6 +142,14 @@ export default function App() {
     }));
   };
 
+  // State cho Duyệt phiếu
+  const [approvals, setApprovals] = useState(contextApprovals || []);
+  useEffect(() => {
+    if (contextApprovals && contextApprovals.length > 0) {
+      setApprovals(contextApprovals);
+    }
+  }, [contextApprovals]);
+
   // State cho Tìm kiếm & Danh mục sản phẩm
   const [productSearch, setProductSearch] = useState('');
   const [productCategoryFilter, setProductCategoryFilter] = useState('ALL');
@@ -146,8 +158,23 @@ export default function App() {
   const [imeiInput, setImeiInput] = useState('');
   const [selectedSku, setSelectedSku] = useState(products[0]?.sku || '');
 
+  // State cho Modal Thêm / Chỉnh sửa Sản phẩm
+  const [isProductModalOpen, setIsProductModalOpen] = useState(false);
+  const [editingProductSku, setEditingProductSku] = useState(null);
+  const [productForm, setProductForm] = useState({
+    sku: '',
+    name: '',
+    category: 'Điện thoại',
+    status: 'MOI',
+    imeiRequired: true,
+    price: ''
+  });
+  const [productFormError, setProductFormError] = useState('');
+
   // State cho form Đăng nhập
   const [loginUsername, setLoginUsername] = useState('admin@techwms.vn');
+  const [loginPassword, setLoginPassword] = useState('123456');
+  const [loginError, setLoginError] = useState('');
   const showAlert = (msg) => {
     setToastMsg(msg);
     setTimeout(() => {
@@ -366,6 +393,7 @@ export default function App() {
 
     const { type = 'import', supplierName = '', items: incomingItems, selectedDevices = [] } = receiptInfo || {};
     let finalItems = [];
+    let totalQty = 0;
 
     if (incomingItems && incomingItems.length > 0) {
       finalItems = incomingItems.map(it => {
@@ -863,8 +891,8 @@ export default function App() {
     try {
       const payload = {
         code: supplierData?.code?.trim() || undefined,
-        name: (supplierData?.name || newSupplierName || '').trim(),
-        phone: supplierData?.phone?.trim() || newSupplierPhone?.trim() || '',
+        name: (supplierData?.name || '').trim(),
+        phone: supplierData?.phone?.trim() || '',
         address: supplierData?.address?.trim() || 'TP. Hồ Chí Minh',
         email: supplierData?.email?.trim() || '',
         taxCode: supplierData?.taxCode?.trim() || '',
