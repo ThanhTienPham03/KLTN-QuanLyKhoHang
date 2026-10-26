@@ -1,0 +1,503 @@
+import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import { authApi } from '../api/authApi';
+import { productApi } from '../api/productApi';
+import { categoryApi } from '../api/categoryApi';
+import { supplierApi } from '../api/supplierApi';
+import { receiptApi } from '../api/receiptApi';
+import { reportApi } from '../api/reportApi';
+import { monthLockApi } from '../api/monthLockApi';
+import { userApi } from '../api/userApi';
+import { auditLogApi } from '../api/auditLogApi';
+import {
+  AppContextType,
+  User,
+  ToastMessage,
+  ToastType,
+  Product,
+  Category,
+  Supplier,
+  Receipt,
+  DeviceItem,
+  MonthLock,
+  AuditLog,
+  DashboardStats,
+  InventoryReport,
+} from '../types';
+
+const AppContext = createContext<AppContextType | null>(null);
+
+export const useApp = (): AppContextType => {
+  const context = useContext(AppContext);
+  if (!context) {
+    throw new Error('useApp must be used within an AppProvider');
+  }
+  return context;
+};
+
+interface AppProviderProps {
+  children: ReactNode;
+}
+
+export default function AppProvider({ children }: AppProviderProps) {
+  const [page, setPage] = useState<string>('dashboard');
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [loading, setLoading] = useState<boolean>(false);
+
+  // ─── Authentication ─────────────────────────────────────────────
+
+  const [currentUser, setCurrentUser] = useState<User | null>(() => {
+    try {
+      const saved = localStorage.getItem('techwms_user');
+      const token = localStorage.getItem('techwms_token');
+      return saved && token ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const isManager = currentUser?.role === 'QUAN_LY_KHO';
+
+  // ─── Business State ──────────────────────────────────────────────
+
+  const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [receipts, setReceipts] = useState<Receipt[]>([]);
+  const [devices, setDevices] = useState<DeviceItem[]>([]);
+  const [staffList, setStaffList] = useState<User[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [monthLocks, setMonthLocks] = useState<MonthLock[]>([]);
+  const [dashboardStats, setDashboardStats] = useState<DashboardStats | null>(null);
+  const [inventoryReports, setInventoryReports] = useState<InventoryReport[]>([]);
+  const [isMonthLocked, setIsMonthLocked] = useState<boolean>(false);
+
+  // approvals được tính toán từ receipts — nguồn dữ liệu duy nhất
+  const [approvals, setApprovals] = useState<Receipt[]>([]);
+
+  // ─── Toast ──────────────────────────────────────────────────────
+
+  const showToast = useCallback((msg: string, type: ToastType = 'success') => {
+    setToast({ msg, type });
+    setTimeout(() => setToast(null), 4000);
+  }, []);
+
+  // ─── Auth Actions ─────────────────────────────────────────────────
+
+  const login = async (username: string, password: string): Promise<User> => {
+    setLoading(true);
+    try {
+      const data = await authApi.login(username, password);
+      localStorage.setItem('techwms_token', data.token);
+      const userObj: User = {
+        id: data.id,
+        username: data.username,
+        fullName: data.fullName,
+        email: data.email,
+        role: data.role,
+      };
+      localStorage.setItem('techwms_user', JSON.stringify(userObj));
+      setCurrentUser(userObj);
+      showToast(`Đăng nhập thành công! Chào mừng ${userObj.fullName}`, 'success');
+      return userObj;
+    } catch (err: any) {
+      showToast(err.message || 'Đăng nhập không thành công', 'error');
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const register = async (data: any): Promise<User> => {
+    setLoading(true);
+    try {
+      const user = await authApi.register(data);
+      showToast(`Tạo tài khoản nhân sự "${user.fullName}" thành công!`, 'success');
+      return user;
+    } catch (err: any) {
+      showToast(err.message || 'Tạo tài khoản không thành công', 'error');
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const logout = () => {
+    localStorage.removeItem('techwms_token');
+    localStorage.removeItem('techwms_user');
+    setCurrentUser(null);
+    setProducts([]);
+    setCategories([]);
+    setSuppliers([]);
+    setReceipts([]);
+    setDevices([]);
+    setStaffList([]);
+    setAuditLogs([]);
+    setMonthLocks([]);
+    setDashboardStats(null);
+    setInventoryReports([]);
+    setApprovals([]);
+    setPage('dashboard');
+    showToast('Đã đăng xuất khỏi hệ thống', 'info');
+  };
+
+  // ─── Data Normalization Helpers ────────────────────────────────
+
+  /**
+   * Chuẩn hóa product từ response API → format dùng trong UI.
+   * Đây là nơi DUY NHẤT định nghĩa cấu trúc product cho toàn bộ app.
+   */
+  const normalizeProduct = (p: any): Product => {
+    const STATUS_MAP: Record<string, string> = { MOI: 'new', DANG_BAN: 'active', NGUNG_BAN: 'stopped' };
+    const displayStatus = STATUS_MAP[p.status] || 'stopped';
+    return {
+      id: p.id,
+      sku: p.sku,
+      name: p.name,
+      category: p.categoryName || 'Khác',
+      categoryName: p.categoryName || 'Khác',
+      importPrice: Number(p.importPrice) || 0,
+      price: Number(p.importPrice) || 0,
+      status: displayStatus,
+      rawStatus: p.status,
+      imeiRequired: p.requireImei !== false,
+      stock: p.stock || 0,
+    };
+  };
+
+  /**
+   * Chuẩn hóa supplier từ response API → format dùng trong UI.
+   */
+  const normalizeSupplier = (s: any): Supplier => ({
+    ...s,
+    dbId: s.id,
+    id: s.code || `NCC-${s.id}`,
+    code: s.code || `NCC-${s.id}`,
+    phone: s.phone || '',
+    address: s.address || '',
+  });
+
+  /**
+   * Chuẩn hóa receipt → approval item dùng trong UI.
+   */
+  const normalizeReceipt = (r: any): Receipt => {
+    const isImport = r.type === 'NHAP_KHO';
+    let displayStatus = isImport ? 'Chờ duyệt số lượng' : 'Chờ duyệt';
+    if (r.status === 'CHO_NHAP_IMEI') {
+      displayStatus = 'Chờ nạp IMEI';
+    } else if (r.status === 'DA_DUYET') {
+      displayStatus = isImport ? 'Đã nhập kho' : 'Đã xuất kho';
+    } else if (r.status === 'TU_CHOI') {
+      displayStatus = 'Từ chối';
+    }
+    return {
+      id: r.code || `#REC-${r.id}`,
+      dbId: r.id,
+      code: r.code,
+      type: isImport ? 'Nhập kho' : 'Xuất kho',
+      creator: r.createdByName || 'Nhân viên kho',
+      summary: `${r.totalQuantity || 0} chiếc (${r.supplierName || 'Kho trung tâm'})`,
+      supplierName: r.supplierName,
+      receiptDate: r.receiptDate,
+      warehouseLocation: r.warehouseLocation || r.destination,
+      totalAmount: r.totalAmount,
+      status: displayStatus,
+      rawStatus: r.status,
+      createdAt: r.createdAt ? new Date(r.createdAt).toLocaleString('vi-VN') : '',
+      approvedBy: r.approvedByName,
+      approvedAt: r.approvedAt ? new Date(r.approvedAt).toLocaleString('vi-VN') : null,
+      items: (r.details || []).map((d: any) => ({
+        productId: d.productId,
+        sku: d.productSku || d.sku,
+        name: d.productName,
+        quantity: d.quantity,
+        qty: d.quantity,
+        unitPrice: d.unitPrice,
+        imeis: d.imeiSerials || [],
+      })),
+    };
+  };
+
+  const normalizeStaff = (u: any): User => ({
+    id: u.id,
+    name: u.fullName || u.username,
+    username: u.username,
+    fullName: u.fullName || u.username,
+    email: u.email || `${u.username}@techwms.vn`,
+    role: u.role === 'QUAN_LY_KHO' ? 'Quản lý kho' : 'Nhân viên kho',
+    rawRole: u.role,
+    initials: ((u.fullName || u.username) || 'NV')
+      .split(' ')
+      .map((w: string) => w[0])
+      .join('')
+      .slice(-2)
+      .toUpperCase(),
+    active: u.active,
+  });
+
+  const normalizeAuditLog = (l: any): AuditLog => ({
+    id: l.id,
+    user: l.user?.fullName || l.user?.username || 'Hệ thống',
+    time: l.createdAt ? new Date(l.createdAt).toLocaleTimeString('vi-VN') : 'Vừa xong',
+    action: l.description || l.action || 'Thao tác hệ thống',
+  });
+
+  // ─── Data Refresh ─────────────────────────────────────────────────
+
+  /**
+   * Đồng bộ toàn bộ dữ liệu từ Database.
+   * Nguồn dữ liệu duy nhất — không fetch data ở component khác.
+   */
+  const refreshData = useCallback(async () => {
+    if (!localStorage.getItem('techwms_token')) return;
+
+    setLoading(true);
+    try {
+      const [prodRes, catRes, supRes, recRes, imeiRes, dashRes, invRes] = await Promise.allSettled([
+        productApi.getAll(),
+        categoryApi.getAll(),
+        supplierApi.getAll(),
+        receiptApi.getAll(),
+        receiptApi.getAllImeis(),
+        reportApi.getDashboardStats(),
+        reportApi.getInventoryReport(),
+      ]);
+
+      // Token hết hạn → đăng xuất
+      if (
+        prodRes.status === 'rejected' &&
+        (prodRes.reason?.status === 401 || prodRes.reason?.status === 403)
+      ) {
+        logout();
+        return;
+      }
+
+      if (prodRes.status === 'fulfilled' && Array.isArray(prodRes.value)) {
+        setProducts(prodRes.value.map(normalizeProduct));
+      }
+      if (catRes.status === 'fulfilled' && Array.isArray(catRes.value)) {
+        setCategories(catRes.value);
+      }
+      if (supRes.status === 'fulfilled' && Array.isArray(supRes.value)) {
+        setSuppliers(supRes.value.map(normalizeSupplier));
+      }
+      if (recRes.status === 'fulfilled' && Array.isArray(recRes.value)) {
+        setReceipts(recRes.value);
+        setApprovals(recRes.value.map(normalizeReceipt));
+      }
+      if (imeiRes.status === 'fulfilled' && Array.isArray(imeiRes.value)) {
+        setDevices(imeiRes.value);
+      }
+      if (dashRes.status === 'fulfilled' && dashRes.value) {
+        setDashboardStats(dashRes.value);
+      }
+      if (invRes.status === 'fulfilled' && Array.isArray(invRes.value)) {
+        setInventoryReports(invRes.value);
+      }
+
+      // Dữ liệu quản trị: chỉ load khi là Quản lý kho
+      if (currentUser?.role === 'QUAN_LY_KHO') {
+        const [usersRes, logsRes, locksRes] = await Promise.allSettled([
+          userApi.getAll(),
+          auditLogApi.getAll(),
+          monthLockApi.getAll(),
+        ]);
+        if (usersRes.status === 'fulfilled' && Array.isArray(usersRes.value)) {
+          setStaffList(usersRes.value.map(normalizeStaff));
+        }
+        if (logsRes.status === 'fulfilled' && Array.isArray(logsRes.value)) {
+          setAuditLogs(logsRes.value.map(normalizeAuditLog));
+        }
+        if (locksRes.status === 'fulfilled' && Array.isArray(locksRes.value)) {
+          setMonthLocks(locksRes.value);
+          const now = new Date();
+          setIsMonthLocked(
+            locksRes.value.some(
+              (l: any) => l.year === now.getFullYear() && l.month === now.getMonth() + 1 && (l.locked || l.isLocked)
+            )
+          );
+        }
+      } else {
+        setStaffList([]);
+        setAuditLogs([]);
+        setMonthLocks([]);
+        setIsMonthLocked(false);
+      }
+    } catch (err: any) {
+      console.warn('Lỗi khi tải dữ liệu:', err?.message);
+    } finally {
+      setLoading(false);
+    }
+  }, [currentUser]);
+
+  // ─── CRUD Actions ─────────────────────────────────────────────────
+
+  const createProduct = async (data: any) => {
+    const res = await productApi.create({ ...data, status: data.status || 'MOI' });
+    await refreshData();
+    showToast(`Đã thêm sản phẩm: ${data.name}`);
+    return res;
+  };
+
+  const updateProduct = async (id: any, data: any) => {
+    const res = await productApi.update(id, data);
+    await refreshData();
+    showToast(`Đã cập nhật sản phẩm: ${data.name}`);
+    return res;
+  };
+
+  const updateProductStatus = async (id: any, status: any) => {
+    const res = await productApi.updateStatus(id, status);
+    await refreshData();
+    showToast('Đã đổi trạng thái sản phẩm');
+    return res;
+  };
+
+  const createSupplier = async (data: any) => {
+    const res = await supplierApi.create(data);
+    await refreshData();
+    showToast(`Đã thêm nhà cung cấp: ${data.name}`);
+    return res;
+  };
+
+  const deleteSupplier = async (id: any) => {
+    const res = await supplierApi.delete(id);
+    await refreshData();
+    showToast('Đã xóa nhà cung cấp');
+    return res;
+  };
+
+  const createReceipt = async (data: any) => {
+    const res = await receiptApi.create(data);
+    await refreshData();
+    showToast('Tạo phiếu kho thành công!');
+    return res;
+  };
+
+  const approveReceipt = async (id: any, note?: any) => {
+    const res = await receiptApi.approve(id, note);
+    await refreshData();
+    showToast('Đã phê duyệt phiếu kho!');
+    return res;
+  };
+
+  const rejectReceipt = async (id: any, note?: any) => {
+    const res = await receiptApi.reject(id, note);
+    await refreshData();
+    showToast('Đã từ chối phiếu kho!');
+    return res;
+  };
+
+  const deleteReceipt = async (id: any) => {
+    const res = await receiptApi.delete(id);
+    await refreshData();
+    showToast('Đã xóa phiếu kho');
+    return res;
+  };
+
+  const lockMonth = async (year: any, month: any) => {
+    const res = await monthLockApi.lock(year, month);
+    await refreshData();
+    showToast(`Đã chốt sổ kho tháng ${month}/${year}`);
+    return res;
+  };
+
+  const unlockMonth = async (year: any, month: any) => {
+    const res = await monthLockApi.unlock(year, month);
+    await refreshData();
+    showToast(`Đã mở lại sổ kho tháng ${month}/${year}`);
+    return res;
+  };
+
+  const toggleUserActive = async (id: any) => {
+    const res = await userApi.toggleActive(id);
+    await refreshData();
+    showToast('Đã cập nhật trạng thái nhân viên');
+    return res;
+  };
+
+  const createUser = async (data: any) => {
+    const payload = {
+      ...data,
+      role: data.role === 'Quản lý kho' || data.role === 'QUAN_LY_KHO' ? 'QUAN_LY_KHO' : 'NHAN_VIEN_KHO',
+    };
+    const res = await userApi.create(payload);
+    await refreshData();
+    showToast(`Đã tạo tài khoản: ${data.fullName}`);
+    return res;
+  };
+
+  // ─── Effects ──────────────────────────────────────────────────────
+
+  // Đồng bộ dữ liệu khi người dùng đăng nhập
+  useEffect(() => {
+    if (currentUser) refreshData();
+  }, [currentUser, refreshData]);
+
+  // Bắt sự kiện buộc logout từ HTTP client (401)
+  useEffect(() => {
+    const handleLogout = () => {
+      setCurrentUser(null);
+      showToast('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại!', 'warning');
+    };
+    window.addEventListener('techwms_logout', handleLogout);
+    return () => window.removeEventListener('techwms_logout', handleLogout);
+  }, [showToast]);
+
+  // ─── Context Value ─────────────────────────────────────────────────
+
+  return (
+    <AppContext.Provider
+      value={{
+        // Navigation
+        page,
+        setPage,
+        // Toast
+        toast,
+        showToast,
+        // Auth
+        currentUser,
+        setCurrentUser,
+        isManager,
+        login,
+        register,
+        logout,
+        // UI State
+        loading,
+        // Data
+        products,
+        setProducts,
+        categories,
+        suppliers,
+        receipts,
+        approvals,
+        setApprovals,
+        devices,
+        setDevices,
+        staffList,
+        auditLogs,
+        monthLocks,
+        dashboardStats,
+        inventoryReports,
+        isMonthLocked,
+        setIsMonthLocked,
+        // Actions
+        refreshData,
+        createProduct,
+        updateProduct,
+        updateProductStatus,
+        createSupplier,
+        deleteSupplier,
+        createReceipt,
+        approveReceipt,
+        rejectReceipt,
+        deleteReceipt,
+        lockMonth,
+        unlockMonth,
+        toggleUserActive,
+        createUser,
+      }}
+    >
+      {children}
+    </AppContext.Provider>
+  );
+}

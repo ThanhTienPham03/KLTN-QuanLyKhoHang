@@ -37,7 +37,8 @@ public class ReportService {
     public DashboardStatsDTO getDashboardStats() {
         long totalProducts = productRepository.count();
         long lowStockCount = productRepository.findLowStockProducts(10).size();
-        long pendingReceipts = goodsReceiptRepository.findByStatusOrderByReceiptDateDesc(ReceiptStatus.CHO_DUYET).size();
+        long pendingReceipts = goodsReceiptRepository.findByStatusOrderByReceiptDateDesc(ReceiptStatus.CHO_DUYET).size()
+                + goodsReceiptRepository.findByStatusOrderByReceiptDateDesc(ReceiptStatus.CHO_NHAP_IMEI).size();
         long pendingIssues = goodsIssueRepository.findByStatusOrderByIssueDateDesc(ReceiptStatus.CHO_DUYET).size();
         long totalSuppliers = supplierRepository.count();
         long totalEmployees = employeeRepository.count();

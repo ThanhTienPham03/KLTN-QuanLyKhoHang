@@ -180,9 +180,30 @@ public class GoodsReceiptService {
     }
 
     @Transactional
+    public GoodsReceiptResponse approveStage1(Long id, Employee approver) {
+        GoodsReceipt receipt = goodsReceiptRepository.findByIdWithDetails(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiếu nhập kho với ID: " + id));
+
+        if (receipt.getStatus() != ReceiptStatus.CHO_DUYET) {
+            throw new BadRequestException("Chỉ có thể phê duyệt kế hoạch cho phiếu đang ở trạng thái chờ duyệt!");
+        }
+
+        receipt.setStatus(ReceiptStatus.CHO_NHAP_IMEI);
+        receipt.setConfirmedBy(approver);
+        receipt.setConfirmedAt(LocalDateTime.now());
+
+        GoodsReceipt saved = goodsReceiptRepository.save(receipt);
+        return mapToResponse(saved);
+    }
+
+    @Transactional
     public GoodsReceiptResponse updateReceiptSerials(Long receiptId, List<ReceiptDetailRequest> details) {
         GoodsReceipt receipt = goodsReceiptRepository.findByIdWithDetails(receiptId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiếu nhập kho với ID: " + receiptId));
+
+        if (receipt.getStatus() == ReceiptStatus.DA_DUYET || receipt.getStatus() == ReceiptStatus.TU_CHOI) {
+            throw new BadRequestException("Không thể cập nhật mã Serial cho phiếu đã hoàn tất hoặc đã bị hủy!");
+        }
 
         Set<String> serialTracker = new HashSet<>();
 
@@ -194,10 +215,26 @@ public class GoodsReceiptService {
                     .orElse(null);
 
             if (targetDetail != null && itemReq.getImeiSerials() != null) {
+                Set<String> existingInDetail = targetDetail.getSerials().stream()
+                        .map(ProductSerial::getSerialNumber)
+                        .collect(Collectors.toSet());
+
                 for (String sn : itemReq.getImeiSerials()) {
                     String cleanSn = sn.trim().toUpperCase();
-                    if (!serialTracker.add(cleanSn)) continue;
-                    if (productSerialRepository.existsBySerialNumber(cleanSn)) continue;
+                    if (!serialTracker.add(cleanSn)) {
+                        throw new BadRequestException("Mã Serial/IMEI '" + cleanSn + "' bị trùng lặp trong danh sách nạp!");
+                    }
+
+                    // Nếu mã đã có trong chính chi tiết này từ trước thì giữ nguyên
+                    if (existingInDetail.contains(cleanSn)) {
+                        continue;
+                    }
+
+                    // Kiểm tra xem mã đã tồn tại ở bất kỳ đâu trong kho chưa
+                    Optional<ProductSerial> existingInDb = productSerialRepository.findBySerialNumber(cleanSn);
+                    if (existingInDb.isPresent()) {
+                        throw new BadRequestException("Mã Serial/IMEI '" + cleanSn + "' đã tồn tại trong hệ thống kho hoặc thuộc thiết bị khác!");
+                    }
 
                     ProductSerial ps = ProductSerial.builder()
                             .product(targetDetail.getProduct())
@@ -220,19 +257,34 @@ public class GoodsReceiptService {
         GoodsReceipt receipt = goodsReceiptRepository.findByIdWithDetails(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiếu nhập kho với ID: " + id));
 
-        if (receipt.getStatus() != ReceiptStatus.CHO_DUYET) {
-            throw new BadRequestException("Chỉ có thể xác nhận phiếu đang ở trạng thái chờ duyệt!");
+        if (receipt.getStatus() != ReceiptStatus.CHO_DUYET && receipt.getStatus() != ReceiptStatus.CHO_NHAP_IMEI) {
+            throw new BadRequestException("Chỉ có thể xác nhận phiếu đang ở trạng thái chờ duyệt hoặc chờ nạp IMEI!");
+        }
+
+        // Kiểm tra tính đầy đủ của Serial/IMEI đối với các sản phẩm quản lý Serial
+        for (GoodsReceiptDetail detail : receipt.getDetails()) {
+            Product product = detail.getProduct();
+            int requiredQty = detail.getQuantity() != null ? detail.getQuantity() : 0;
+            int serialCount = detail.getSerials() != null ? detail.getSerials().size() : 0;
+            if (product.getTrackingType() == TrackingType.SERIAL && serialCount < requiredQty) {
+                throw new BadRequestException("Sản phẩm '" + product.getProductName() + "' (SKU: " + product.getProductCode()
+                        + ") yêu cầu " + requiredQty + " mã Serial/IMEI nhưng hiện tại mới chỉ nạp " + serialCount + " mã. Vui lòng nạp đủ 100% trước khi hoàn tất nhập kho!");
+            }
         }
 
         receipt.setStatus(ReceiptStatus.DA_DUYET);
-        receipt.setConfirmedBy(approver);
+        if (approver != null) {
+            receipt.setConfirmedBy(approver);
+        }
         receipt.setConfirmedAt(LocalDateTime.now());
+
+        Employee recordEmployee = (approver != null) ? approver : receipt.getCreatedBy();
 
         for (GoodsReceiptDetail detail : receipt.getDetails()) {
             Product product = detail.getProduct();
-            // Tăng số lượng tồn kho
+            // Tăng số lượng tồn kho nguyên tử chống Race Condition
+            productRepository.increaseStock(product.getId(), detail.getQuantity());
             product.setStock(product.getStock() + detail.getQuantity());
-            productRepository.save(product);
 
             // Cập nhật trạng thái Serials sang IN_STOCK
             for (ProductSerial ps : detail.getSerials()) {
@@ -242,7 +294,7 @@ public class GoodsReceiptService {
                 // Ghi nhận Thẻ kho cho từng Serial
                 InventoryTransaction itSerial = InventoryTransaction.builder()
                         .product(product)
-                        .employee(approver)
+                        .employee(recordEmployee)
                         .receiptDetail(detail)
                         .serial(ps)
                         .transactionType(TransactionType.RECEIPT)
@@ -257,7 +309,7 @@ public class GoodsReceiptService {
             if (product.getTrackingType() == TrackingType.QUANTITY) {
                 InventoryTransaction itQty = InventoryTransaction.builder()
                         .product(product)
-                        .employee(approver)
+                        .employee(recordEmployee)
                         .receiptDetail(detail)
                         .transactionType(TransactionType.RECEIPT)
                         .quantityChange(detail.getQuantity())
@@ -277,8 +329,8 @@ public class GoodsReceiptService {
         GoodsReceipt receipt = goodsReceiptRepository.findByIdWithDetails(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiếu nhập kho với ID: " + id));
 
-        if (receipt.getStatus() != ReceiptStatus.CHO_DUYET) {
-            throw new BadRequestException("Chỉ có thể hủy phiếu đang ở trạng thái chờ duyệt!");
+        if (receipt.getStatus() != ReceiptStatus.CHO_DUYET && receipt.getStatus() != ReceiptStatus.CHO_NHAP_IMEI) {
+            throw new BadRequestException("Chỉ có thể hủy phiếu đang ở trạng thái chờ duyệt hoặc chờ nạp IMEI!");
         }
 
         receipt.setStatus(ReceiptStatus.TU_CHOI);

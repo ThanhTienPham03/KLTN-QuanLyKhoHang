@@ -4,6 +4,7 @@ import fit.iuh.edu.vn.QuanLyKhoHang.dto.auth.ChangePasswordRequest;
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.auth.LoginRequest;
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.auth.LoginResponse;
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.common.ApiResponse;
+import fit.iuh.edu.vn.QuanLyKhoHang.dto.user.UserRequest;
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.user.UserResponse;
 import fit.iuh.edu.vn.QuanLyKhoHang.entity.Employee;
 import fit.iuh.edu.vn.QuanLyKhoHang.service.AuthService;
@@ -29,6 +30,12 @@ public class AuthController {
     public ResponseEntity<ApiResponse<LoginResponse>> login(@Valid @RequestBody LoginRequest request) {
         LoginResponse response = authService.login(request);
         return ResponseEntity.ok(ApiResponse.ok("Đăng nhập thành công", response));
+    }
+
+    @PostMapping("/register")
+    public ResponseEntity<ApiResponse<UserResponse>> register(@Valid @RequestBody UserRequest request) {
+        UserResponse response = employeeService.createEmployee(request);
+        return ResponseEntity.ok(ApiResponse.ok("Tạo tài khoản nhân sự thành công", response));
     }
 
     @GetMapping("/me")

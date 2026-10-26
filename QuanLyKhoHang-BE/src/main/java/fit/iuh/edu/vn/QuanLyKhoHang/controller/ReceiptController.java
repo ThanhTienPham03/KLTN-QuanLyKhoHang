@@ -66,6 +66,14 @@ public class ReceiptController {
         return ResponseEntity.ok(ApiResponse.ok("Cập nhật mã Serial/IMEI cho phiếu kho thành công", response));
     }
 
+    @PutMapping("/{id}/complete-import")
+    public ResponseEntity<ApiResponse<ReceiptResponse>> completeImport(
+            @PathVariable Long id,
+            @AuthenticationPrincipal Employee currentUser) {
+        ReceiptResponse response = receiptService.completeImport(id, currentUser);
+        return ResponseEntity.ok(ApiResponse.ok("Hoàn tất nhập kho và cập nhật tồn kho thành công", response));
+    }
+
     @PutMapping("/{id}/approve")
     @PreAuthorize("hasRole('QUAN_LY_KHO')")
     public ResponseEntity<ApiResponse<ReceiptResponse>> approveReceipt(

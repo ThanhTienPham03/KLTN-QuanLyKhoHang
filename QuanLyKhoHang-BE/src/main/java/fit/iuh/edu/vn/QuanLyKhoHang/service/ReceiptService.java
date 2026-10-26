@@ -184,17 +184,34 @@ public class ReceiptService {
         }
     }
 
+    @Transactional
     public ReceiptResponse updateReceiptImeis(Long id, List<ReceiptDetailRequest> details) {
         GoodsReceiptResponse r = goodsReceiptService.updateReceiptSerials(id, details);
         return getReceiptById(r.getId());
     }
 
     @Transactional
+    public ReceiptResponse completeImport(Long id, Employee currentUser) {
+        GoodsReceiptResponse r = goodsReceiptService.confirmReceipt(id, currentUser);
+        return getReceiptById(r.getId());
+    }
+
+    @Transactional
     public ReceiptResponse approveReceipt(Long id, String note, Employee currentUser) {
         try {
-            GoodsReceiptResponse r = goodsReceiptService.confirmReceipt(id, currentUser);
-            return getReceiptById(r.getId());
-        } catch (Exception e) {
+            GoodsReceiptResponse existing = goodsReceiptService.getReceiptById(id);
+            if (existing.getStatus() == ReceiptStatus.CHO_DUYET) {
+                // Quản lý duyệt bước 1: Duyệt kế hoạch -> chuyển sang Chờ nạp IMEI
+                GoodsReceiptResponse r = goodsReceiptService.approveStage1(id, currentUser);
+                return getReceiptById(r.getId());
+            } else if (existing.getStatus() == ReceiptStatus.CHO_NHAP_IMEI) {
+                // Quản lý chốt hoàn tất nhập kho
+                GoodsReceiptResponse r = goodsReceiptService.confirmReceipt(id, currentUser);
+                return getReceiptById(r.getId());
+            } else {
+                throw new BadRequestException("Phiếu nhập đã được xử lý (trạng thái: " + existing.getStatus() + ")");
+            }
+        } catch (ResourceNotFoundException e) {
             GoodsIssueResponse i = goodsIssueService.confirmIssue(id, currentUser);
             return getReceiptById(i.getId());
         }

@@ -1,0 +1,1664 @@
+import React, { useState, useMemo } from 'react';
+import {
+  ArrowDownRight,
+  Plus,
+  Trash2,
+  Save,
+  FileText,
+  Building2,
+  UserCheck,
+  Check,
+  Lock,
+  Layers,
+  Clock,
+  Sparkles,
+  ChevronDown,
+  ChevronUp,
+  Eye,
+  CheckCircle2,
+  XCircle,
+  PackagePlus,
+  Boxes,
+  ScanBarcode,
+  ArrowRight,
+  ArrowLeft,
+  Send,
+  Zap,
+  Smartphone,
+  AlertCircle,
+  X
+} from 'lucide-react';
+import { Product, Supplier, Receipt, User } from '../types';
+
+interface ImportPageProps {
+  products?: Product[];
+  suppliers?: Supplier[];
+  approvals?: Receipt[];
+  devices?: any[];
+  onSaveReceipt?: (receiptInfo: any) => Promise<void> | void;
+  onSubmitTicketImeis?: (ticketId: string | number, updatedItems: any[]) => Promise<void> | void;
+  showAlert?: (msg: string) => void;
+  isMonthLocked?: boolean;
+  goTo?: (tab: string) => void;
+  currentUser?: User | null;
+  isManager?: boolean;
+}
+
+export default function ImportPage({
+  products = [],
+  suppliers = [],
+  approvals = [],
+  devices = [],
+  onSaveReceipt,
+  onSubmitTicketImeis,
+  showAlert,
+  isMonthLocked = false,
+  goTo,
+  currentUser,
+  isManager = false
+}: ImportPageProps) {
+  // Chế độ xem: 'history' (Lịch sử) | 'enter_imei' (NV nạp mã IMEI - B3)
+  const [subTab, setSubTab] = useState('history');
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+
+  // Hàm tự động phát sinh mã phiếu nhập hàng chống trùng
+  const generateNewReceiptCode = () => {
+    const today = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const rand = Math.floor(1000 + Math.random() * 9000);
+    return `PNK-${today}-${rand}`;
+  };
+
+  // Form Lập phiếu nhập (Bước 1)
+  const [receiptCode, setReceiptCode] = useState(generateNewReceiptCode());
+  const [receiptDate, setReceiptDate] = useState(new Date().toISOString().slice(0, 10));
+  const [warehouseLocation, setWarehouseLocation] = useState('Kho chính - Kho hàng thông minh (Zone A)');
+  const [selectedSupplier, setSelectedSupplier] = useState(
+    suppliers[0]?.name || 'Công ty TNHH Apple Việt Nam'
+  );
+  const [selectedSku, setSelectedSku] = useState(products[0]?.sku || '');
+  const [importQty, setImportQty] = useState(1);
+  const [importUnitPrice, setImportUnitPrice] = useState<number>(
+    products[0]?.importPrice || products[0]?.price || 0
+  );
+  const [importNote, setImportNote] = useState('');
+
+  // Danh sách mặt hàng trong phiếu đang lập: [{ sku, name, category, qty, unitPrice, totalPrice, supplier, imeis: [] }]
+  const [pendingItems, setPendingItems] = useState<any[]>([]);
+  const [expandedTicketId, setExpandedTicketId] = useState<string | number | null>(null);
+
+  // State cho Bước 3: Nạp mã IMEI / Serial vào phiếu đã duyệt
+  const [activeImeiTicketId, setActiveImeiTicketId] = useState<string | number | null>(null);
+  const [activeItemSku, setActiveItemSku] = useState<string | null>(null);
+  const [imeiInput, setImeiInput] = useState('');
+  const [batchImeiInput, setBatchImeiInput] = useState('');
+  const [isBatchModalOpen, setIsBatchModalOpen] = useState(false);
+  // Lưu tạm các mặt hàng đang nạp IMEI của phiếu đang chọn: map từ ticketId -> items
+  const [ticketItemsMap, setTicketItemsMap] = useState<Record<string, any[]>>({});
+
+  const selectedProduct = useMemo(() => {
+    return products.find((p) => p.sku === selectedSku) || products[0];
+  }, [products, selectedSku]);
+
+  // Khi đổi sản phẩm chọn ở dropdown, tự động cập nhật đơn giá gợi ý
+  const handleSelectProduct = (sku: string) => {
+    setSelectedSku(sku);
+    const prod = products.find((p) => p.sku === sku);
+    if (prod) {
+      setImportUnitPrice(prod.importPrice || prod.price || 0);
+    }
+  };
+
+  // Lọc danh sách các phiếu Nhập kho (#PNK) từ approvals
+  const importTickets = useMemo(() => {
+    return approvals.filter((a) => a.type === 'Nhập kho' || a.receiptType === 'NHAP_KHO' || String(a.id).startsWith('#PNK'));
+  }, [approvals]);
+
+  // Các phiếu đang ở trạng thái 'Chờ nạp IMEI' (Bước 3: Chờ NV nhận hàng & nạp Serial/IMEI)
+  const pendingImeiTickets = useMemo(() => {
+    return importTickets.filter((t) => t.status === 'Chờ nạp IMEI' || t.rawStatus === 'CHO_NHAP_IMEI');
+  }, [importTickets]);
+
+  // Tổng số lượng thiết bị trong phiếu đang lập (Bước 1)
+  const totalQuantity = useMemo(() => {
+    return pendingItems.reduce((sum, item) => sum + (Number(item.qty) || 0), 0);
+  }, [pendingItems]);
+
+  // Hệ thống tự động tính tổng tiền phiếu nhập hàng
+  const totalReceiptAmount = useMemo(() => {
+    return pendingItems.reduce((sum, item) => sum + (Number(item.qty) || 0) * (Number(item.unitPrice) || 0), 0);
+  }, [pendingItems]);
+
+  const formatCurrency = (val: number) => {
+    return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val);
+  };
+
+  // Thêm sản phẩm, số lượng và đơn giá vào phiếu nhập (Bước 1)
+  const handleAddProductToReceipt = (e?: React.FormEvent) => {
+    e?.preventDefault?.();
+    const qty = parseInt(String(importQty), 10);
+    if (!qty || qty <= 0) {
+      if (showAlert) showAlert('Vui lòng nhập số lượng hợp lệ (lớn hơn 0)!');
+      return;
+    }
+
+    if (!selectedProduct) {
+      if (showAlert) showAlert('Vui lòng chọn sản phẩm cần nhập!');
+      return;
+    }
+
+    const price = Math.max(0, Number(importUnitPrice) || 0);
+    const sup = selectedSupplier;
+
+    setPendingItems((prev) => {
+      const existingIndex = prev.findIndex((item) => item.sku === selectedProduct.sku);
+      if (existingIndex >= 0) {
+        const updated = [...prev];
+        const newQty = updated[existingIndex].qty + qty;
+        updated[existingIndex] = {
+          ...updated[existingIndex],
+          qty: newQty,
+          unitPrice: price > 0 ? price : updated[existingIndex].unitPrice,
+          totalPrice: newQty * (price > 0 ? price : updated[existingIndex].unitPrice),
+          supplier: sup
+        };
+        return updated;
+      }
+      return [
+        ...prev,
+        {
+          sku: selectedProduct.sku,
+          name: selectedProduct.name,
+          category: selectedProduct.category,
+          qty: qty,
+          unitPrice: price,
+          totalPrice: qty * price,
+          supplier: sup,
+          imeis: []
+        }
+      ];
+    });
+
+    setImportQty(1);
+    if (showAlert) {
+      showAlert(`Đã thêm ${qty} chiếc "${selectedProduct.name}" vào phiếu nhập (Đơn giá: ${formatCurrency(price)})!`);
+    }
+  };
+
+  // Cập nhật số lượng của một mặt hàng trong phiếu (+1 hoặc -1)
+  const handleUpdateItemQty = (sku: string, delta: number) => {
+    setPendingItems((prev) =>
+      prev
+        .map((it) => {
+          if (it.sku === sku) {
+            const nextQty = it.qty + delta;
+            return nextQty > 0
+              ? { ...it, qty: nextQty, totalPrice: nextQty * (it.unitPrice || 0) }
+              : null;
+          }
+          return it;
+        })
+        .filter(Boolean)
+    );
+  };
+
+  // Cập nhật đơn giá trực tiếp trong bảng
+  const handleUpdateItemUnitPrice = (sku: string, newPrice: number) => {
+    const val = Math.max(0, newPrice);
+    setPendingItems((prev) =>
+      prev.map((it) => (it.sku === sku ? { ...it, unitPrice: val, totalPrice: it.qty * val } : it))
+    );
+  };
+
+  // Xóa sản phẩm khỏi phiếu nhập
+  const handleRemoveItemFromReceipt = (sku: string) => {
+    setPendingItems((prev) => prev.filter((it) => it.sku !== sku));
+    if (showAlert) showAlert('Đã xóa sản phẩm khỏi phiếu nhập.');
+  };
+
+  // BƯỚC 1: Nhân viên bấm xác nhận tạo phiếu nhập hàng gửi Quản lý duyệt
+  const handleSubmitImportReceipt = () => {
+    if (isMonthLocked) {
+      if (showAlert) showAlert('Kỳ tháng hiện tại đang bị KHÓA SỔ! Không thể tạo phiếu nhập.');
+      return;
+    }
+
+    if (!receiptCode?.trim()) {
+      if (showAlert) showAlert('Vui lòng nhập hoặc tự sinh mã phiếu nhập hàng!');
+      return;
+    }
+
+    if (pendingItems.length === 0) {
+      if (showAlert) showAlert('Phiếu nhập chưa có sản phẩm nào. Vui lòng thêm mặt hàng và số lượng trước khi xác nhận!');
+      return;
+    }
+
+    if (onSaveReceipt) {
+      onSaveReceipt({
+        type: 'import',
+        code: receiptCode.trim(),
+        receiptCode: receiptCode.trim(),
+        receiptDate,
+        warehouseLocation: warehouseLocation.trim(),
+        destination: warehouseLocation.trim(),
+        supplierName: selectedSupplier,
+        note: importNote,
+        items: pendingItems,
+        totalAmount: totalReceiptAmount
+      });
+
+      setPendingItems([]);
+      setImportNote('');
+      setReceiptCode(generateNewReceiptCode());
+      setIsCreateModalOpen(false);
+      setSubTab('history');
+    } else if (showAlert) {
+      showAlert(`Đã tạo phiếu nhập ${receiptCode} thành công! Phiếu đang chờ Quản lý duyệt.`);
+      setIsCreateModalOpen(false);
+      setSubTab('history');
+    }
+  };
+
+  // Helper kiểm tra thiết bị có phải là điện thoại thông minh không
+  const isSmartphoneItem = (item: any) => {
+    const cat = (item?.category || '').toLowerCase();
+    const name = (item?.name || item?.productName || '').toLowerCase();
+    return (
+      cat.includes('smart') ||
+      cat.includes('phone') ||
+      cat.includes('điện thoại') ||
+      name.includes('phone') ||
+      name.includes('iphone') ||
+      name.includes('galaxy') ||
+      name.includes('xiaomi') ||
+      name.includes('oppo') ||
+      name.includes('vivo') ||
+      name.includes('realme')
+    );
+  };
+
+  // ================== LOGIC CHO BƯỚC 3: NHÂN VIÊN NHẬN HÀNG & NẠP SERIAL / IMEI ==================
+  // Lấy dữ liệu ticket đang được chọn để nạp IMEI
+  const currentImeiTicket = useMemo(() => {
+    if (!activeImeiTicketId) return null;
+    return importTickets.find((t) => t.id === activeImeiTicketId) || null;
+  }, [activeImeiTicketId, importTickets]);
+
+  // Các items của phiếu đang nạp IMEI (kèm danh sách IMEI tạm thời)
+  const currentTicketItems = useMemo(() => {
+    if (!activeImeiTicketId) return [];
+    if (ticketItemsMap[activeImeiTicketId]) {
+      return ticketItemsMap[activeImeiTicketId];
+    }
+    return currentImeiTicket?.items || [];
+  }, [activeImeiTicketId, ticketItemsMap, currentImeiTicket]);
+
+  // Mở phiếu để nhân viên nhận hàng và nạp IMEI
+  const handleOpenTicketToEnterImei = (ticket: any) => {
+    setActiveImeiTicketId(ticket.id);
+    setActiveItemSku(ticket.items?.[0]?.sku || null);
+    setImeiInput('');
+    if (!ticketItemsMap[ticket.id]) {
+      setTicketItemsMap((prev) => ({
+        ...prev,
+        [ticket.id]: JSON.parse(JSON.stringify(ticket.items || []))
+      }));
+    }
+    setSubTab('enter_imei');
+  };
+
+  // Thêm 1 mã IMEI/Serial vào sản phẩm đang nạp
+  const handleAddImeiToCurrentItem = (e?: React.FormEvent, customCode: string | null = null) => {
+    e?.preventDefault?.();
+    const code = (customCode || imeiInput).trim().toUpperCase().replace(/\s+/g, '');
+
+    if (!code) {
+      if (showAlert) showAlert('Vui lòng nhập mã Serial / IMEI cho thiết bị!');
+      return;
+    }
+
+    if (!activeImeiTicketId || !activeItemSku) return;
+
+    const targetItem = currentTicketItems.find((it) => it.sku === activeItemSku);
+    if (!targetItem) return;
+
+    const maxQty = Number(targetItem.qty) || 1;
+    const currentList = targetItem.imeis || [];
+
+    if (currentList.length >= maxQty) {
+      if (showAlert) showAlert(`Sản phẩm "${targetItem.name}" đã kiểm tra và nạp đủ số lượng (${maxQty}/${maxQty})!`);
+      return;
+    }
+
+    // Kiểm tra trùng trong phiếu này
+    const allImeisInTicket = currentTicketItems.flatMap((it) => it.imeis || []);
+    if (allImeisInTicket.includes(code)) {
+      if (showAlert) showAlert(`Mã ${code} đã tồn tại trong phiếu nhập này!`);
+      return;
+    }
+
+    // Kiểm tra trùng với thiết bị đang có trong kho
+    if (devices && devices.some((d: any) => d.imei === code)) {
+      if (showAlert) showAlert(`Mã ${code} đã tồn tại trong kho (thuộc thiết bị khác)!`);
+      return;
+    }
+
+    // Kiểm tra định dạng nếu là điện thoại thông minh: Phải đủ 15 chữ số IMEI chuẩn
+    const isPhone = isSmartphoneItem(targetItem);
+
+    if (isPhone && !/^\d{15}$/.test(code)) {
+      if (showAlert) showAlert('Thiết bị là Điện thoại thông minh: Mã IMEI bắt buộc phải gồm đúng 15 chữ số!');
+      return;
+    }
+
+    if (!isPhone && code.length < 3) {
+      if (showAlert) showAlert('Mã Serial Number phải có ít nhất 3 ký tự!');
+      return;
+    }
+
+    // Cập nhật vào ticketItemsMap
+    const updatedItems = currentTicketItems.map((it) => {
+      if (it.sku === activeItemSku) {
+        return {
+          ...it,
+          imeis: [...(it.imeis || []), code]
+        };
+      }
+      return it;
+    });
+
+    setTicketItemsMap((prev) => ({
+      ...prev,
+      [activeImeiTicketId]: updatedItems
+    }));
+
+    setImeiInput('');
+    if (showAlert) showAlert(`Đã ghi nhận mã ${code} cho "${targetItem.name}"!`);
+  };
+
+  // Nạp hàng loạt danh sách mã Serial / IMEI
+  const handleBatchAddImeis = () => {
+    if (!activeImeiTicketId || !activeItemSku || !batchImeiInput.trim()) return;
+
+    const targetItem = currentTicketItems.find((it) => it.sku === activeItemSku);
+    if (!targetItem) return;
+
+    const rawCodes = batchImeiInput
+      .split(/[\n,;]+/)
+      .map((c) => c.trim().toUpperCase().replace(/\s+/g, ''))
+      .filter(Boolean);
+
+    if (rawCodes.length === 0) {
+      if (showAlert) showAlert('Vui lòng nhập ít nhất một mã!');
+      return;
+    }
+
+    const isPhone = isSmartphoneItem(targetItem);
+    const maxQty = Number(targetItem.qty) || 1;
+    let currentList = [...(targetItem.imeis || [])];
+    const allImeisInTicket = new Set(currentTicketItems.flatMap((it) => it.imeis || []));
+    const existingInWarehouse = new Set(devices.map((d: any) => d.imei));
+
+    let addedCount = 0;
+    for (const code of rawCodes) {
+      if (currentList.length >= maxQty) break;
+      if (currentList.includes(code) || allImeisInTicket.has(code) || existingInWarehouse.has(code)) continue;
+
+      if (isPhone && !/^\d{15}$/.test(code)) continue;
+      if (!isPhone && code.length < 3) continue;
+
+      currentList.push(code);
+      allImeisInTicket.add(code);
+      addedCount++;
+    }
+
+    const updatedItems = currentTicketItems.map((it) => {
+      if (it.sku === activeItemSku) {
+        return { ...it, imeis: currentList };
+      }
+      return it;
+    });
+
+    setTicketItemsMap((prev) => ({
+      ...prev,
+      [activeImeiTicketId]: updatedItems
+    }));
+
+    setBatchImeiInput('');
+    setIsBatchModalOpen(false);
+    if (showAlert) {
+      showAlert(`Đã nạp thành công ${addedCount} mã hợp lệ cho "${targetItem.name}"!`);
+    }
+  };
+
+  // Xóa 1 mã IMEI đã nạp
+  const handleRemoveImeiFromItem = (sku: string, code: string) => {
+    const updatedItems = currentTicketItems.map((it) => {
+      if (it.sku === sku) {
+        return {
+          ...it,
+          imeis: (it.imeis || []).filter((c: string) => c !== code)
+        };
+      }
+      return it;
+    });
+
+    setTicketItemsMap((prev) => ({
+      ...prev,
+      [activeImeiTicketId]: updatedItems
+    }));
+    if (showAlert) showAlert(`Đã xóa mã ${code}.`);
+  };
+
+  // Nạp tự động test nhanh mã IMEI cho mặt hàng đang chọn
+  const handleAutoFillImeisForItem = (sku: string) => {
+    const targetItem = currentTicketItems.find((it) => it.sku === sku);
+    if (!targetItem) return;
+
+    const maxQty = Number(targetItem.qty) || 1;
+    const currentList = [...(targetItem.imeis || [])];
+    const need = maxQty - currentList.length;
+
+    if (need <= 0) {
+      if (showAlert) showAlert('Mặt hàng này đã nạp đủ mã!');
+      return;
+    }
+
+    const isPhone = isSmartphoneItem(targetItem);
+
+    for (let i = 0; i < need; i++) {
+      let code: string;
+      if (isPhone) {
+        const rand13 = Math.floor(1000000000000 + Math.random() * 9000000000000);
+        code = `86${rand13}`;
+      } else {
+        const randStr = Math.random().toString(36).substring(2, 8).toUpperCase();
+        code = `SN-${sku.replace('SP-', '')}-${randStr}`;
+      }
+      currentList.push(code);
+    }
+
+    const updatedItems = currentTicketItems.map((it) => {
+      if (it.sku === sku) {
+        return {
+          ...it,
+          imeis: currentList
+        };
+      }
+      return it;
+    });
+
+    setTicketItemsMap((prev) => ({
+      ...prev,
+      [activeImeiTicketId]: updatedItems
+    }));
+    if (showAlert) showAlert(`Đã tự động nạp đủ ${maxQty} mã cho "${targetItem.name}"!`);
+  };
+
+  // Kiểm tra phiếu đang nạp đã nạp đủ 100% IMEI / Serial chưa
+  const isTicketFullyFilled = useMemo(() => {
+    if (!currentTicketItems || currentTicketItems.length === 0) return false;
+    return currentTicketItems.every((it) => (it.imeis?.length || 0) >= (Number(it.qty) || 1));
+  }, [currentTicketItems]);
+
+  // BƯỚC 4: Sau khi nhân viên nhập mã cho sản phẩm xong -> Tồn kho TỰ ĐỘNG TĂNG ngay lập tức
+  const handleCompleteTicketAndIncreaseStock = () => {
+    if (!activeImeiTicketId) return;
+
+    if (!isTicketFullyFilled) {
+      if (showAlert) showAlert('Phiếu chưa nạp đủ mã Serial/IMEI cho tất cả các thiết bị. Vui lòng kiểm tra và nạp đủ trước khi hoàn tất!');
+      return;
+    }
+
+    if (onSubmitTicketImeis) {
+      onSubmitTicketImeis(activeImeiTicketId, currentTicketItems);
+      setActiveImeiTicketId(null);
+      setSubTab('history');
+    } else if (showAlert) {
+      showAlert('Đã nạp xong mã Serial/IMEI! Tồn kho đã tự động tăng và phiếu chuyển sang trạng thái "Đã nhập kho".');
+      setActiveImeiTicketId(null);
+      setSubTab('history');
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Banner cảnh báo Khóa sổ tháng */}
+      {isMonthLocked && (
+        <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 flex items-center space-x-3 text-amber-900 shadow-sm">
+          <div className="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-700 flex items-center justify-center shrink-0">
+            <Lock className="w-5 h-5" />
+          </div>
+          <div className="text-xs">
+            <p className="font-bold text-sm text-amber-900">Kỳ tháng 10/2026 đang ở trạng thái KHÓA SỔ</p>
+            <p className="text-amber-700 mt-0.5">
+              Hệ thống tạm khóa việc lập và duyệt phiếu nhập mới để bảo toàn số liệu kiểm toán.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Header trang Nhập kho & Tab chuyển đổi */}
+      <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div>
+          <div className="flex items-center space-x-2.5">
+            <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-md shadow-emerald-500/20">
+              <ArrowDownRight className="w-6 h-6" />
+            </div>
+            <div>
+              <h2 className="text-xl font-bold text-slate-800">Quản Lý &amp; Lập Phiếu Nhập Kho</h2>
+            </div>
+          </div>
+        </div>
+
+        {/* Các Tab danh sách */}
+        <div className="flex bg-slate-100 p-1.5 rounded-xl border border-slate-200 text-xs font-semibold">
+          <button
+            type="button"
+            onClick={() => setSubTab('history')}
+            className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center space-x-1.5 ${subTab === 'history'
+              ? 'bg-white text-emerald-700 shadow-sm font-bold'
+              : 'text-slate-600 hover:text-slate-900'
+              }`}
+          >
+            <span>📋 Lịch sử phiếu ({importTickets.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSubTab('enter_imei')}
+            className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center space-x-1.5 ${subTab === 'enter_imei'
+              ? 'bg-white text-purple-700 shadow-sm font-bold'
+              : 'text-slate-600 hover:text-slate-900'
+              }`}
+          >
+            <span>📲 3. Nạp mã IMEI</span>
+            {pendingImeiTickets.length > 0 && (
+              <span className="bg-purple-600 text-white text-[10px] px-2 py-0.5 rounded-full font-bold animate-pulse">
+                {pendingImeiTickets.length}
+              </span>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* ===================== MODAL: TẠO PHIẾU NHẬP KHO ===================== */}
+      {isCreateModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 md:p-6 overflow-y-auto">
+          <div className="bg-slate-100 border border-slate-200 rounded-3xl max-w-6xl w-full max-h-[92vh] overflow-y-auto shadow-2xl p-5 md:p-7 space-y-5 relative animate-in fade-in zoom-in-95 duration-200">
+            {/* Header Modal */}
+            <div className="flex justify-between items-center pb-3 border-b border-slate-200 bg-white -m-5 md:-m-7 p-5 md:p-7 mb-5 rounded-t-3xl">
+              <div className="flex items-center space-x-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-md shadow-emerald-500/20">
+                  <ArrowDownRight className="w-6 h-6" />
+                </div>
+                <div>
+                  <h2 className="text-lg md:text-xl font-bold text-slate-800">Tạo Phiếu Nhập Kho</h2>
+                  <p className="text-xs text-slate-500">
+                    Khai báo thông tin nguồn hàng và chi tiết sản phẩm cần nhập kho
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsCreateModalOpen(false)}
+                className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-rose-100 hover:text-rose-600 text-slate-500 flex items-center justify-center cursor-pointer transition"
+                title="Đóng bảng"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* BẢNG DUY NHẤT: THÔNG TIN PHIẾU NHẬP & HÀNG HÓA */}
+            <div className="space-y-4">
+              {/* 1. THÔNG TIN CHUNG PHIẾU NHẬP */}
+              <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                  <h3 className="font-bold text-slate-800 text-xs uppercase tracking-wider flex items-center space-x-1.5">
+                    <Building2 className="w-4 h-4 text-emerald-600" />
+                    <span>1. Thông tin chung phiếu nhập hàng</span>
+                  </h3>
+                  <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200 flex items-center space-x-1">
+                    <Sparkles className="w-3 h-3 text-emerald-600" />
+                    <span>Tự động phát sinh mã không trùng</span>
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                  {/* Mã hàng / Mã phiếu nhập */}
+                  <div className="md:col-span-2">
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-xs font-bold text-slate-700">
+                        Mã hàng / Mã phiếu nhập <span className="text-rose-500">*</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const newCode = generateNewReceiptCode();
+                          setReceiptCode(newCode);
+                          if (showAlert) showAlert(`Đã phát sinh mã mới: ${newCode}`);
+                        }}
+                        className="text-[11px] text-emerald-700 hover:text-emerald-800 font-bold flex items-center space-x-1 cursor-pointer transition hover:underline"
+                        title="Tự động phát sinh mã mới chống trùng lặp"
+                      >
+                        <Zap className="w-3 h-3 text-amber-500" />
+                        <span>Sinh mã mới</span>
+                      </button>
+                    </div>
+                    <div className="relative">
+                      <input
+                        type="text"
+                        value={receiptCode}
+                        onChange={(e) => setReceiptCode(e.target.value.toUpperCase().replace(/\s+/g, ''))}
+                        placeholder="VD: PNK-20261026-1234"
+                        className="w-full bg-slate-50/80 border border-slate-300 rounded-xl px-3.5 py-2 text-xs font-mono font-bold text-emerald-800 outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-100 uppercase"
+                      />
+                      <span className="absolute right-2.5 top-2 text-[9px] bg-emerald-100 text-emerald-700 font-bold px-1.5 py-0.5 rounded">
+                        Mã duy nhất
+                      </span>
+                    </div>
+                    <p className="text-[10px] text-slate-400 mt-1">
+                      * Hệ thống tự động sinh mã chuẩn theo định dạng PNK-YYYYMMDD-XXXX chống trùng lặp.
+                    </p>
+                  </div>
+
+                  {/* Chọn Ngày nhập hàng */}
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Ngày nhập hàng <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="date"
+                      value={receiptDate}
+                      onChange={(e) => setReceiptDate(e.target.value)}
+                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 cursor-pointer shadow-2xs"
+                    />
+                  </div>
+
+                  {/* Người lập phiếu */}
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Nhân viên lập phiếu
+                    </label>
+                    <div className="flex items-center space-x-1.5 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 truncate">
+                      <UserCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span className="truncate">{currentUser?.name || 'Nhân viên kho'} ({currentUser?.role || 'Kho vận'})</span>
+                    </div>
+                  </div>
+
+                  {/* Chọn Nhà cung cấp */}
+                  <div className="md:col-span-2">
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Chọn nhà cung cấp (NCC) <span className="text-rose-500">*</span>
+                    </label>
+                    <select
+                      value={selectedSupplier}
+                      onChange={(e) => setSelectedSupplier(e.target.value)}
+                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 cursor-pointer shadow-2xs"
+                    >
+                      {suppliers.map((s) => (
+                        <option key={s.id} value={s.name}>
+                          {s.name} ({s.code || s.id})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Nơi nhận hàng */}
+                  <div className="md:col-span-2">
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Nơi nhận hàng / Khu vực lưu kho <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      list="locations-list"
+                      value={warehouseLocation}
+                      onChange={(e) => setWarehouseLocation(e.target.value)}
+                      placeholder="Chọn hoặc nhập nơi nhận hàng..."
+                      className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+                    />
+                    <datalist id="locations-list">
+                      <option value="Kho chính - Kho hàng thông minh (Zone A - Smartphone)" />
+                      <option value="Kho thiết bị & Linh kiện phụ kiện (Zone B)" />
+                      <option value="Kho phân phối trung tâm HCM" />
+                      <option value="Khu vực kiểm định chất lượng (QC Dock)" />
+                    </datalist>
+                  </div>
+
+                  {/* Ghi chú phiếu nhập */}
+                  <div className="md:col-span-4">
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Ghi chú phiếu nhập / Chứng từ NCC kèm theo
+                    </label>
+                    <input
+                      type="text"
+                      value={importNote}
+                      onChange={(e) => setImportNote(e.target.value)}
+                      placeholder="VD: Nhập lô hàng đợt 1 tháng 10, nguyên seal, kèm hóa đơn GTGT số #123456..."
+                      className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-xs text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* 2. CHỌN SẢN PHẨM & DANH SÁCH HÀNG HÓA */}
+              <div className="bg-white p-5 md:p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-slate-100 pb-3">
+                  <h3 className="font-bold text-slate-800 text-xs uppercase tracking-wider flex items-center space-x-2">
+                    <Boxes className="w-4 h-4 text-emerald-600" />
+                    <span>2. Sản phẩm cần nhập hàng &amp; Số lượng</span>
+                  </h3>
+                  <div className="flex items-center space-x-2">
+                    <span className="text-xs text-slate-500">
+                      Đã chọn: <b className="text-slate-800">{pendingItems.length}</b> mặt hàng &bull;
+                    </span>
+                    <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
+                      Tổng {totalQuantity} chiếc
+                    </span>
+                  </div>
+                </div>
+
+                {/* Form thêm sản phẩm: Thiết kế 2 hàng rộng rãi, thẳng hàng, rõ ràng */}
+                <form onSubmit={handleAddProductToReceipt} className="bg-slate-50/90 p-4 md:p-5 rounded-2xl border border-slate-200 space-y-3.5">
+                  {/* HÀNG 1: Chọn sản phẩm (Rộng rãi toàn chiều ngang, không bị cụt tên máy) */}
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="block text-xs font-bold text-slate-700">
+                        Sản phẩm cần nhập <span className="text-rose-500">*</span>
+                      </label>
+                      {selectedProduct && (
+                        <div className="flex items-center space-x-2 text-[11px]">
+                          <span className="font-mono bg-white px-2 py-0.5 rounded-md border border-slate-200 text-slate-600 font-semibold">
+                            SKU: <b className="text-slate-800">{selectedProduct.sku}</b>
+                          </span>
+                          <span className="bg-emerald-100/70 text-emerald-800 px-2 py-0.5 rounded-md font-bold">
+                            Tồn kho: {selectedProduct.stock} chiếc
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                    <select
+                      value={selectedSku}
+                      onChange={(e) => handleSelectProduct(e.target.value)}
+                      className="w-full bg-white border border-slate-300 hover:border-slate-400 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-emerald-100 transition shadow-2xs cursor-pointer"
+                    >
+                      {products.map((p) => (
+                        <option key={p.sku} value={p.sku}>
+                          {p.name} — [SKU: {p.sku}] (Tồn hiện tại: {p.stock} chiếc)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* HÀNG 2: 4 Cột thẳng hàng đồng bộ chiều cao: Số lượng - Đơn giá - Thành tiền - Nút thêm */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+                    {/* Cột 1: Số lượng nhập */}
+                    <div className="lg:col-span-4 space-y-1.5">
+                      <label className="block text-xs font-bold text-slate-700">
+                        Số lượng nhập (chiếc) <span className="text-rose-500">*</span>
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <div className="flex items-center border border-slate-300 rounded-xl overflow-hidden bg-white shadow-2xs h-10 w-32 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setImportQty((prev) => Math.max(1, prev - 1))}
+                            className="w-9 h-full bg-slate-50 hover:bg-slate-100 active:bg-slate-200 text-slate-600 font-bold border-r border-slate-200 transition text-sm cursor-pointer select-none flex items-center justify-center"
+                          >
+                            -
+                          </button>
+                          <input
+                            type="number"
+                            min="1"
+                            required
+                            value={importQty}
+                            onChange={(e) => setImportQty(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                            className="w-14 text-center h-full text-xs font-bold text-emerald-800 font-mono outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setImportQty((prev) => prev + 1)}
+                            className="w-9 h-full bg-slate-50 hover:bg-slate-100 active:bg-slate-200 text-slate-600 font-bold border-l border-slate-200 transition text-sm cursor-pointer select-none flex items-center justify-center"
+                          >
+                            +
+                          </button>
+                        </div>
+
+                        <div className="flex gap-1">
+                          {[10, 50, 100].map((q) => (
+                            <button
+                              key={q}
+                              type="button"
+                              onClick={() => setImportQty(q)}
+                              className="h-10 px-2.5 bg-white hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 border border-slate-300 text-slate-600 rounded-xl text-xs font-semibold transition cursor-pointer active:scale-95 shadow-2xs"
+                            >
+                              +{q}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Cột 2: Đơn giá nhập */}
+                    <div className="lg:col-span-3 space-y-1.5">
+                      <label className="block text-xs font-bold text-slate-700">
+                        Đơn giá nhập (VNĐ)
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="number"
+                          min="0"
+                          step="1000"
+                          value={importUnitPrice}
+                          onChange={(e) => setImportUnitPrice(Math.max(0, parseFloat(e.target.value) || 0))}
+                          className="w-full h-10 bg-white border border-slate-300 rounded-xl px-3.5 text-xs font-bold font-mono text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 shadow-2xs pr-8"
+                        />
+                        <span className="absolute right-3 top-2.5 text-xs text-slate-400 font-semibold pointer-events-none">
+                          ₫
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Cột 3: Thành tiền tạm tính */}
+                    <div className="lg:col-span-3 space-y-1.5">
+                      <label className="block text-xs font-bold text-slate-500">
+                        Thành tiền tạm tính
+                      </label>
+                      <div className="h-10 px-3.5 bg-emerald-50/80 border border-emerald-200 rounded-xl flex items-center justify-between shadow-2xs">
+                        <span className="text-[11px] text-emerald-700 font-medium">Tạm tính:</span>
+                        <span className="text-xs font-bold font-mono text-emerald-900 truncate">
+                          {formatCurrency((importQty || 0) * (importUnitPrice || 0))}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Cột 4: Nút Thêm vào phiếu */}
+                    <div className="lg:col-span-2">
+                      <button
+                        type="submit"
+                        className="w-full h-10 px-4 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold rounded-xl text-xs transition shadow-md shadow-emerald-600/20 flex items-center justify-center space-x-1.5 cursor-pointer whitespace-nowrap"
+                      >
+                        <Plus className="w-4 h-4" />
+                        <span>Thêm vào phiếu</span>
+                      </button>
+                    </div>
+                  </div>
+                </form>
+
+                {/* Bảng danh sách hàng hóa trong phiếu nhập */}
+                <div className="overflow-x-auto rounded-xl border border-slate-200 shadow-2xs">
+                  <table className="w-full text-left text-sm border-collapse">
+                    <thead className="bg-slate-50 text-slate-500 text-xs uppercase font-semibold">
+                      <tr>
+                        <th className="p-3.5 w-12 text-center">STT</th>
+                        <th className="p-3.5 min-w-[200px]">Sản phẩm &amp; SKU</th>
+                        <th className="p-3.5 w-28">Danh mục</th>
+                        <th className="p-3.5 w-36 text-right">Đơn giá nhập</th>
+                        <th className="p-3.5 w-32 text-center">Số lượng</th>
+                        <th className="p-3.5 w-40 text-right">Thành tiền</th>
+                        <th className="p-3.5 w-14 text-center">Xóa</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {pendingItems.map((item, idx) => (
+                        <tr key={item.sku} className="hover:bg-slate-50/70 transition-colors">
+                          <td className="p-3.5 text-xs text-slate-400 font-mono text-center">{idx + 1}</td>
+                          <td className="p-3.5">
+                            <p className="font-bold text-slate-800 text-xs">{item.name}</p>
+                            <p className="text-[11px] font-mono text-slate-400 mt-0.5">SKU: {item.sku}</p>
+                          </td>
+                          <td className="p-3.5">
+                            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-600 bg-slate-100 px-2 py-0.5 rounded">
+                              {item.category}
+                            </span>
+                          </td>
+                          <td className="p-3.5 text-right">
+                            <span className="text-xs font-mono font-semibold text-slate-700">
+                              {formatCurrency(item.unitPrice || 0)}
+                            </span>
+                          </td>
+                          <td className="p-3.5 text-center">
+                            <div className="inline-flex items-center border border-slate-200 rounded-lg overflow-hidden bg-white shadow-2xs">
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateItemQty(item.sku, -1)}
+                                className="px-2 py-1 text-slate-500 hover:bg-slate-100 font-bold text-xs cursor-pointer"
+                                title="Giảm 1"
+                              >
+                                -
+                              </button>
+                              <span className="px-3 py-1 text-xs font-bold text-emerald-700 font-mono min-w-[36px] text-center">
+                                {item.qty}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateItemQty(item.sku, 1)}
+                                className="px-2 py-1 text-slate-500 hover:bg-slate-100 font-bold text-xs cursor-pointer"
+                                title="Tăng 1"
+                              >
+                                +
+                              </button>
+                            </div>
+                            <span className="text-[10px] text-slate-400 ml-1.5 font-medium">chiếc</span>
+                          </td>
+                          <td className="p-3.5 text-right">
+                            <span className="text-xs font-mono font-bold text-emerald-700">
+                              {formatCurrency((item.qty || 0) * (item.unitPrice || 0))}
+                            </span>
+                          </td>
+                          <td className="p-3.5 text-center">
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveItemFromReceipt(item.sku)}
+                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                              title="Bỏ sản phẩm này khỏi phiếu nhập"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                      {pendingItems.length === 0 && (
+                        <tr>
+                          <td colSpan={7} className="p-10 text-center">
+                            <div className="flex flex-col items-center justify-center text-slate-400 space-y-2">
+                              <PackagePlus className="w-8 h-8 text-slate-300 stroke-[1.5]" />
+                              <p className="text-xs font-medium text-slate-600">Chưa có sản phẩm nào trong phiếu nhập này.</p>
+                              <p className="text-[11px] text-slate-400">Hãy chọn sản phẩm, số lượng và bấm "+ Thêm vào phiếu" ở trên.</p>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* HỘP HỆ THỐNG TỰ ĐỘNG TÍNH TỔNG TIỀN PHIẾU NHẬP */}
+                {pendingItems.length > 0 && (
+                  <div className="bg-linear-to-r from-emerald-50 via-teal-50 to-emerald-100/60 p-4 rounded-2xl border border-emerald-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                    <div>
+                      <p className="text-xs font-bold text-emerald-900 uppercase tracking-wider flex items-center space-x-1.5">
+                        <Sparkles className="w-4 h-4 text-emerald-600" />
+                        <span>Hệ thống tự động tính tổng tiền phiếu nhập</span>
+                      </p>
+                      <p className="text-xs text-emerald-700 mt-0.5">
+                        Quy mô: <b>{pendingItems.length}</b> chủng loại sản phẩm &bull; Tổng cộng: <b>{totalQuantity}</b> thiết bị
+                      </p>
+                    </div>
+
+                    <div className="text-right">
+                      <span className="text-xs text-slate-500 block font-medium">TỔNG TIỀN PHIẾU NHẬP:</span>
+                      <span className="text-xl md:text-2xl font-black font-mono text-emerald-800 tracking-tight">
+                        {formatCurrency(totalReceiptAmount)}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* FOOTER BẢNG */}
+              <div className="flex flex-col sm:flex-row justify-between items-center gap-3 pt-3 border-t border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setIsCreateModalOpen(false)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 text-xs font-bold transition cursor-pointer"
+                >
+                  Hủy bỏ
+                </button>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => showAlert && showAlert('Đã xuất bản nháp phiếu nhập PDF!')}
+                    className="px-3.5 py-2.5 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold transition cursor-pointer flex items-center space-x-1"
+                  >
+                    <FileText className="w-3.5 h-3.5 text-slate-500" />
+                    <span>In phiếu</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSubmitImportReceipt}
+                    disabled={isMonthLocked || pendingItems.length === 0}
+                    className={`px-5 py-2.5 font-bold rounded-xl text-xs transition shadow-md flex items-center space-x-2 cursor-pointer ${
+                      isMonthLocked || pendingItems.length === 0
+                        ? 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none'
+                        : 'bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white shadow-emerald-600/20'
+                    }`}
+                  >
+                    <Send className="w-4 h-4" />
+                    <span>Xác nhận tạo phiếu &amp; Gửi Quản lý duyệt</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================== NỘI DUNG 2: NHÂN VIÊN NHẬN HÀNG & KIỂM TRA MÃ SERIAL / IMEI (BƯỚC 3 & 4) ===================== */}
+      {subTab === 'enter_imei' && (
+        <div className="space-y-6">
+          {/* Nếu chưa chọn phiếu nào hoặc đang xem danh sách phiếu chờ nạp IMEI */}
+          {!activeImeiTicketId ? (
+            <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+              <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-2">
+                <div>
+                  <h3 className="font-bold text-slate-800 text-base flex items-center space-x-2">
+                    <ScanBarcode className="w-5 h-5 text-purple-600" />
+                    <span>Bước 3 &amp; 4: Nhân Viên Kho Nhận Hàng Từ NCC &amp; Kiểm Tra Hàng (Serial / IMEI)</span>
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Nhân viên kho nhận hàng thực tế từ NCC, kiểm tra hàng bằng cách nhập mã <b>Serial</b> hoặc mã <b>IMEI</b> (nếu thiết bị đó là điện thoại thông minh). Sau khi nhập đủ mã, <b>tồn kho sẽ tự động tăng ngay lập tức</b>.
+                  </p>
+                </div>
+                <span className="bg-purple-50 text-purple-700 text-xs font-bold px-3 py-1.5 rounded-full border border-purple-200 whitespace-nowrap">
+                  {pendingImeiTickets.length} phiếu chờ kiểm hàng
+                </span>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm border-collapse">
+                  <thead className="bg-slate-50 text-slate-500 text-xs uppercase font-semibold">
+                    <tr>
+                      <th className="p-3.5">Mã phiếu &amp; Thời gian</th>
+                      <th className="p-3.5">Nhà cung cấp</th>
+                      <th className="p-3.5">Nơi nhận hàng</th>
+                      <th className="p-3.5">Mặt hàng &amp; Số lượng</th>
+                      <th className="p-3.5">Trạng thái</th>
+                      <th className="p-3.5 text-right">Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {pendingImeiTickets.map((ticket) => {
+                      const totalQty = (ticket.items || []).reduce((s, it) => s + (Number(it.qty) || 1), 0);
+                      return (
+                        <tr key={ticket.id} className="hover:bg-slate-50/70 transition-colors">
+                          <td className="p-3.5">
+                            <p className="font-mono font-bold text-purple-700">{ticket.id}</p>
+                            <p className="text-[11px] text-slate-400 mt-0.5">{ticket.createdAt || 'Hôm nay'}</p>
+                          </td>
+                          <td className="p-3.5 text-xs font-semibold text-slate-800">
+                            {ticket.supplierName || ticket.summary?.split('(')[1]?.replace(')', '') || ticket.creator}
+                          </td>
+                          <td className="p-3.5 text-xs text-slate-600">
+                            {ticket.warehouseLocation || ticket.destination || 'Kho chính - Kho hàng thông minh'}
+                          </td>
+                          <td className="p-3.5">
+                            <p className="text-xs font-bold text-slate-800">
+                              {ticket.items?.length || 1} dòng sản phẩm &bull; {totalQty} chiếc
+                            </p>
+                            <div className="flex flex-wrap gap-1 mt-1">
+                              {(ticket.items || []).map((it, idx) => (
+                                <span key={idx} className="text-[10px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-mono">
+                                  {it.name || it.sku}: {it.qty} chiếc
+                                </span>
+                              ))}
+                            </div>
+                          </td>
+                          <td className="p-3.5">
+                            <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200">
+                              <span>📲 Chờ nhận hàng &amp; nạp mã</span>
+                            </span>
+                          </td>
+                          <td className="p-3.5 text-right">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenTicketToEnterImei(ticket)}
+                              className="px-3.5 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold transition shadow-md shadow-purple-600/20 inline-flex items-center space-x-1.5 cursor-pointer whitespace-nowrap"
+                            >
+                              <ScanBarcode className="w-3.5 h-3.5" />
+                              <span>Kiểm hàng &amp; Nạp mã &rarr;</span>
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {pendingImeiTickets.length === 0 && (
+                      <tr>
+                        <td colSpan={6} className="p-12 text-center text-slate-400 text-xs">
+                          Hiện không có phiếu nào đang chờ nhận hàng và nạp mã. Hãy lập phiếu nhập mới và chờ Quản lý duyệt.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : (
+            /* Giao diện nạp IMEI chi tiết cho phiếu đang chọn */
+            <div className="space-y-6">
+              <div className="bg-white p-5 rounded-2xl shadow-sm border border-purple-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                <div>
+                  <div className="flex items-center space-x-2">
+                    <button
+                      type="button"
+                      onClick={() => setActiveImeiTicketId(null)}
+                      className="text-xs text-purple-700 hover:underline font-bold cursor-pointer"
+                    >
+                      &larr; Quay lại danh sách phiếu
+                    </button>
+                    <span className="text-slate-300">|</span>
+                    <span className="font-mono font-bold text-sm text-purple-800">
+                      Phiếu nhập: {currentImeiTicket?.id}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Nhân viên kho nhận hàng từ NCC &rarr; kiểm tra từng máy bằng cách nhập mã <b>Serial / IMEI</b> &rarr; hoàn tất sẽ <b>tự động tăng tồn kho</b>.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleCompleteTicketAndIncreaseStock}
+                  disabled={!isTicketFullyFilled}
+                  className={`px-4 py-2.5 rounded-xl text-xs font-bold transition shadow-md flex items-center space-x-2 cursor-pointer ${isTicketFullyFilled
+                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-600/20 ring-2 ring-emerald-400'
+                    : 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none'
+                    }`}
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>Xác nhận đã kiểm tra hàng &amp; Tăng tồn kho &rarr;</span>
+                </button>
+              </div>
+
+              {/* Bảng danh sách các sản phẩm cần nạp IMEI */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                {/* CỘT TRÁI (5 cols): Chọn sản phẩm & Form nhập IMEI */}
+                <div className="lg:col-span-5 space-y-4">
+                  <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+                    <h3 className="font-bold text-slate-800 text-xs uppercase tracking-wider flex items-center space-x-1.5 border-b border-slate-100 pb-3">
+                      <Smartphone className="w-4 h-4 text-purple-600" />
+                      <span>1. Chọn mặt hàng cần kiểm tra mã</span>
+                    </h3>
+
+                    <div className="space-y-2">
+                      {currentTicketItems.map((it) => {
+                        const isSelected = activeItemSku === it.sku;
+                        const filledCount = (it.imeis || []).length;
+                        const requiredCount = Number(it.qty) || 1;
+                        const isDone = filledCount >= requiredCount;
+                        const isPhone = isSmartphoneItem(it);
+
+                        return (
+                          <div
+                            key={it.sku}
+                            onClick={() => setActiveItemSku(it.sku)}
+                            className={`p-3 rounded-xl border transition-all cursor-pointer flex justify-between items-center ${isSelected
+                              ? 'bg-purple-50/80 border-purple-400 shadow-sm'
+                              : 'bg-slate-50 border-slate-200 hover:bg-slate-100/70'
+                              }`}
+                          >
+                            <div>
+                              <div className="flex items-center space-x-1.5">
+                                <p className="font-bold text-xs text-slate-800">{it.name || it.sku}</p>
+                                {isPhone ? (
+                                  <span className="text-[9px] bg-purple-100 text-purple-800 font-bold px-1.5 py-0.5 rounded">
+                                    Đ/T thông minh
+                                  </span>
+                                ) : (
+                                  <span className="text-[9px] bg-slate-200 text-slate-700 font-bold px-1.5 py-0.5 rounded">
+                                    Thiết bị
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] font-mono text-slate-400 mt-0.5">SKU: {it.sku}</p>
+                            </div>
+                            <div className="text-right">
+                              <span
+                                className={`text-xs font-bold px-2 py-0.5 rounded-full border ${isDone
+                                  ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                  : 'bg-amber-100 text-amber-800 border-amber-300'
+                                  }`}
+                              >
+                                {filledCount} / {requiredCount} máy
+                              </span>
+                              {isDone && <p className="text-[10px] text-emerald-600 font-bold mt-0.5">✓ Đủ mã</p>}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Form nạp IMEI cho sản phẩm đang chọn */}
+                    {activeItemSku && (() => {
+                      const activeItem = currentTicketItems.find((it) => it.sku === activeItemSku);
+                      if (!activeItem) return null;
+                      const filledCount = (activeItem.imeis || []).length;
+                      const requiredCount = Number(activeItem.qty) || 1;
+                      const isDone = filledCount >= requiredCount;
+                      const isPhone = isSmartphoneItem(activeItem);
+
+                      return (
+                        <div className="border-t border-slate-100 pt-4 space-y-3">
+                          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-1">
+                            <div>
+                              <label className="block text-xs font-bold text-slate-700">
+                                Quét / Nhập mã {isPhone ? 'IMEI' : 'Serial'} máy thứ {filledCount + 1}:
+                              </label>
+                              <span className={`text-[10px] font-semibold ${isPhone ? 'text-purple-700' : 'text-blue-700'}`}>
+                                {isPhone ? '📱 Bắt buộc IMEI 15 chữ số' : '📦 Mã Serial Number'}
+                              </span>
+                            </div>
+
+                            <div className="flex items-center space-x-2">
+                              <button
+                                type="button"
+                                onClick={() => setIsBatchModalOpen(true)}
+                                className="text-[11px] text-purple-700 hover:underline font-bold flex items-center space-x-0.5 cursor-pointer"
+                                title="Nhập danh sách mã từ file hoặc quét hàng loạt"
+                              >
+                                <span>📋 Nạp hàng loạt</span>
+                              </button>
+                              <span className="text-slate-300">|</span>
+                              <button
+                                type="button"
+                                onClick={() => handleAutoFillImeisForItem(activeItemSku)}
+                                className="text-[11px] text-emerald-700 hover:underline font-bold flex items-center space-x-1 cursor-pointer"
+                              >
+                                <Zap className="w-3 h-3 text-amber-500" />
+                                <span>Mã mẫu test</span>
+                              </button>
+                            </div>
+                          </div>
+
+                          <form onSubmit={handleAddImeiToCurrentItem} className="space-y-2">
+                            <div className="flex gap-2">
+                              <input
+                                type="text"
+                                value={imeiInput}
+                                disabled={isDone}
+                                onChange={(e) => setImeiInput(e.target.value.replace(/\s+/g, ''))}
+                                placeholder={
+                                  isDone
+                                    ? 'Đã nạp đủ số lượng máy này'
+                                    : isPhone
+                                    ? 'Nhập mã IMEI (15 số)...'
+                                    : 'Nhập mã Serial Number...'
+                                }
+                                className="flex-1 bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-mono text-purple-700 font-bold outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-100 tracking-wider disabled:bg-slate-100 disabled:text-slate-400"
+                              />
+                              <button
+                                type="submit"
+                                disabled={isDone}
+                                className={`px-4 py-2.5 font-bold rounded-xl text-xs transition shadow-md flex items-center justify-center space-x-1 cursor-pointer ${isDone
+                                  ? 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none'
+                                  : 'bg-purple-600 hover:bg-purple-700 text-white shadow-purple-600/20'
+                                  }`}
+                              >
+                                <Plus className="w-4 h-4" />
+                                <span>Thêm</span>
+                              </button>
+                            </div>
+                            <p className="text-[11px] text-slate-400">
+                              {isPhone
+                                ? '* Điện thoại thông minh: Bắt buộc mã IMEI gồm đúng 15 chữ số chuẩn GSMA.'
+                                : '* Thiết bị công nghệ: Nhập mã Serial Number in trên bao bì hoặc tem sản phẩm.'}
+                            </p>
+                          </form>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                </div>
+
+                {/* CỘT PHẢI (7 cols): Danh sách các mã IMEI đã nạp cho từng sản phẩm */}
+                <div className="lg:col-span-7">
+                  <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+                    <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+                      <div>
+                        <h4 className="font-bold text-slate-800 text-sm uppercase tracking-wider">
+                          2. Danh Sách Mã Serial / IMEI Đã Kiểm Tra
+                        </h4>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          Tiến độ phiếu: <b>{currentTicketItems.reduce((s, it) => s + (it.imeis?.length || 0), 0)} / {currentTicketItems.reduce((s, it) => s + (Number(it.qty) || 1), 0)} chiếc</b>
+                        </p>
+                      </div>
+
+                      {isTicketFullyFilled ? (
+                        <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs px-3 py-1.5 rounded-xl font-bold flex items-center space-x-1">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                          <span>Đã nạp đủ 100% mã</span>
+                        </span>
+                      ) : (
+                        <span className="bg-amber-50 text-amber-700 border border-amber-200 text-xs px-3 py-1.5 rounded-xl font-bold flex items-center space-x-1">
+                          <Clock className="w-4 h-4 text-amber-600" />
+                          <span>Chưa nạp đủ</span>
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="space-y-4">
+                      {currentTicketItems.map((it) => (
+                        <div key={it.sku} className="bg-slate-50 rounded-xl p-3.5 border border-slate-200 space-y-2">
+                          <div className="flex justify-between items-center">
+                            <div>
+                              <span className="font-bold text-slate-800 text-xs">{it.name || it.sku}</span>
+                              <span className="text-[11px] text-slate-400 font-mono ml-2">({it.sku})</span>
+                            </div>
+                            <span className="text-xs font-semibold text-purple-700 bg-white px-2 py-0.5 rounded border border-purple-200">
+                              Đã nạp: {(it.imeis || []).length} / {it.qty} máy
+                            </span>
+                          </div>
+
+                          {/* Danh sách các mã IMEI của sản phẩm này */}
+                          <div className="flex flex-wrap gap-1.5 min-h-[36px] bg-white p-2 rounded-lg border border-slate-200">
+                            {(it.imeis || []).map((code) => (
+                              <span
+                                key={code}
+                                className="inline-flex items-center space-x-1 bg-purple-50 text-purple-700 border border-purple-200 px-2 py-1 rounded font-mono text-xs font-bold"
+                              >
+                                <span>{code}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveImeiFromItem(it.sku, code)}
+                                  className="text-slate-400 hover:text-rose-600 transition ml-1"
+                                  title="Xóa mã này"
+                                >
+                                  &times;
+                                </button>
+                              </span>
+                            ))}
+                            {(!it.imeis || it.imeis.length === 0) && (
+                              <span className="text-xs text-slate-400 italic py-1">
+                                Chưa nạp mã IMEI nào cho sản phẩm này.
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {isTicketFullyFilled && (
+                      <div className="bg-emerald-50 border border-emerald-300 rounded-2xl p-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 text-xs text-emerald-900 shadow-sm">
+                        <div className="flex items-center space-x-2.5">
+                          <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                            <Check className="w-5 h-5" />
+                          </div>
+                          <div>
+                            <p className="font-bold text-sm text-emerald-900">
+                              Đã nạp đủ 100% mã Serial / IMEI cho tất cả sản phẩm!
+                            </p>
+                            <p className="text-emerald-700 mt-0.5">
+                              Bấm nút bên cạnh để hoàn tất: Hệ thống sẽ <b>tự động tăng tồn kho ngay lập tức</b>.
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleCompleteTicketAndIncreaseStock}
+                          className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl transition shadow-md shadow-emerald-600/20 cursor-pointer whitespace-nowrap active:scale-95"
+                        >
+                          Xác nhận &amp; Tự động tăng tồn kho &rarr;
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Modal Nạp hàng loạt mã Serial / IMEI */}
+              {isBatchModalOpen && (
+                <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+                  <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95">
+                    <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+                      <div className="flex items-center space-x-2">
+                        <ScanBarcode className="w-5 h-5 text-purple-600" />
+                        <h3 className="font-bold text-slate-800 text-sm">
+                          Nạp Hàng Loạt Mã Cho: {activeItemSku}
+                        </h3>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setIsBatchModalOpen(false)}
+                        className="text-slate-400 hover:text-slate-600 cursor-pointer text-lg font-bold"
+                      >
+                        &times;
+                      </button>
+                    </div>
+
+                    <p className="text-xs text-slate-500">
+                      Dán danh sách mã Serial / IMEI (mỗi mã 1 dòng hoặc cách nhau bởi dấu phẩy). Thiết bị điện thoại yêu cầu IMEI 15 chữ số.
+                    </p>
+
+                    <textarea
+                      rows={6}
+                      value={batchImeiInput}
+                      onChange={(e) => setBatchImeiInput(e.target.value)}
+                      placeholder={`860123456789011\n860123456789012\n860123456789013...`}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs font-mono text-slate-800 outline-none focus:border-purple-500 focus:bg-white focus:ring-2 focus:ring-purple-100"
+                    />
+
+                    <div className="flex justify-end gap-2 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setIsBatchModalOpen(false)}
+                        className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl text-xs font-bold hover:bg-slate-50 cursor-pointer"
+                      >
+                        Hủy
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleBatchAddImeis}
+                        className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold shadow-md cursor-pointer"
+                      >
+                        Nạp vào danh sách
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ===================== NỘI DUNG 3: LỊCH SỬ CÁC PHIẾU NHẬP KHO ===================== */}
+      {subTab === 'history' && (
+        <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+          <div className="flex justify-between items-center">
+            <div>
+              <h3 className="font-bold text-slate-800 text-base">Danh Sách Phiếu Nhập Kho</h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Theo dõi tiến trình 4 bước: 1. NV lập phiếu &amp; tính tiền &rarr; 2. QL duyệt &rarr; 3. NV nhận hàng &amp; kiểm tra Serial/IMEI &rarr; 4. Tự động tăng tồn kho.
+              </p>
+            </div>
+            <button
+              onClick={() => {
+                setReceiptCode(generateNewReceiptCode());
+                setIsCreateModalOpen(true);
+              }}
+              className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-sm flex items-center space-x-1.5 cursor-pointer active:scale-95"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Tạo phiếu nhập kho</span>
+            </button>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm border-collapse">
+              <thead className="bg-slate-50 text-slate-500 text-xs uppercase font-semibold">
+                <tr>
+                  <th className="p-3.5">Mã phiếu &amp; Ngày nhập</th>
+                  <th className="p-3.5">Người tạo</th>
+                  <th className="p-3.5">Nhà cung cấp &amp; Nơi nhận</th>
+                  <th className="p-3.5">Quy mô &amp; Tổng tiền</th>
+                  <th className="p-3.5">Tiến trình quy trình</th>
+                  <th className="p-3.5">Tác động tồn kho</th>
+                  <th className="p-3.5 text-right">Chi tiết</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {importTickets.map((t) => {
+                  const isExpanded = expandedTicketId === t.id;
+                  const ticketTotalQty = (t.items || []).reduce(
+                    (sum, it) => sum + (Number(it.qty) || it.imeis?.length || 1),
+                    0
+                  );
+                  const imeisEnteredCount = (t.items || []).reduce(
+                    (sum, it) => sum + (it.imeis?.length || 0),
+                    0
+                  );
+                  const ticketAmount = t.totalAmount || (t.items || []).reduce(
+                    (sum, it) => sum + (Number(it.qty || 1) * Number(it.unitPrice || 0)),
+                    0
+                  );
+
+                  return (
+                    <React.Fragment key={t.id}>
+                      <tr className="hover:bg-slate-50/70 transition-colors">
+                        <td className="p-3.5">
+                          <p className="font-mono font-bold text-emerald-700">{t.code || t.id}</p>
+                          <p className="text-[11px] text-slate-400 mt-0.5">
+                            {t.receiptDate ? `Ngày nhập: ${t.receiptDate}` : t.createdAt || '24/10/2026'}
+                          </p>
+                        </td>
+                        <td className="p-3.5 text-xs text-slate-700 font-medium">{t.creator}</td>
+                        <td className="p-3.5">
+                          <p className="text-xs font-bold text-slate-800">{t.supplierName || t.summary?.split('(')[1]?.replace(')', '') || 'Kho trung tâm'}</p>
+                          <p className="text-[11px] text-slate-500 mt-0.5">
+                            📍 {t.warehouseLocation || t.destination || 'Kho chính - Zone A'}
+                          </p>
+                        </td>
+                        <td className="p-3.5">
+                          <p className="text-xs font-bold text-slate-800">
+                            {t.items?.length || 1} sản phẩm &bull; {ticketTotalQty} chiếc
+                          </p>
+                          <p className="text-[11px] font-mono font-bold text-emerald-700 mt-0.5">
+                            Tổng: {formatCurrency(ticketAmount)}
+                          </p>
+                        </td>
+                        <td className="p-3.5">
+                          <span
+                            className={`inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-semibold ${t.status === 'Chờ duyệt số lượng' || t.status === 'Chờ duyệt'
+                              ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                              : t.status === 'Chờ nạp IMEI'
+                                ? 'bg-blue-50 text-blue-700 border border-blue-200 font-bold'
+                                : t.status === 'Đã nhập kho' || t.status === 'Đã duyệt'
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold'
+                                  : 'bg-rose-50 text-rose-700 border border-rose-200'
+                              }`}
+                          >
+                            {(t.status === 'Chờ duyệt số lượng' || t.status === 'Chờ duyệt') && <span>⏳ 1. Chờ QL duyệt</span>}
+                            {t.status === 'Chờ nạp IMEI' && <span>📲 2. Chờ kiểm mã ({imeisEnteredCount}/{ticketTotalQty})</span>}
+                            {(t.status === 'Đã nhập kho' || t.status === 'Đã duyệt') && (
+                              <>
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                                <span>✓ 3. Đã nhập kho</span>
+                              </>
+                            )}
+                            {t.status === 'Từ chối' && (
+                              <>
+                                <XCircle className="w-3.5 h-3.5 text-rose-600" />
+                                <span>Từ chối</span>
+                              </>
+                            )}
+                          </span>
+                        </td>
+                        <td className="p-3.5">
+                          <span
+                            className={`text-xs font-bold px-2 py-0.5 rounded border ${t.status === 'Đã nhập kho' || t.status === 'Đã duyệt'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-slate-100 text-slate-500 border-slate-200'
+                              }`}
+                          >
+                            {t.status === 'Đã nhập kho' || t.status === 'Đã duyệt'
+                              ? `+${ticketTotalQty} Tồn kho (Đã cộng)`
+                              : `+${ticketTotalQty} (Chưa cộng - Chờ nạp mã)`}
+                          </span>
+                        </td>
+                        <td className="p-3.5 text-right space-x-2">
+                          {t.status === 'Chờ nạp IMEI' && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenTicketToEnterImei(t)}
+                              className="px-2.5 py-1 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-bold transition shadow-xs cursor-pointer inline-flex items-center space-x-1"
+                            >
+                              <ScanBarcode className="w-3 h-3" />
+                              <span>Kiểm hàng</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setExpandedTicketId(isExpanded ? null : t.id)}
+                            className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition inline-flex items-center space-x-1 text-xs font-semibold cursor-pointer"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>{isExpanded ? 'Đóng' : 'Chi tiết'}</span>
+                          </button>
+                        </td>
+                      </tr>
+
+                      {/* Vùng mở rộng xem chi tiết các mặt hàng trong phiếu nhập */}
+                      {isExpanded && t.items && t.items.length > 0 && (
+                        <tr className="bg-slate-50/80">
+                          <td colSpan={7} className="p-4 pl-10 border-b border-slate-200">
+                            <div className="bg-white rounded-xl p-3.5 border border-slate-200 space-y-2.5">
+                              <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2 border-b border-slate-100 pb-2 text-xs">
+                                <p className="font-bold text-slate-700 flex items-center space-x-1.5">
+                                  <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+                                  <span>Chi tiết mặt hàng phiếu {t.code || t.id}:</span>
+                                </p>
+                                <div className="flex items-center space-x-4 text-slate-500">
+                                  <span>Nơi nhận: <b>{t.warehouseLocation || t.destination || 'Kho chính'}</b></span>
+                                  <span>Tổng tiền: <b className="text-emerald-700 font-mono">{formatCurrency(ticketAmount)}</b></span>
+                                </div>
+                              </div>
+                              <div className="space-y-2 text-xs">
+                                {t.items.map((it, idx) => (
+                                  <div
+                                    key={idx}
+                                    className="bg-slate-50 p-2.5 rounded-lg border border-slate-200 flex flex-col sm:flex-row justify-between sm:items-center gap-2"
+                                  >
+                                    <div>
+                                      <span className="font-bold text-slate-800">{it.name || it.sku}</span>
+                                      <span className="text-slate-400 font-mono ml-2">({it.sku})</span>
+                                      <span className="ml-3 font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+                                        SL: {it.qty} chiếc
+                                      </span>
+                                      {it.unitPrice ? (
+                                        <span className="ml-2 text-slate-500 font-mono">
+                                          &times; {formatCurrency(it.unitPrice)} = <b className="text-emerald-800">{formatCurrency((it.qty || 1) * it.unitPrice)}</b>
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span className="text-slate-500 text-[11px]">
+                                        Mã ({it.imeis?.length || 0}/{it.qty}):
+                                      </span>
+                                      {(it.imeis || []).map((code) => (
+                                        <span
+                                          key={code}
+                                          className="font-mono text-[11px] font-bold bg-white text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded shadow-2xs"
+                                        >
+                                          {code}
+                                        </span>
+                                      ))}
+                                      {(!it.imeis || it.imeis.length === 0) && (
+                                        <span className="text-slate-400 italic text-[11px]">
+                                          (Chưa kiểm tra/nạp mã)
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+                {importTickets.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="p-8 text-center text-slate-400 text-xs">
+                      Chưa có phiếu nhập kho nào. Hãy bấm "Tạo phiếu nhập mới" để bắt đầu.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

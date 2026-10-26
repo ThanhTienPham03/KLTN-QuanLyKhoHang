@@ -39,6 +39,10 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @Query("SELECT p FROM Product p LEFT JOIN FETCH p.category WHERE p.stock <= :threshold AND p.active = true")
     List<Product> findLowStockProducts(@Param("threshold") int threshold);
 
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("UPDATE Product p SET p.stock = p.stock + :quantity WHERE p.id = :id")
+    int increaseStock(@Param("id") Long id, @Param("quantity") int quantity);
+
     // Compatibility methods for ProductService
     default Optional<Product> findBySku(String sku) {
         return findByProductCode(sku);
