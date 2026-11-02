@@ -242,9 +242,9 @@ export interface AppContextType {
   createSupplier: (data: any) => Promise<any>;
   deleteSupplier: (id: any) => Promise<any>;
   createReceipt: (data: any) => Promise<any>;
-  approveReceipt: (id: any, note?: any) => Promise<any>;
-  rejectReceipt: (id: any, note?: any) => Promise<any>;
-  deleteReceipt: (id: any) => Promise<any>;
+  approveReceipt: (id: any, note?: any, type?: string) => Promise<any>;
+  rejectReceipt: (id: any, note?: any, type?: string) => Promise<any>;
+  deleteReceipt: (id: any, type?: string) => Promise<any>;
   lockMonth: (year: any, month: any) => Promise<any>;
   unlockMonth: (year: any, month: any) => Promise<any>;
   toggleUserActive: (id: any) => Promise<any>;

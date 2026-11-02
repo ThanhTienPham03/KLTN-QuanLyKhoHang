@@ -34,15 +34,18 @@ export const receiptApi = {
     return api.put<Receipt>(`/receipts/${id}/complete-import`);
   },
 
-  approve: async (id: number | string, note?: string): Promise<Receipt> => {
-    return api.put<Receipt>(`/receipts/${id}/approve`, { note });
+  approve: async (id: number | string, note?: string, type?: string): Promise<Receipt> => {
+    const qs = type ? `?type=${type}` : '';
+    return api.put<Receipt>(`/receipts/${id}/approve${qs}`, { note, type });
   },
 
-  reject: async (id: number | string, note?: string): Promise<Receipt> => {
-    return api.put<Receipt>(`/receipts/${id}/reject`, { note });
+  reject: async (id: number | string, note?: string, type?: string): Promise<Receipt> => {
+    const qs = type ? `?type=${type}` : '';
+    return api.put<Receipt>(`/receipts/${id}/reject${qs}`, { note, type });
   },
 
-  delete: async (id: number | string): Promise<void> => {
-    return api.delete(`/receipts/${id}`);
+  delete: async (id: number | string, type?: string): Promise<void> => {
+    const qs = type ? `?type=${type}` : '';
+    return api.delete(`/receipts/${id}${qs}`);
   },
 };

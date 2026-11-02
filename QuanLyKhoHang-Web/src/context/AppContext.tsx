@@ -373,22 +373,22 @@ export default function AppProvider({ children }: AppProviderProps) {
     return res;
   };
 
-  const approveReceipt = async (id: any, note?: any) => {
-    const res = await receiptApi.approve(id, note);
+  const approveReceipt = async (id: any, note?: any, type?: string) => {
+    const res = await receiptApi.approve(id, note, type);
     await refreshData();
     showToast('Đã phê duyệt phiếu kho!');
     return res;
   };
 
-  const rejectReceipt = async (id: any, note?: any) => {
-    const res = await receiptApi.reject(id, note);
+  const rejectReceipt = async (id: any, note?: any, type?: string) => {
+    const res = await receiptApi.reject(id, note, type);
     await refreshData();
     showToast('Đã từ chối phiếu kho!');
     return res;
   };
 
-  const deleteReceipt = async (id: any) => {
-    const res = await receiptApi.delete(id);
+  const deleteReceipt = async (id: any, type?: string) => {
+    const res = await receiptApi.delete(id, type);
     await refreshData();
     showToast('Đã xóa phiếu kho');
     return res;

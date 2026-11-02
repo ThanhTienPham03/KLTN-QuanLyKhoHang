@@ -46,9 +46,6 @@ export default function ApprovalsPage({ approvals = [], onApproval, isManager = 
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-6">
           <div>
             <h2 className="text-xl font-bold text-slate-800">Phê duyệt Phiếu Nhập - Xuất Kho</h2>
-            <p className="text-xs text-slate-500 mt-1">
-              Luồng nhập kho 4 bước: <span className="font-semibold text-slate-700">1. NV lập phiếu &amp; tính tiền</span> &rarr; <span className="font-semibold text-blue-600">2. QL duyệt phiếu</span> &rarr; <span className="font-semibold text-purple-600">3. NV nhận hàng &amp; kiểm Serial/IMEI</span> &rarr; <span className="font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">4. Tự động tăng tồn kho (+)</span>
-            </p>
           </div>
           <div className="flex items-center space-x-2">
             <span className="bg-amber-50 text-amber-700 border border-amber-200 px-3 py-1.5 rounded-xl text-xs font-bold">
@@ -168,7 +165,7 @@ export default function ApprovalsPage({ approvals = [], onApproval, isManager = 
                           {(item.status === 'Đã nhập kho' || item.status === 'Đã duyệt' || item.status === 'Đã xuất kho' || item.rawStatus === 'DA_DUYET') && (
                             <>
                               <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                              <span>{item.status === 'Đã xuất kho' ? 'Đã xuất kho' : 'Đã nhập kho'}</span>
+                              <span>{item.status === 'Đã xuất kho' || item.type === 'Xuất kho' ? 'Đã xuất kho' : 'Đã nhập kho'}</span>
                             </>
                           )}
                           {(item.status === 'Từ chối' || item.rawStatus === 'TU_CHOI') && (
@@ -196,14 +193,22 @@ export default function ApprovalsPage({ approvals = [], onApproval, isManager = 
                               <button
                                 onClick={() => onApproval(item.id, 'Đã duyệt')}
                                 disabled={isMonthLocked}
-                                title={isMonthLocked ? 'Mở khóa sổ tháng để phê duyệt' : 'Duyệt phiếu nhập để chuyển sang bước Nhân viên nhận hàng & kiểm mã Serial/IMEI'}
+                                title={
+                                  isMonthLocked
+                                    ? 'Mở khóa sổ tháng để phê duyệt'
+                                    : item.type === 'Xuất kho'
+                                    ? 'Duyệt phiếu xuất để xuất hàng & giảm tồn kho'
+                                    : 'Duyệt phiếu nhập để chuyển sang bước Nhân viên nhận hàng & kiểm mã Serial/IMEI'
+                                }
                                 className={`px-3.5 py-1.5 text-white rounded-xl text-xs font-semibold shadow-md inline-flex items-center cursor-pointer transition-all ${
                                   isMonthLocked
                                     ? 'bg-slate-300 text-slate-500 cursor-not-allowed shadow-none'
+                                    : item.type === 'Xuất kho'
+                                    ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20 active:scale-95'
                                     : 'bg-blue-600 hover:bg-blue-700 shadow-blue-600/20 active:scale-95'
                                 }`}
                               >
-                                <Check className="w-3.5 h-3.5 mr-1" /> Duyệt phiếu nhập
+                                <Check className="w-3.5 h-3.5 mr-1" /> {item.type === 'Xuất kho' ? 'Duyệt phiếu xuất' : 'Duyệt phiếu nhập'}
                               </button>
                               <button
                                 onClick={() => onApproval(item.id, 'Từ chối')}
@@ -218,10 +223,10 @@ export default function ApprovalsPage({ approvals = [], onApproval, isManager = 
                             </span>
                           ) : (
                             <span className="text-xs text-slate-400 font-medium italic">
-                              {item.status === 'Đã nhập kho' || item.status === 'Đã duyệt'
-                                ? '✓ Đã nhập kho (Tồn đã tăng)'
-                                : item.status === 'Đã xuất kho'
+                              {item.status === 'Đã xuất kho' || item.type === 'Xuất kho'
                                 ? '✓ Đã xuất kho'
+                                : item.status === 'Đã nhập kho' || item.status === 'Đã duyệt'
+                                ? '✓ Đã nhập kho (Tồn đã tăng)'
                                 : '✕ Đã đóng phiếu'}
                             </span>
                           )

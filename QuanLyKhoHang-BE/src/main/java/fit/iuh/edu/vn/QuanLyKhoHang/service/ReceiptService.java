@@ -2,11 +2,15 @@ package fit.iuh.edu.vn.QuanLyKhoHang.service;
 
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.receipt.*;
 import fit.iuh.edu.vn.QuanLyKhoHang.entity.Employee;
+import fit.iuh.edu.vn.QuanLyKhoHang.entity.GoodsIssue;
+import fit.iuh.edu.vn.QuanLyKhoHang.entity.GoodsReceipt;
 import fit.iuh.edu.vn.QuanLyKhoHang.enums.ImeiStatus;
 import fit.iuh.edu.vn.QuanLyKhoHang.enums.ReceiptStatus;
 import fit.iuh.edu.vn.QuanLyKhoHang.enums.ReceiptType;
 import fit.iuh.edu.vn.QuanLyKhoHang.exception.BadRequestException;
 import fit.iuh.edu.vn.QuanLyKhoHang.exception.ResourceNotFoundException;
+import fit.iuh.edu.vn.QuanLyKhoHang.repository.GoodsIssueRepository;
+import fit.iuh.edu.vn.QuanLyKhoHang.repository.GoodsReceiptRepository;
 import fit.iuh.edu.vn.QuanLyKhoHang.repository.ProductSerialRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Service
@@ -24,15 +29,21 @@ public class ReceiptService {
     private final GoodsIssueService goodsIssueService;
     private final ProductSerialService productSerialService;
     private final ProductSerialRepository productSerialRepository;
+    private final GoodsReceiptRepository goodsReceiptRepository;
+    private final GoodsIssueRepository goodsIssueRepository;
 
     public ReceiptService(GoodsReceiptService goodsReceiptService,
                           GoodsIssueService goodsIssueService,
                           ProductSerialService productSerialService,
-                          ProductSerialRepository productSerialRepository) {
+                          ProductSerialRepository productSerialRepository,
+                          GoodsReceiptRepository goodsReceiptRepository,
+                          GoodsIssueRepository goodsIssueRepository) {
         this.goodsReceiptService = goodsReceiptService;
         this.goodsIssueService = goodsIssueService;
         this.productSerialService = productSerialService;
         this.productSerialRepository = productSerialRepository;
+        this.goodsReceiptRepository = goodsReceiptRepository;
+        this.goodsIssueRepository = goodsIssueRepository;
     }
 
     public List<ReceiptResponse> getAllReceipts(ReceiptType type, ReceiptStatus status) {
@@ -41,46 +52,14 @@ public class ReceiptService {
         if (type == null || type == ReceiptType.NHAP_KHO) {
             List<GoodsReceiptResponse> receipts = goodsReceiptService.getAllReceipts(status);
             for (GoodsReceiptResponse r : receipts) {
-                result.add(ReceiptResponse.builder()
-                        .id(r.getId())
-                        .code(r.getReceiptCode())
-                        .type(ReceiptType.NHAP_KHO)
-                        .status(r.getStatus())
-                        .supplierId(r.getSupplierId())
-                        .supplierName(r.getSupplierName())
-                        .createdById(r.getCreatedById())
-                        .createdByName(r.getCreatedByName())
-                        .approvedById(r.getConfirmedById())
-                        .approvedByName(r.getConfirmedByName())
-                        .approvedAt(r.getConfirmedAt())
-                        .note(r.getNote())
-                        .totalAmount(r.getTotalAmount())
-                        .totalQuantity(r.getTotalQuantity())
-                        .createdAt(r.getReceiptDate())
-                        .details(r.getDetails())
-                        .build());
+                result.add(mapReceiptResponse(r));
             }
         }
 
         if (type == null || type == ReceiptType.XUAT_KHO) {
             List<GoodsIssueResponse> issues = goodsIssueService.getAllIssues(status);
             for (GoodsIssueResponse i : issues) {
-                result.add(ReceiptResponse.builder()
-                        .id(i.getId())
-                        .code(i.getIssueCode())
-                        .type(ReceiptType.XUAT_KHO)
-                        .status(i.getStatus())
-                        .createdById(i.getCreatedById())
-                        .createdByName(i.getCreatedByName())
-                        .approvedById(i.getConfirmedById())
-                        .approvedByName(i.getConfirmedByName())
-                        .approvedAt(i.getConfirmedAt())
-                        .note(i.getNote() != null ? i.getNote() : ("Người nhận: " + i.getRecipient()))
-                        .totalAmount(i.getTotalAmount())
-                        .totalQuantity(i.getTotalQuantity())
-                        .createdAt(i.getIssueDate())
-                        .details(i.getDetails())
-                        .build());
+                result.add(mapIssueResponse(i));
             }
         }
 
@@ -89,44 +68,18 @@ public class ReceiptService {
     }
 
     public ReceiptResponse getReceiptById(Long id) {
-        try {
-            GoodsReceiptResponse r = goodsReceiptService.getReceiptById(id);
-            return ReceiptResponse.builder()
-                    .id(r.getId())
-                    .code(r.getReceiptCode())
-                    .type(ReceiptType.NHAP_KHO)
-                    .status(r.getStatus())
-                    .supplierId(r.getSupplierId())
-                    .supplierName(r.getSupplierName())
-                    .createdById(r.getCreatedById())
-                    .createdByName(r.getCreatedByName())
-                    .approvedById(r.getConfirmedById())
-                    .approvedByName(r.getConfirmedByName())
-                    .approvedAt(r.getConfirmedAt())
-                    .note(r.getNote())
-                    .totalAmount(r.getTotalAmount())
-                    .totalQuantity(r.getTotalQuantity())
-                    .createdAt(r.getReceiptDate())
-                    .details(r.getDetails())
-                    .build();
-        } catch (ResourceNotFoundException e) {
-            GoodsIssueResponse i = goodsIssueService.getIssueById(id);
-            return ReceiptResponse.builder()
-                    .id(i.getId())
-                    .code(i.getIssueCode())
-                    .type(ReceiptType.XUAT_KHO)
-                    .status(i.getStatus())
-                    .createdById(i.getCreatedById())
-                    .createdByName(i.getCreatedByName())
-                    .approvedById(i.getConfirmedById())
-                    .approvedByName(i.getConfirmedByName())
-                    .approvedAt(i.getConfirmedAt())
-                    .note(i.getNote() != null ? i.getNote() : ("Người nhận: " + i.getRecipient()))
-                    .totalAmount(i.getTotalAmount())
-                    .totalQuantity(i.getTotalQuantity())
-                    .createdAt(i.getIssueDate())
-                    .details(i.getDetails())
-                    .build();
+        return getReceiptByIdOrCode(String.valueOf(id), null);
+    }
+
+    public ReceiptResponse getReceiptByIdOrCode(String identifier, ReceiptType type) {
+        if (isGoodsIssue(identifier, type)) {
+            GoodsIssue issue = findGoodsIssue(identifier);
+            GoodsIssueResponse i = goodsIssueService.getIssueById(issue.getId());
+            return mapIssueResponse(i);
+        } else {
+            GoodsReceipt receipt = findGoodsReceipt(identifier);
+            GoodsReceiptResponse r = goodsReceiptService.getReceiptById(receipt.getId());
+            return mapReceiptResponse(r);
         }
     }
 
@@ -172,7 +125,7 @@ public class ReceiptService {
                     .details(req.getDetails())
                     .build();
             GoodsReceiptResponse r = goodsReceiptService.createReceipt(grReq, currentUser);
-            return getReceiptById(r.getId());
+            return mapReceiptResponse(r);
         } else {
             GoodsIssueRequest giReq = GoodsIssueRequest.builder()
                     .recipient(req.getNote() != null && !req.getNote().isEmpty() ? req.getNote() : "Khách hàng")
@@ -180,60 +133,190 @@ public class ReceiptService {
                     .details(req.getDetails())
                     .build();
             GoodsIssueResponse i = goodsIssueService.createIssue(giReq, currentUser);
-            return getReceiptById(i.getId());
+            return mapIssueResponse(i);
         }
     }
 
     @Transactional
     public ReceiptResponse updateReceiptImeis(Long id, List<ReceiptDetailRequest> details) {
         GoodsReceiptResponse r = goodsReceiptService.updateReceiptSerials(id, details);
-        return getReceiptById(r.getId());
+        return mapReceiptResponse(r);
     }
 
     @Transactional
     public ReceiptResponse completeImport(Long id, Employee currentUser) {
         GoodsReceiptResponse r = goodsReceiptService.confirmReceipt(id, currentUser);
-        return getReceiptById(r.getId());
+        return mapReceiptResponse(r);
     }
 
     @Transactional
     public ReceiptResponse approveReceipt(Long id, String note, Employee currentUser) {
-        try {
-            GoodsReceiptResponse existing = goodsReceiptService.getReceiptById(id);
-            if (existing.getStatus() == ReceiptStatus.CHO_DUYET) {
+        return approveReceiptByIdOrCode(String.valueOf(id), null, note, currentUser);
+    }
+
+    @Transactional
+    public ReceiptResponse approveReceiptByIdOrCode(String identifier, ReceiptType type, String note, Employee currentUser) {
+        if (isGoodsIssue(identifier, type)) {
+            GoodsIssue issue = findGoodsIssue(identifier);
+            GoodsIssueResponse i = goodsIssueService.confirmIssue(issue.getId(), currentUser);
+            return mapIssueResponse(i);
+        } else {
+            GoodsReceipt receipt = findGoodsReceipt(identifier);
+            if (receipt.getStatus() == ReceiptStatus.CHO_DUYET) {
                 // Quản lý duyệt bước 1: Duyệt kế hoạch -> chuyển sang Chờ nạp IMEI
-                GoodsReceiptResponse r = goodsReceiptService.approveStage1(id, currentUser);
-                return getReceiptById(r.getId());
-            } else if (existing.getStatus() == ReceiptStatus.CHO_NHAP_IMEI) {
+                GoodsReceiptResponse r = goodsReceiptService.approveStage1(receipt.getId(), currentUser);
+                return mapReceiptResponse(r);
+            } else if (receipt.getStatus() == ReceiptStatus.CHO_NHAP_IMEI) {
                 // Quản lý chốt hoàn tất nhập kho
-                GoodsReceiptResponse r = goodsReceiptService.confirmReceipt(id, currentUser);
-                return getReceiptById(r.getId());
+                GoodsReceiptResponse r = goodsReceiptService.confirmReceipt(receipt.getId(), currentUser);
+                return mapReceiptResponse(r);
             } else {
-                throw new BadRequestException("Phiếu nhập đã được xử lý (trạng thái: " + existing.getStatus() + ")");
+                throw new BadRequestException("Phiếu nhập đã được xử lý (trạng thái: " + receipt.getStatus() + ")");
             }
-        } catch (ResourceNotFoundException e) {
-            GoodsIssueResponse i = goodsIssueService.confirmIssue(id, currentUser);
-            return getReceiptById(i.getId());
         }
     }
 
     @Transactional
     public ReceiptResponse rejectReceipt(Long id, String note, Employee currentUser) {
-        try {
-            GoodsReceiptResponse r = goodsReceiptService.cancelReceipt(id);
-            return getReceiptById(r.getId());
-        } catch (Exception e) {
-            GoodsIssueResponse i = goodsIssueService.cancelIssue(id);
-            return getReceiptById(i.getId());
+        return rejectReceiptByIdOrCode(String.valueOf(id), null, note, currentUser);
+    }
+
+    @Transactional
+    public ReceiptResponse rejectReceiptByIdOrCode(String identifier, ReceiptType type, String note, Employee currentUser) {
+        if (isGoodsIssue(identifier, type)) {
+            GoodsIssue issue = findGoodsIssue(identifier);
+            GoodsIssueResponse i = goodsIssueService.cancelIssue(issue.getId());
+            return mapIssueResponse(i);
+        } else {
+            GoodsReceipt receipt = findGoodsReceipt(identifier);
+            GoodsReceiptResponse r = goodsReceiptService.cancelReceipt(receipt.getId());
+            return mapReceiptResponse(r);
         }
     }
 
     @Transactional
     public void deleteReceipt(Long id, Employee currentUser) {
-        try {
-            goodsReceiptService.cancelReceipt(id);
-        } catch (Exception e) {
-            goodsIssueService.cancelIssue(id);
+        deleteReceiptByIdOrCode(String.valueOf(id), null, currentUser);
+    }
+
+    @Transactional
+    public void deleteReceiptByIdOrCode(String identifier, ReceiptType type, Employee currentUser) {
+        if (isGoodsIssue(identifier, type)) {
+            GoodsIssue issue = findGoodsIssue(identifier);
+            goodsIssueService.cancelIssue(issue.getId());
+        } else {
+            GoodsReceipt receipt = findGoodsReceipt(identifier);
+            goodsReceiptService.cancelReceipt(receipt.getId());
         }
+    }
+
+    // ─── Helper Methods ───────────────────────────────────────────────
+
+    private boolean isGoodsIssue(String identifier, ReceiptType type) {
+        if (identifier == null) return false;
+        String trimmed = identifier.trim();
+
+        if (type == ReceiptType.XUAT_KHO || trimmed.startsWith("PX-") || trimmed.startsWith("PXK-")) {
+            return true;
+        }
+        if (type == ReceiptType.NHAP_KHO || trimmed.startsWith("PNK-") || trimmed.startsWith("PN-")) {
+            return false;
+        }
+
+        // Kiểm tra tồn tại theo mã
+        if (goodsIssueRepository.findByIssueCode(trimmed).isPresent()) {
+            return true;
+        }
+        if (goodsReceiptRepository.findByReceiptCode(trimmed).isPresent()) {
+            return false;
+        }
+
+        // Kiểm tra theo ID số
+        try {
+            Long numId = Long.parseLong(trimmed);
+            Optional<GoodsIssue> optIssue = goodsIssueRepository.findById(numId);
+            Optional<GoodsReceipt> optReceipt = goodsReceiptRepository.findById(numId);
+
+            if (optIssue.isPresent() && optReceipt.isEmpty()) {
+                return true;
+            }
+            if (optIssue.isEmpty() && optReceipt.isPresent()) {
+                return false;
+            }
+            if (optIssue.isPresent() && optReceipt.isPresent()) {
+                // Nếu cả 2 đều tồn tại, ưu tiên phiếu đang ở trạng thái chờ duyệt
+                if (optIssue.get().getStatus() == ReceiptStatus.CHO_DUYET &&
+                    optReceipt.get().getStatus() != ReceiptStatus.CHO_DUYET &&
+                    optReceipt.get().getStatus() != ReceiptStatus.CHO_NHAP_IMEI) {
+                    return true;
+                }
+            }
+        } catch (NumberFormatException ignored) {}
+
+        return false;
+    }
+
+    private GoodsIssue findGoodsIssue(String identifier) {
+        String trimmed = identifier.trim();
+        Optional<GoodsIssue> opt = goodsIssueRepository.findByIssueCode(trimmed);
+        if (opt.isPresent()) return opt.get();
+        try {
+            Long numId = Long.parseLong(trimmed);
+            opt = goodsIssueRepository.findById(numId);
+            if (opt.isPresent()) return opt.get();
+        } catch (NumberFormatException ignored) {}
+        throw new ResourceNotFoundException("Không tìm thấy phiếu xuất kho với mã/ID: " + identifier);
+    }
+
+    private GoodsReceipt findGoodsReceipt(String identifier) {
+        String trimmed = identifier.trim();
+        Optional<GoodsReceipt> opt = goodsReceiptRepository.findByReceiptCode(trimmed);
+        if (opt.isPresent()) return opt.get();
+        try {
+            Long numId = Long.parseLong(trimmed);
+            opt = goodsReceiptRepository.findById(numId);
+            if (opt.isPresent()) return opt.get();
+        } catch (NumberFormatException ignored) {}
+        throw new ResourceNotFoundException("Không tìm thấy phiếu nhập kho với mã/ID: " + identifier);
+    }
+
+    private ReceiptResponse mapReceiptResponse(GoodsReceiptResponse r) {
+        return ReceiptResponse.builder()
+                .id(r.getId())
+                .code(r.getReceiptCode())
+                .type(ReceiptType.NHAP_KHO)
+                .status(r.getStatus())
+                .supplierId(r.getSupplierId())
+                .supplierName(r.getSupplierName())
+                .createdById(r.getCreatedById())
+                .createdByName(r.getCreatedByName())
+                .approvedById(r.getConfirmedById())
+                .approvedByName(r.getConfirmedByName())
+                .approvedAt(r.getConfirmedAt())
+                .note(r.getNote())
+                .totalAmount(r.getTotalAmount())
+                .totalQuantity(r.getTotalQuantity())
+                .createdAt(r.getReceiptDate())
+                .details(r.getDetails())
+                .build();
+    }
+
+    private ReceiptResponse mapIssueResponse(GoodsIssueResponse i) {
+        return ReceiptResponse.builder()
+                .id(i.getId())
+                .code(i.getIssueCode())
+                .type(ReceiptType.XUAT_KHO)
+                .status(i.getStatus())
+                .createdById(i.getCreatedById())
+                .createdByName(i.getCreatedByName())
+                .approvedById(i.getConfirmedById())
+                .approvedByName(i.getConfirmedByName())
+                .approvedAt(i.getConfirmedAt())
+                .note(i.getNote() != null ? i.getNote() : ("Người nhận: " + i.getRecipient()))
+                .totalAmount(i.getTotalAmount())
+                .totalQuantity(i.getTotalQuantity())
+                .createdAt(i.getIssueDate())
+                .details(i.getDetails())
+                .build();
     }
 }

@@ -774,11 +774,10 @@ export default function ExportPage({
                   type="button"
                   onClick={handleSubmitExportReceipt}
                   disabled={isMonthLocked || pendingItems.length === 0}
-                  className={`px-5 py-2.5 font-bold rounded-xl text-xs transition shadow-md flex items-center space-x-2 cursor-pointer ${
-                    isMonthLocked || pendingItems.length === 0
-                      ? 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none'
-                      : 'bg-blue-600 hover:bg-blue-700 active:scale-95 text-white shadow-blue-600/20'
-                  }`}
+                  className={`px-5 py-2.5 font-bold rounded-xl text-xs transition shadow-md flex items-center space-x-2 cursor-pointer ${isMonthLocked || pendingItems.length === 0
+                    ? 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none'
+                    : 'bg-blue-600 hover:bg-blue-700 active:scale-95 text-white shadow-blue-600/20'
+                    }`}
                 >
                   <Send className="w-4 h-4" />
                   <span>Xác nhận tạo phiếu &amp; Gửi Quản lý duyệt</span>
@@ -794,9 +793,7 @@ export default function ExportPage({
         <div className="flex justify-between items-center">
           <div>
             <h3 className="font-bold text-slate-800 text-base">Danh Sách Phiếu Xuất Kho</h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Theo dõi tiến trình lập phiếu, duyệt xuất kho và giảm trừ tồn kho sản phẩm.
-            </p>
+
           </div>
           <button
             onClick={() => {
@@ -868,13 +865,12 @@ export default function ExportPage({
                       </td>
                       <td className="p-3.5">
                         <span
-                          className={`inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-semibold ${
-                            t.status === 'Chờ duyệt số lượng' || t.status === 'Chờ duyệt'
-                              ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                              : t.status === 'Đã duyệt' || t.status === 'Đã xuất kho'
+                          className={`inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-semibold ${t.status === 'Chờ duyệt số lượng' || t.status === 'Chờ duyệt'
+                            ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                            : t.status === 'Đã duyệt' || t.status === 'Đã xuất kho'
                               ? 'bg-blue-50 text-blue-700 border border-blue-200 font-bold'
                               : 'bg-rose-50 text-rose-700 border border-rose-200'
-                          }`}
+                            }`}
                         >
                           {(t.status === 'Chờ duyệt số lượng' || t.status === 'Chờ duyệt') && (
                             <span>⏳ Chờ QL duyệt</span>
@@ -895,11 +891,10 @@ export default function ExportPage({
                       </td>
                       <td className="p-3.5">
                         <span
-                          className={`text-xs font-bold px-2 py-0.5 rounded border ${
-                            t.status === 'Đã duyệt' || t.status === 'Đã xuất kho'
-                              ? 'bg-blue-50 text-blue-700 border-blue-200'
-                              : 'bg-slate-100 text-slate-500 border-slate-200'
-                          }`}
+                          className={`text-xs font-bold px-2 py-0.5 rounded border ${t.status === 'Đã duyệt' || t.status === 'Đã xuất kho'
+                            ? 'bg-blue-50 text-blue-700 border-blue-200'
+                            : 'bg-slate-100 text-slate-500 border-slate-200'
+                            }`}
                         >
                           {t.status === 'Đã duyệt' || t.status === 'Đã xuất kho'
                             ? `-${ticketTotalQty} Tồn kho (Đã trừ)`

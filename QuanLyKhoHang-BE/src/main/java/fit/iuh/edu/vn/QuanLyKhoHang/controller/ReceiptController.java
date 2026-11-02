@@ -35,8 +35,10 @@ public class ReceiptController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<ApiResponse<ReceiptResponse>> getReceiptById(@PathVariable Long id) {
-        return ResponseEntity.ok(ApiResponse.ok(receiptService.getReceiptById(id)));
+    public ResponseEntity<ApiResponse<ReceiptResponse>> getReceiptById(
+            @PathVariable String id,
+            @RequestParam(required = false) ReceiptType type) {
+        return ResponseEntity.ok(ApiResponse.ok(receiptService.getReceiptByIdOrCode(id, type)));
     }
 
     @GetMapping("/products/{productId}/available-imeis")
@@ -77,30 +79,35 @@ public class ReceiptController {
     @PutMapping("/{id}/approve")
     @PreAuthorize("hasRole('QUAN_LY_KHO')")
     public ResponseEntity<ApiResponse<ReceiptResponse>> approveReceipt(
-            @PathVariable Long id,
+            @PathVariable String id,
+            @RequestParam(required = false) ReceiptType type,
             @RequestBody(required = false) ApprovalRequest req,
             @AuthenticationPrincipal Employee currentUser) {
         String note = (req != null) ? req.getNote() : null;
-        ReceiptResponse response = receiptService.approveReceipt(id, note, currentUser);
+        ReceiptType finalType = (type != null) ? type : ((req != null) ? req.getType() : null);
+        ReceiptResponse response = receiptService.approveReceiptByIdOrCode(id, finalType, note, currentUser);
         return ResponseEntity.ok(ApiResponse.ok("Phê duyệt phiếu kho thành công", response));
     }
 
     @PutMapping("/{id}/reject")
     @PreAuthorize("hasRole('QUAN_LY_KHO')")
     public ResponseEntity<ApiResponse<ReceiptResponse>> rejectReceipt(
-            @PathVariable Long id,
+            @PathVariable String id,
+            @RequestParam(required = false) ReceiptType type,
             @RequestBody(required = false) ApprovalRequest req,
             @AuthenticationPrincipal Employee currentUser) {
         String note = (req != null) ? req.getNote() : null;
-        ReceiptResponse response = receiptService.rejectReceipt(id, note, currentUser);
+        ReceiptType finalType = (type != null) ? type : ((req != null) ? req.getType() : null);
+        ReceiptResponse response = receiptService.rejectReceiptByIdOrCode(id, finalType, note, currentUser);
         return ResponseEntity.ok(ApiResponse.ok("Từ chối phiếu kho thành công", response));
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<ApiResponse<Void>> deleteReceipt(
-            @PathVariable Long id,
+            @PathVariable String id,
+            @RequestParam(required = false) ReceiptType type,
             @AuthenticationPrincipal Employee currentUser) {
-        receiptService.deleteReceipt(id, currentUser);
+        receiptService.deleteReceiptByIdOrCode(id, type, currentUser);
         return ResponseEntity.ok(ApiResponse.ok("Xóa phiếu thành công", null));
     }
 }

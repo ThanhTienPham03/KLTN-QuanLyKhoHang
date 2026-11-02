@@ -184,37 +184,32 @@ export function useReceiptHandlers({ setActiveTab, showAlert }: UseReceiptHandle
     const ticket = approvals.find(a => a.id === id);
     if (!ticket) return;
 
-    const isImport = ticket.type === 'Nhập kho' || String(ticket.id).startsWith('#PNK');
-    const nowTime = new Date().toLocaleTimeString('vi-VN');
+    const isImport = ticket.type === 'Nhập kho' || String(ticket.id).startsWith('#PNK') || String(ticket.code).startsWith('PNK');
+    const targetId = ticket.code || ticket.dbId;
 
     if (decision === 'Từ chối') {
-      if (ticket.dbId) {
-        try {
-          await rejectReceipt(ticket.dbId, 'Từ chối phiếu');
-          if (refreshData) await refreshData();
-          showAlert(`Đã từ chối phiếu ${id}.`);
-          return;
-        } catch (e: any) {
-          showAlert(`Lỗi từ chối phiếu: ${e?.message || 'Có lỗi xảy ra'}`);
-          return;
-        }
+      try {
+        await rejectReceipt(targetId, 'Từ chối phiếu', isImport ? 'NHAP_KHO' : 'XUAT_KHO');
+        if (refreshData) await refreshData();
+        showAlert(`Đã từ chối phiếu ${id}.`);
+        return;
+      } catch (e: any) {
+        showAlert(`Lỗi từ chối phiếu: ${e?.message || 'Có lỗi xảy ra'}`);
+        return;
       }
-      return;
     }
 
     // Phiếu nhập: quy trình 2 bước
     if (isImport) {
       if (ticket.status === 'Chờ duyệt số lượng' || ticket.status === 'Chờ duyệt' || ticket.rawStatus === 'CHO_DUYET') {
-        if (ticket.dbId) {
-          try {
-            await approveReceipt(ticket.dbId, 'Quản lý duyệt kế hoạch nhập hàng');
-            if (refreshData) await refreshData();
-            showAlert(`Đã duyệt kế hoạch phiếu ${id}. Phiếu chuyển sang trạng thái "Chờ nạp IMEI" để nhân viên kho kiểm đếm.`);
-            return;
-          } catch (e: any) {
-            showAlert(`Lỗi duyệt phiếu nhập: ${e?.message || 'Có lỗi xảy ra'}`);
-            return;
-          }
+        try {
+          await approveReceipt(targetId, 'Quản lý duyệt kế hoạch nhập hàng', 'NHAP_KHO');
+          if (refreshData) await refreshData();
+          showAlert(`Đã duyệt kế hoạch phiếu ${id}. Phiếu chuyển sang trạng thái "Chờ nạp IMEI" để nhân viên kho kiểm đếm.`);
+          return;
+        } catch (e: any) {
+          showAlert(`Lỗi duyệt phiếu nhập: ${e?.message || 'Có lỗi xảy ra'}`);
+          return;
         }
       }
 
@@ -229,60 +224,19 @@ export function useReceiptHandlers({ setActiveTab, showAlert }: UseReceiptHandle
 
     // Phiếu xuất
     if (decision === 'Đã duyệt') {
-      if (ticket.dbId) {
-        try { await approveReceipt(ticket.dbId, null); }
-        catch (e: any) { console.warn('Lỗi duyệt phiếu xuất:', e?.message); }
+      try {
+        await approveReceipt(targetId, 'Quản lý duyệt xuất kho', 'XUAT_KHO');
+      } catch (e: any) {
+        showAlert(`Lỗi duyệt phiếu xuất: ${e?.message || 'Có lỗi xảy ra'}`);
+        return;
       }
 
       const ticketItems = ticket.items || ticket.details || [];
-      setApprovals(prev =>
-        prev.map(item =>
-          item.id === id
-            ? { ...item, status: 'Đã xuất kho', approvedBy: currentUser?.fullName, approvedAt: nowTime }
-            : item
-        )
-      );
-
-      setProducts(prev =>
-        prev.map(p => {
-          const pSku = p.sku || p.productCode;
-          const matched = ticketItems.filter(it => (it.sku || it.productCode) === pSku);
-          if (matched.length > 0) {
-            const diff = matched.reduce((sum, it) => sum + (Number(it.qty || it.quantity) || 1), 0);
-            return { ...p, stock: Math.max(0, (Number(p.stock || p.currentStock) || 0) - diff) };
-          }
-          return p;
-        })
-      );
-
-      setDevices(prev => {
-        let updated = [...prev];
-        for (const it of ticketItems) {
-          const itSku = it.sku || it.productCode;
-          const ticketImeis = it.imeis || it.imeiSerials || [];
-          if (ticketImeis.length > 0) {
-            updated = updated.map(d =>
-              ticketImeis.includes(d.imei) ? { ...d, status: 'Đã xuất' } : d
-            );
-          } else {
-            let countNeeded = Number(it.qty || it.quantity) || 1;
-            updated = updated.map(d => {
-              if (countNeeded > 0 && d.sku === itSku && d.status === 'Trong kho') {
-                countNeeded--;
-                return { ...d, status: 'Đã xuất' };
-              }
-              return d;
-            });
-          }
-        }
-        return updated;
-      });
-
       const totalCount = ticketItems.reduce((s, it) => s + (Number(it.qty || it.quantity) || 1), 0);
       showAlert(`Đã duyệt phiếu xuất ${id}: Tồn kho giảm -${totalCount} chiếc.`);
+      if (refreshData) await refreshData();
+      return;
     }
-
-    refreshData();
   };
 
   // ─── Nhà cung cấp ────────────────────────────────────────────────
