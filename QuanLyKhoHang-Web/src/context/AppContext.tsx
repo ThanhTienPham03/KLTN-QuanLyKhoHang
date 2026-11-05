@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react';
 import { authApi } from '../api/authApi';
 import { productApi } from '../api/productApi';
 import { categoryApi } from '../api/categoryApi';
@@ -76,9 +76,13 @@ export default function AppProvider({ children }: AppProviderProps) {
 
   // ─── Toast ──────────────────────────────────────────────────────
 
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const showToast = useCallback((msg: string, type: ToastType = 'success') => {
+    // Clear timeout cũ trước khi tạo toast mới — tránh memory leak và race condition
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToast({ msg, type });
-    setTimeout(() => setToast(null), 4000);
+    toastTimerRef.current = setTimeout(() => setToast(null), 4000);
   }, []);
 
   // ─── Auth Actions ─────────────────────────────────────────────────
@@ -161,6 +165,10 @@ export default function AppProvider({ children }: AppProviderProps) {
       rawStatus: p.status,
       imeiRequired: p.requireImei !== false,
       stock: p.stock || 0,
+      hasTransactions: p.hasTransactions ?? ((p.stock || 0) > 0),
+      canDelete: p.canDelete ?? !(p.hasTransactions ?? ((p.stock || 0) > 0)),
+      createdAt: p.createdAt,
+      updatedAt: p.updatedAt,
     };
   };
 
@@ -345,6 +353,13 @@ export default function AppProvider({ children }: AppProviderProps) {
     return res;
   };
 
+  const deleteProduct = async (id: any) => {
+    const res = await productApi.delete(id);
+    await refreshData();
+    showToast('Đã xóa sản phẩm khỏi cơ sở dữ liệu');
+    return res;
+  };
+
   const updateProductStatus = async (id: any, status: any) => {
     const res = await productApi.updateStatus(id, status);
     await refreshData();
@@ -485,6 +500,7 @@ export default function AppProvider({ children }: AppProviderProps) {
         createProduct,
         updateProduct,
         updateProductStatus,
+        deleteProduct,
         createSupplier,
         deleteSupplier,
         createReceipt,

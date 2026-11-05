@@ -17,8 +17,8 @@ const NAV: NavItem[] = [
   { key: 'dashboard', label: 'Tổng quan',          icon: LayoutDashboard, role: 'ALL' },
   { key: 'products',  label: 'Danh mục Sản phẩm',  icon: Package,         role: 'ALL' },
   { key: 'inventory', label: 'Nhập / Xuất & IMEI',  icon: Keyboard,        role: 'ALL' },
-  { key: 'approvals', label: 'Duyệt phiếu & NCC',   icon: ClipboardCheck,  role: 'ALL' },
-  { key: 'reports',   label: 'Báo cáo & Chốt sổ',   icon: FileSpreadsheet, role: 'ALL' },
+  { key: 'approvals', label: 'Duyệt phiếu & NCC',   icon: ClipboardCheck,  role: 'QUAN_LY_KHO' },
+  { key: 'reports',   label: 'Báo cáo & Chốt sổ',   icon: FileSpreadsheet, role: 'QUAN_LY_KHO' },
   { key: 'staff',     label: 'Nhân viên & Nhật ký', icon: Users,           role: 'QUAN_LY_KHO' },
 ];
 

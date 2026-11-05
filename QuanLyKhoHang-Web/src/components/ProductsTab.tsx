@@ -1,8 +1,10 @@
-import React from 'react';
-import { Plus, Pen, Search, AlertTriangle, Check, X } from 'lucide-react';
+import React, { useState, useMemo } from 'react';
+import { Plus, Pen, Search, AlertTriangle, Check, X, Cpu, Boxes, CheckCircle2, Trash2, Info } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useProductHandlers } from '../hooks/useProductHandlers';
 import { Product } from '../types';
+import PageBanner from './PageBanner';
+import Pagination from './Pagination';
 
 interface ProductsTabProps {
   showAlert: (msg: string) => void;
@@ -10,10 +12,10 @@ interface ProductsTabProps {
 
 /**
  * Tab Danh mục Sản phẩm.
- * Chứa bảng sản phẩm, bộ lọc tìm kiếm và modal thêm/sửa.
+ * Chứa bảng sản phẩm, bộ lọc tìm kiếm và modal thêm/sửa, modal xác nhận ngưng/xóa sản phẩm.
  */
 export default function ProductsTab({ showAlert }: ProductsTabProps) {
-  const { categories, isManager } = useApp();
+  const { categories, isManager, products } = useApp();
   const {
     productSearch, setProductSearch,
     productCategoryFilter, setProductCategoryFilter,
@@ -27,7 +29,40 @@ export default function ProductsTab({ showAlert }: ProductsTabProps) {
     handleCloseProductModal,
     handleSaveProductForm,
     toggleProductStatus,
+    deleteConfirmModal,
+    closeDeleteConfirmModal,
+    confirmDeleteProductFromDb,
+    confirmStopProductOnly,
   } = useProductHandlers({ showAlert });
+
+  const activeCount = products.filter(p => p.status === 'active' || p.rawStatus === 'DANG_BAN').length;
+  const outOfStockCount = products.filter(p => (p.stock || p.currentStock || 0) <= 0).length;
+  const totalInventoryUnits = products.reduce((acc, p) => acc + (p.stock || p.currentStock || 0), 0);
+
+  // ─── Phân trang (Pagination) ─────────────────────────────────────────
+  const [productPage, setProductPage] = useState<number>(1);
+  const [productPageSize, setProductPageSize] = useState<number>(10);
+
+  React.useEffect(() => {
+    setProductPage(1);
+  }, [productSearch, productCategoryFilter]);
+
+  // Sắp xếp: sản phẩm mới nhập / mới tạo luôn nằm ở đầu danh sách
+  const sortedProducts = useMemo(() => {
+    return [...filteredProducts].sort((a, b) => {
+      const timeA = new Date(a.updatedAt || a.createdAt || 0).getTime();
+      const timeB = new Date(b.updatedAt || b.createdAt || 0).getTime();
+      if (timeA !== timeB) return timeB - timeA;
+      return Number(b.id || 0) - Number(a.id || 0);
+    });
+  }, [filteredProducts]);
+
+  const totalProductPages = Math.max(1, Math.ceil(sortedProducts.length / productPageSize));
+
+  const paginatedProducts = useMemo(() => {
+    const start = (productPage - 1) * productPageSize;
+    return sortedProducts.slice(start, start + productPageSize);
+  }, [sortedProducts, productPage, productPageSize]);
 
   // Helper: mapping status → badge style
   const getStatusBadge = (p: Product) => {
@@ -51,19 +86,31 @@ export default function ProductsTab({ showAlert }: ProductsTabProps) {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <h2 className="text-2xl font-bold text-slate-800">Quản lý Danh mục Sản phẩm</h2>
-        {isManager && (
-          <button
-            id="btn-add-product"
-            onClick={handleOpenAddProduct}
-            className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-xl text-sm font-semibold shadow-lg shadow-blue-600/20 transition-all flex items-center space-x-2 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Thêm sản phẩm</span>
-          </button>
-        )}
-      </div>
+      {/* Hero Banner Chuyên Nghiệp */}
+      <PageBanner
+        badge="HÀNG HÓA & THIẾT BỊ • TECHWMS CATALOG"
+        title="Danh Mục Sản Phẩm & Mã SKU"
+        icon={Cpu}
+        iconGradient="from-blue-600 via-indigo-600 to-blue-500"
+        stats={[
+          { label: 'Tổng SKU', value: `${products.length} mã`, icon: Cpu, color: 'blue' },
+          { label: 'Tổng tồn thiết bị', value: `${totalInventoryUnits.toLocaleString('vi-VN')} máy`, icon: Boxes, color: 'emerald' },
+          { label: 'Đang mở bán', value: `${activeCount} SKU`, icon: CheckCircle2, color: 'sky' },
+          { label: 'Cảnh báo hết hàng', value: `${outOfStockCount} SKU`, icon: AlertTriangle, color: outOfStockCount > 0 ? 'rose' : 'slate' },
+        ]}
+        actions={
+          isManager && (
+            <button
+              id="btn-add-product"
+              onClick={handleOpenAddProduct}
+              className="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2.5 rounded-xl text-xs font-semibold shadow-lg shadow-blue-600/30 transition-all flex items-center space-x-2 cursor-pointer active:scale-95"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Thêm sản phẩm mới</span>
+            </button>
+          )
+        }
+      />
 
       {/* Bộ lọc */}
       <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex gap-4">
@@ -103,11 +150,12 @@ export default function ProductsTab({ showAlert }: ProductsTabProps) {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200 text-slate-700">
-            {filteredProducts.map(p => {
+            {paginatedProducts.map(p => {
               const badge = getStatusBadge(p);
               const toggle = getToggleLabel(p);
               const isStopped = p.status === 'stopped' || p.rawStatus === 'NGUNG_BAN';
               const pSku = p.sku || p.productCode || '';
+
               return (
                 <tr key={pSku} className="hover:bg-slate-50/80 transition-colors">
                   <td className={`p-4 font-mono font-bold text-xs ${
@@ -168,106 +216,202 @@ export default function ProductsTab({ showAlert }: ProductsTabProps) {
             )}
           </tbody>
         </table>
+
+        {/* Thanh Phân Trang */}
+        <Pagination
+          currentPage={productPage}
+          totalPages={totalProductPages}
+          pageSize={productPageSize}
+          totalItems={sortedProducts.length}
+          onPageChange={setProductPage}
+          onPageSizeChange={(newSize) => {
+            setProductPageSize(newSize);
+            setProductPage(1);
+          }}
+          pageSizeOptions={[10, 20, 50, 100]}
+        />
       </div>
 
-      {/* Modal thêm / sửa sản phẩm */}
-      {isProductModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden flex flex-col max-h-[92vh]">
+      {/* Modal xác nhận ngưng hoặc xóa sản phẩm khỏi CSDL khi bấm Ngừng bán */}
+      {deleteConfirmModal.isOpen && deleteConfirmModal.product && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden border border-slate-100 animate-in fade-in zoom-in-95 duration-150">
             {/* Header */}
-            <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-slate-50 to-blue-50/40">
-              <div>
-                <h3 className="text-lg font-bold text-slate-800">
-                  {editingProductSku ? 'Chỉnh sửa sản phẩm' : 'Thêm sản phẩm mới'}
+            <div className="p-5 border-b border-slate-100 flex items-start space-x-3.5 bg-slate-50/70">
+              <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="flex-1">
+                <h3 className="font-bold text-slate-900 text-base">
+                  Ngừng bán sản phẩm
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  {editingProductSku
-                    ? `Cập nhật thông tin mã hàng ${editingProductSku}`
-                    : 'Nhập mã, tên sản phẩm, chọn nhóm hàng và giá'}
+                  Sản phẩm chưa phát sinh nhập kho / xuất kho
                 </p>
               </div>
               <button
-                onClick={handleCloseProductModal}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                onClick={closeDeleteConfirmModal}
+                disabled={deleteConfirmModal.isActionLoading}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 cursor-pointer disabled:opacity-50"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Form */}
-            <form onSubmit={handleSaveProductForm} className="p-6 space-y-4 overflow-y-auto">
+            {/* Nội dung thông báo */}
+            <div className="p-5 space-y-4">
+              <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200">
+                <div className="text-xs font-mono font-bold text-blue-600">
+                  {deleteConfirmModal.product.sku || deleteConfirmModal.product.productCode}
+                </div>
+                <div className="text-sm font-semibold text-slate-800 mt-0.5">
+                  {deleteConfirmModal.product.name || deleteConfirmModal.product.productName}
+                </div>
+                <div className="text-xs text-slate-500 mt-1 flex items-center gap-1.5">
+                  <span>Nhóm: {deleteConfirmModal.product.category || deleteConfirmModal.product.categoryName}</span>
+                  <span>•</span>
+                  <span>Tồn kho: 0</span>
+                </div>
+              </div>
+
+              <div className="p-3 bg-blue-50/70 border border-blue-200/60 rounded-xl text-xs text-blue-800 leading-relaxed flex items-start space-x-2">
+                <Info className="w-4 h-4 shrink-0 mt-0.5 text-blue-600" />
+                <div>
+                  Sản phẩm này <strong>chưa từng phát sinh nhập kho hay xuất kho</strong> (không có phiếu nhập, phiếu xuất hay tồn kho).
+                </div>
+              </div>
+
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Bạn có thể chọn <strong>Xoá khỏi cơ sở dữ liệu</strong> để dọn sạch hoàn toàn sản phẩm này, hoặc chọn <strong>Chỉ ngừng bán</strong>.
+              </p>
+            </div>
+
+            {/* Footer các nút lựa chọn */}
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={closeDeleteConfirmModal}
+                disabled={deleteConfirmModal.isActionLoading}
+                className="px-3.5 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800 hover:bg-slate-200/70 rounded-xl transition-colors cursor-pointer disabled:opacity-50"
+              >
+                Hủy
+              </button>
+
+              <button
+                type="button"
+                onClick={confirmStopProductOnly}
+                disabled={deleteConfirmModal.isActionLoading}
+                className="px-3.5 py-2 text-xs font-semibold bg-amber-100 hover:bg-amber-200 text-amber-800 rounded-xl transition-colors cursor-pointer disabled:opacity-50"
+              >
+                Chỉ ngừng bán
+              </button>
+
+              <button
+                type="button"
+                onClick={confirmDeleteProductFromDb}
+                disabled={deleteConfirmModal.isActionLoading}
+                className="px-4 py-2 text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white rounded-xl shadow-md shadow-rose-600/20 transition-all flex items-center space-x-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>
+                  {deleteConfirmModal.isActionLoading
+                    ? 'Đang xóa...'
+                    : 'Xóa khỏi CSDL'}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal thêm / sửa sản phẩm */}
+      {isProductModalOpen && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-100 animate-in fade-in zoom-in-95 duration-150">
+            {/* Modal Header */}
+            <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+              <div className="flex items-center space-x-3">
+                <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold">
+                  {editingProductSku ? <Pen className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                </div>
+                <div>
+                  <h3 className="font-bold text-slate-800 text-base">
+                    {editingProductSku ? 'Chỉnh sửa sản phẩm' : 'Thêm sản phẩm thiết bị'}
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    {editingProductSku ? `Cập nhật thông tin cho SKU: ${editingProductSku}` : 'Nhập thông tin sản phẩm vào danh mục hệ thống'}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={handleCloseProductModal}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <form onSubmit={handleSaveProductForm} className="p-6 space-y-4">
               {productFormError && (
-                <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs font-semibold flex items-center space-x-2">
+                <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 flex items-center space-x-2">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                   <span>{productFormError}</span>
                 </div>
               )}
 
-              {/* Mã SKU */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  Mã sản phẩm <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={productForm.sku}
-                  disabled={!!editingProductSku}
-                  onChange={e => setProductForm({ ...productForm, sku: e.target.value.toUpperCase().replace(/\s+/g, '-') })}
-                  placeholder="Ví dụ: SP-IP16-128-BLK"
-                  className={`w-full px-3.5 py-2.5 rounded-xl border font-mono text-sm uppercase transition-all ${
-                    editingProductSku
-                      ? 'bg-slate-100 border-slate-200 text-slate-500 cursor-not-allowed'
-                      : 'bg-slate-50 border-slate-200 focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none text-slate-800'
-                  }`}
-                />
-              </div>
-
-              {/* Tên sản phẩm */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  Tên sản phẩm <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={productForm.name}
-                  onChange={e => setProductForm({ ...productForm, name: e.target.value })}
-                  placeholder="Ví dụ: iPhone 16 Pro Max 256GB"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none text-sm text-slate-800 transition-all font-medium"
-                />
-              </div>
-
-              {/* Nhóm hàng, Giá, [Trạng thái nếu sửa] */}
-              <div className={`grid gap-3 ${editingProductSku ? 'grid-cols-3' : 'grid-cols-2'}`}>
+              <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                    Nhóm hàng <span className="text-rose-500">*</span>
-                  </label>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Mã SKU / Mã thiết bị *</label>
+                  <input
+                    type="text"
+                    value={productForm.sku}
+                    onChange={e => setProductForm({ ...productForm, sku: e.target.value })}
+                    placeholder="VD: IP15PM-256-BLK"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 outline-none text-sm font-mono uppercase"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Nhóm hàng / Danh mục *</label>
                   <select
                     value={productForm.category}
                     onChange={e => setProductForm({ ...productForm, category: e.target.value })}
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 outline-none text-sm text-slate-700 font-medium cursor-pointer"
                   >
-                    {categories.length > 0
-                      ? categories.map(cat => <option key={cat.id} value={cat.categoryName || (cat as any).name}>{cat.categoryName || (cat as any).name}</option>)
-                      : <option value="Điện thoại">Điện thoại</option>
-                    }
+                    {categories.map(cat => (
+                      <option key={cat.id} value={cat.categoryName || (cat as any).name}>{cat.categoryName || (cat as any).name}</option>
+                    ))}
                   </select>
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Tên sản phẩm *</label>
+                <input
+                  type="text"
+                  value={productForm.name}
+                  onChange={e => setProductForm({ ...productForm, name: e.target.value })}
+                  placeholder="VD: iPhone 15 Pro Max 256GB Black Titanium"
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 outline-none text-sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Giá (₫)</label>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Giá dự kiến (VNĐ)</label>
                   <input
                     type="number"
+                    min="0"
+                    step="1000"
                     value={productForm.price}
                     onChange={e => setProductForm({ ...productForm, price: e.target.value })}
-                    placeholder="0 ₫"
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none text-sm transition-all font-medium"
+                    placeholder="VD: 29990000"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 outline-none text-sm"
                   />
                 </div>
                 {editingProductSku && (
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                      Trạng thái <span className="text-rose-500">*</span>
-                    </label>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">Trạng thái bán</label>
                     <select
                       value={productForm.status}
                       onChange={e => setProductForm({ ...productForm, status: e.target.value })}

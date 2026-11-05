@@ -1,6 +1,7 @@
 import React from 'react';
-import { Lock, Unlock, ArrowLeftRight } from 'lucide-react';
+import { Lock, Unlock, ArrowLeftRight, Calendar, ShieldCheck, CheckCircle2 } from 'lucide-react';
 import { User } from '../types';
+import PageBanner from '../components/PageBanner';
 
 interface MonthLockPageProps {
   isMonthLocked: boolean;
@@ -63,10 +64,18 @@ export default function MonthLockPage({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold text-slate-800">Chốt Sổ Tồn Kho</h2>
-        <p className="text-sm text-slate-500 mt-0.5">Khóa / mở sổ theo kỳ tháng để bảo toàn số liệu trong Cơ sở dữ liệu.</p>
-      </div>
+      {/* Hero Banner Chuyên Nghiệp */}
+      <PageBanner
+        badge="KẾ TOÁN & KIỂM SOÁT • ĐÓNG BĂNG DỮ LIỆU"
+        badgeDotColor={isMonthLocked ? 'bg-amber-400' : 'bg-emerald-400'}
+        title="Chốt Sổ Tồn Kho Theo Kỳ Kế Toán"
+        icon={isMonthLocked ? Lock : Unlock}
+        iconGradient={isMonthLocked ? 'from-amber-600 via-orange-600 to-amber-500' : 'from-blue-600 via-indigo-600 to-blue-500'}
+        stats={[
+          { label: 'Kỳ kế toán', value: `Tháng ${currentMonth}/${currentYear}`, icon: Calendar, color: 'blue' },
+          { label: 'Trạng thái sổ', value: isMonthLocked ? 'ĐÃ KHÓA SỔ' : 'ĐANG MỞ SỔ', icon: isMonthLocked ? Lock : CheckCircle2, color: isMonthLocked ? 'amber' : 'emerald' },
+        ]}
+      />
 
       <div className="bg-slate-900 text-white p-6 rounded-2xl shadow-lg flex flex-col md:flex-row justify-between items-center gap-4">
         <div className="flex items-center space-x-4">

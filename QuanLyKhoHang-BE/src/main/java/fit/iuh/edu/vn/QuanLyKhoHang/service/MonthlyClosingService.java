@@ -9,7 +9,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
 
@@ -29,7 +28,7 @@ public class MonthlyClosingService {
     }
 
     public List<MonthlyClosing> getAllClosings() {
-        return monthlyClosingRepository.findAll();
+        return monthlyClosingRepository.findAllWithClosedBy();
     }
 
     public Optional<MonthlyClosing> getClosing(Integer year, Integer month) {

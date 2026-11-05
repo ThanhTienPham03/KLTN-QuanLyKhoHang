@@ -37,6 +37,7 @@ public class MonthlyClosing {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "closed_by", nullable = false)
+    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler", "passwordHash", "authorities"})
     private Employee closedBy;
 
     @Enumerated(EnumType.STRING)

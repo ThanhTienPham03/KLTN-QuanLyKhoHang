@@ -135,6 +135,9 @@ public class GoodsIssueService {
         issue.setConfirmedBy(approver);
         issue.setConfirmedAt(LocalDateTime.now());
 
+        List<ProductSerial> serialsToUpdate = new ArrayList<>();
+        List<InventoryTransaction> transactionsToSave = new ArrayList<>();
+
         for (GoodsIssueDetail detail : issue.getDetails()) {
             Product product = detail.getProduct();
 
@@ -149,10 +152,10 @@ public class GoodsIssueService {
             // Cập nhật trạng thái Serial sang EXPORTED
             for (ProductSerial ps : detail.getSerials()) {
                 ps.setStatus(ImeiStatus.EXPORTED);
-                productSerialRepository.save(ps);
+                serialsToUpdate.add(ps);
 
                 // Ghi nhận Thẻ kho cho Serial
-                InventoryTransaction itSerial = InventoryTransaction.builder()
+                transactionsToSave.add(InventoryTransaction.builder()
                         .product(product)
                         .employee(approver)
                         .issueDetail(detail)
@@ -161,12 +164,11 @@ public class GoodsIssueService {
                         .quantityChange(-1)
                         .transactionDate(LocalDateTime.now())
                         .referenceCode(issue.getIssueCode())
-                        .build();
-                inventoryTransactionRepository.save(itSerial);
+                        .build());
             }
 
             if (product.getTrackingType() == TrackingType.QUANTITY) {
-                InventoryTransaction itQty = InventoryTransaction.builder()
+                transactionsToSave.add(InventoryTransaction.builder()
                         .product(product)
                         .employee(approver)
                         .issueDetail(detail)
@@ -174,10 +176,13 @@ public class GoodsIssueService {
                         .quantityChange(-detail.getQuantity())
                         .transactionDate(LocalDateTime.now())
                         .referenceCode(issue.getIssueCode())
-                        .build();
-                inventoryTransactionRepository.save(itQty);
+                        .build());
             }
         }
+
+        // Batch save — một lần duy nhất thay vì N lần trong vòng lặp
+        productSerialRepository.saveAll(serialsToUpdate);
+        inventoryTransactionRepository.saveAll(transactionsToSave);
 
         GoodsIssue saved = goodsIssueRepository.save(issue);
         return mapToResponse(saved);

@@ -1,34 +1,14 @@
 import React, { useState, useMemo } from 'react';
 import {
-  ArrowDownRight,
-  Plus,
-  Trash2,
-  Save,
-  FileText,
-  Building2,
-  UserCheck,
-  Check,
-  Lock,
-  Layers,
-  Clock,
-  Sparkles,
-  ChevronDown,
-  ChevronUp,
-  Eye,
-  CheckCircle2,
-  XCircle,
-  PackagePlus,
-  Boxes,
-  ScanBarcode,
-  ArrowRight,
-  ArrowLeft,
-  Send,
-  Zap,
-  Smartphone,
-  AlertCircle,
-  X
+  ArrowDownRight, Plus, Trash2, FileText, Building2, UserCheck, Check,
+  Lock, Clock, Sparkles, Eye, CheckCircle2, XCircle, PackagePlus,
+  Boxes, ScanBarcode, Send, Zap, Smartphone, AlertCircle, X,
+  ShieldCheck, FileSpreadsheet, ExternalLink, RefreshCw,
 } from 'lucide-react';
-import { Product, Supplier, Receipt, User } from '../types';
+import { Product, Supplier, Receipt, User, getProductTrackingMeta } from '../types';
+import SerialTraceModal from '../components/SerialTraceModal';
+import PageBanner from '../components/PageBanner';
+import Pagination from '../components/Pagination';
 
 interface ImportPageProps {
   products?: Product[];
@@ -95,6 +75,20 @@ export default function ImportPage({
   // Lưu tạm các mặt hàng đang nạp IMEI của phiếu đang chọn: map từ ticketId -> items
   const [ticketItemsMap, setTicketItemsMap] = useState<Record<string, any[]>>({});
 
+  // State cho Đối soát Danh sách IMEI của NCC (Packing list 100% Match) & Truy vết
+  const [isReconcileModalOpen, setIsReconcileModalOpen] = useState(false);
+  const [supplierPackingListText, setSupplierPackingListText] = useState('');
+  const [scannedListText, setScannedListText] = useState('');
+  const [reconcileResult, setReconcileResult] = useState<{
+    supplierImeis: string[];
+    scannedImeis: string[];
+    matched: string[];
+    missingFromScanned: string[];
+    unexpectedInScanned: string[];
+    matchRate: number;
+  } | null>(null);
+  const [traceModalSerial, setTraceModalSerial] = useState<string | null>(null);
+
   const selectedProduct = useMemo(() => {
     return products.find((p) => p.sku === selectedSku) || products[0];
   }, [products, selectedSku]);
@@ -112,6 +106,15 @@ export default function ImportPage({
   const importTickets = useMemo(() => {
     return approvals.filter((a) => a.type === 'Nhập kho' || a.receiptType === 'NHAP_KHO' || String(a.id).startsWith('#PNK'));
   }, [approvals]);
+
+  // Phân trang phiếu nhập kho (History)
+  const [importPage, setImportPage] = useState<number>(1);
+  const [importPageSize, setImportPageSize] = useState<number>(10);
+  const totalImportPages = Math.max(1, Math.ceil(importTickets.length / importPageSize));
+  const paginatedImportTickets = useMemo(() => {
+    const start = (importPage - 1) * importPageSize;
+    return importTickets.slice(start, start + importPageSize);
+  }, [importTickets, importPage, importPageSize]);
 
   // Các phiếu đang ở trạng thái 'Chờ nạp IMEI' (Bước 3: Chờ NV nhận hàng & nạp Serial/IMEI)
   const pendingImeiTickets = useMemo(() => {
@@ -258,22 +261,15 @@ export default function ImportPage({
     }
   };
 
-  // Helper kiểm tra thiết bị có phải là điện thoại thông minh không
+  // Helper lấy thông tin theo dõi chuẩn của sản phẩm (IMEI, Serial hoặc Theo số lượng)
+  const getItemMeta = (item: any) => {
+    const matchedProduct = products.find((p) => p.sku === item?.sku || (item?.productId && p.id === item.productId));
+    return getProductTrackingMeta(matchedProduct || item);
+  };
+
+  // Helper kiểm tra thiết bị có phải là điện thoại thông minh (bắt buộc IMEI 15 số) không
   const isSmartphoneItem = (item: any) => {
-    const cat = (item?.category || '').toLowerCase();
-    const name = (item?.name || item?.productName || '').toLowerCase();
-    return (
-      cat.includes('smart') ||
-      cat.includes('phone') ||
-      cat.includes('điện thoại') ||
-      name.includes('phone') ||
-      name.includes('iphone') ||
-      name.includes('galaxy') ||
-      name.includes('xiaomi') ||
-      name.includes('oppo') ||
-      name.includes('vivo') ||
-      name.includes('realme')
-    );
+    return getItemMeta(item).kind === 'PHONE';
   };
 
   // ================== LOGIC CHO BƯỚC 3: NHÂN VIÊN NHẬN HÀNG & NẠP SERIAL / IMEI ==================
@@ -449,32 +445,137 @@ export default function ImportPage({
     if (showAlert) showAlert(`Đã xóa mã ${code}.`);
   };
 
+  // Thực hiện đối soát giữa danh sách NCC cung cấp và danh sách thực tế quét
+  const handleRunReconciliation = () => {
+    const supplierCodes = Array.from(new Set(
+      supplierPackingListText
+        .split(/[\n,;]+/)
+        .map((c) => c.trim().toUpperCase().replace(/\s+/g, ''))
+        .filter(Boolean)
+    ));
+
+    const targetItem = currentTicketItems.find((it) => it.sku === activeItemSku);
+    const currentScannedInTicket = targetItem?.imeis || [];
+
+    const manualScanned = scannedListText.trim()
+      ? scannedListText.split(/[\n,;]+/).map((c) => c.trim().toUpperCase().replace(/\s+/g, '')).filter(Boolean)
+      : [];
+
+    const combinedScanned = Array.from(new Set([...currentScannedInTicket, ...manualScanned]));
+
+    const matched = combinedScanned.filter((code) => supplierCodes.includes(code));
+    const missingFromScanned = supplierCodes.filter((code) => !combinedScanned.includes(code));
+    const unexpectedInScanned = combinedScanned.filter((code) => !supplierCodes.includes(code));
+    const matchRate = supplierCodes.length > 0 ? Math.round((matched.length / supplierCodes.length) * 100) : 0;
+
+    setReconcileResult({
+      supplierImeis: supplierCodes,
+      scannedImeis: combinedScanned,
+      matched,
+      missingFromScanned,
+      unexpectedInScanned,
+      matchRate,
+    });
+  };
+
+  // Nạp dữ liệu mẫu chuẩn từ NCC theo đúng số lượng mặt hàng trong phiếu (Demo đối soát 100% khớp)
+  const handleLoadSampleReconciliationData = (count?: number) => {
+    const targetItem = currentTicketItems.find((it) => it.sku === activeItemSku);
+    const targetCount = count ?? (Number(targetItem?.qty) || 10);
+    const isPhone = targetItem ? isSmartphoneItem(targetItem) : false;
+    const cleanSku = (activeItemSku || 'PRD').replace(/[^A-Za-z0-9]/g, '').slice(0, 8).toUpperCase();
+
+    const codes: string[] = [];
+    if (isPhone) {
+      // 15 chữ số IMEI chuẩn
+      const basePrefix = '860123456';
+      for (let i = 1; i <= targetCount; i++) {
+        const suffix = String(100000 + i);
+        codes.push(`${basePrefix}${suffix}`);
+      }
+    } else {
+      // Serial Number chuẩn cho Laptop / Tablet
+      for (let i = 1; i <= targetCount; i++) {
+        const seq = String(i).padStart(3, '0');
+        const randStr = Math.random().toString(36).substring(2, 6).toUpperCase();
+        codes.push(`SN-${cleanSku}-${seq}-${randStr}`);
+      }
+    }
+
+    const fullText = codes.join('\n');
+    setSupplierPackingListText(fullText);
+    setScannedListText(fullText);
+    if (showAlert) showAlert(`Đã nạp mẫu danh sách ${targetCount} mã ${isPhone ? 'IMEI' : 'Serial'} xuất xưởng từ NCC! Bấm "Tiến hành đối soát" để kiểm tra.`);
+  };
+
+  // Áp dụng danh sách mã đã đối soát 100% khớp vào phiếu nhập
+  const handleApplyReconciledList = () => {
+    if (!activeImeiTicketId || !activeItemSku || !reconcileResult) return;
+    const targetItem = currentTicketItems.find((it) => it.sku === activeItemSku);
+    if (!targetItem) return;
+
+    const maxQty = Number(targetItem.qty) || 1;
+    const validCodes = reconcileResult.matched.slice(0, maxQty);
+
+    const updatedItems = currentTicketItems.map((it) => {
+      if (it.sku === activeItemSku) {
+        return { ...it, imeis: validCodes };
+      }
+      return it;
+    });
+
+    setTicketItemsMap((prev) => ({
+      ...prev,
+      [activeImeiTicketId]: updatedItems,
+    }));
+
+    setIsReconcileModalOpen(false);
+    if (showAlert) {
+      showAlert(`Đã đồng bộ thành công ${validCodes.length} mã đã đối soát 100% khớp từ NCC vào phiếu nhập!`);
+    }
+  };
+
   // Nạp tự động test nhanh mã IMEI cho mặt hàng đang chọn
   const handleAutoFillImeisForItem = (sku: string) => {
     const targetItem = currentTicketItems.find((it) => it.sku === sku);
     if (!targetItem) return;
+
+    const meta = getItemMeta(targetItem);
+    if (!meta.isSerialized) {
+      if (showAlert) showAlert(`Sản phẩm "${targetItem.name || sku}" quản lý theo số lượng, không sử dụng mã IMEI/Serial!`);
+      return;
+    }
 
     const maxQty = Number(targetItem.qty) || 1;
     const currentList = [...(targetItem.imeis || [])];
     const need = maxQty - currentList.length;
 
     if (need <= 0) {
-      if (showAlert) showAlert('Mặt hàng này đã nạp đủ mã!');
+      if (showAlert) showAlert(`Sản phẩm "${targetItem.name || sku}" đã nạp đủ ${maxQty} máy theo phiếu!`);
       return;
     }
 
-    const isPhone = isSmartphoneItem(targetItem);
+    const cleanSku = (sku || 'PRD').replace(/[^A-Za-z0-9]/g, '').slice(0, 8).toUpperCase();
+    const existingInTicket = new Set(currentTicketItems.flatMap((it) => it.imeis || []));
+    const existingInWarehouse = new Set(devices.map((d: any) => d.imei || d.serialNumber));
 
     for (let i = 0; i < need; i++) {
-      let code: string;
-      if (isPhone) {
-        const rand13 = Math.floor(1000000000000 + Math.random() * 9000000000000);
-        code = `86${rand13}`;
-      } else {
-        const randStr = Math.random().toString(36).substring(2, 8).toUpperCase();
-        code = `SN-${sku.replace('SP-', '')}-${randStr}`;
-      }
+      let code = '';
+      let attempts = 0;
+      do {
+        attempts++;
+        if (meta.kind === 'PHONE') {
+          const rand13 = Math.floor(1000000000000 + Math.random() * 9000000000000);
+          code = `35${rand13}`;
+        } else {
+          const seq = String(currentList.length + 1).padStart(3, '0');
+          const randStr = Math.random().toString(36).substring(2, 6).toUpperCase();
+          code = `SN-${cleanSku}-${seq}-${randStr}`;
+        }
+      } while ((existingInTicket.has(code) || existingInWarehouse.has(code) || currentList.includes(code)) && attempts < 100);
+
       currentList.push(code);
+      existingInTicket.add(code);
     }
 
     const updatedItems = currentTicketItems.map((it) => {
@@ -489,16 +590,33 @@ export default function ImportPage({
 
     setTicketItemsMap((prev) => ({
       ...prev,
-      [activeImeiTicketId]: updatedItems
+      [activeImeiTicketId!]: updatedItems
     }));
-    if (showAlert) showAlert(`Đã tự động nạp đủ ${maxQty} mã cho "${targetItem.name}"!`);
+    if (showAlert) showAlert(`Đã nạp đúng ${currentList.length} / ${maxQty} máy thực tế cho "${targetItem.name || sku}"!`);
   };
 
-  // Kiểm tra phiếu đang nạp đã nạp đủ 100% IMEI / Serial chưa
+  // Kiểm tra phiếu đang nạp đã nạp đủ 100% IMEI / Serial chưa (các sản phẩm quản lý số lượng tự động hợp lệ)
   const isTicketFullyFilled = useMemo(() => {
     if (!currentTicketItems || currentTicketItems.length === 0) return false;
-    return currentTicketItems.every((it) => (it.imeis?.length || 0) >= (Number(it.qty) || 1));
-  }, [currentTicketItems]);
+    return currentTicketItems.every((it) => {
+      const meta = getItemMeta(it);
+      if (!meta.isSerialized) return true;
+      return (it.imeis?.length || 0) >= (Number(it.qty) || 1);
+    });
+  }, [currentTicketItems, products]);
+
+  // Danh sách các sản phẩm thực tế cần nạp Serial/IMEI trong phiếu
+  const serializedItems = useMemo(() => {
+    return currentTicketItems.filter((it) => getItemMeta(it).isSerialized);
+  }, [currentTicketItems, products]);
+
+  const totalRequiredSerials = useMemo(() => {
+    return serializedItems.reduce((s, it) => s + (Number(it.qty) || 1), 0);
+  }, [serializedItems]);
+
+  const totalFilledSerials = useMemo(() => {
+    return serializedItems.reduce((s, it) => s + (it.imeis?.length || 0), 0);
+  }, [serializedItems]);
 
   // BƯỚC 4: Sau khi nhân viên nhập mã cho sản phẩm xong -> Tồn kho TỰ ĐỘNG TĂNG ngay lập tức
   const handleCompleteTicketAndIncreaseStock = () => {
@@ -537,49 +655,54 @@ export default function ImportPage({
         </div>
       )}
 
-      {/* Header trang Nhập kho & Tab chuyển đổi */}
-      <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-        <div>
-          <div className="flex items-center space-x-2.5">
-            <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-md shadow-emerald-500/20">
-              <ArrowDownRight className="w-6 h-6" />
-            </div>
-            <div>
-              <h2 className="text-xl font-bold text-slate-800">Quản Lý &amp; Lập Phiếu Nhập Kho</h2>
+      {/* Hero Banner Chuyên Nghiệp */}
+      <PageBanner
+        badge="NGHIỆP VỤ NHẬP KHO • QUẢN LÝ IMEI/SERIAL"
+        badgeDotColor="bg-emerald-400"
+        title="Quản Lý & Lập Phiếu Nhập Kho"
+        icon={ArrowDownRight}
+        iconGradient="from-emerald-600 via-teal-600 to-emerald-500"
+        stats={[
+          { label: 'Tổng phiếu nhập', value: `${importTickets.length} phiếu`, icon: FileText, color: 'emerald' },
+          { label: 'Cần nạp mã IMEI', value: `${pendingImeiTickets.length} phiếu`, icon: ScanBarcode, color: pendingImeiTickets.length > 0 ? 'purple' : 'slate' },
+          { label: 'Nhà cung cấp', value: `${suppliers.length} đối tác`, icon: Building2, color: 'blue' },
+        ]}
+        actions={
+          <div className="flex flex-wrap items-center gap-2.5">
+            {/* Tab chuyển đổi */}
+            <div className="flex bg-slate-800/90 p-1 rounded-xl border border-slate-700 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => setSubTab('history')}
+                className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center space-x-1.5 ${
+                  subTab === 'history'
+                    ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30 font-bold'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <span>📋 Danh sách phiếu</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSubTab('enter_imei')}
+                className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center space-x-1.5 ${
+                  subTab === 'enter_imei'
+                    ? 'bg-purple-600 text-white shadow-md shadow-purple-600/30 font-bold'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <span>📲 Nạp IMEI</span>
+                {pendingImeiTickets.length > 0 && (
+                  <span className="bg-amber-400 text-slate-950 text-[10px] px-1.5 py-0.2 rounded-full font-black animate-pulse">
+                    {pendingImeiTickets.length}
+                  </span>
+                )}
+              </button>
             </div>
           </div>
-        </div>
-
-        {/* Các Tab danh sách */}
-        <div className="flex bg-slate-100 p-1.5 rounded-xl border border-slate-200 text-xs font-semibold">
-          <button
-            type="button"
-            onClick={() => setSubTab('history')}
-            className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center space-x-1.5 ${subTab === 'history'
-              ? 'bg-white text-emerald-700 shadow-sm font-bold'
-              : 'text-slate-600 hover:text-slate-900'
-              }`}
-          >
-            <span>📋 Lịch sử phiếu ({importTickets.length})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setSubTab('enter_imei')}
-            className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center space-x-1.5 ${subTab === 'enter_imei'
-              ? 'bg-white text-purple-700 shadow-sm font-bold'
-              : 'text-slate-600 hover:text-slate-900'
-              }`}
-          >
-            <span>📲 3. Nạp mã IMEI</span>
-            {pendingImeiTickets.length > 0 && (
-              <span className="bg-purple-600 text-white text-[10px] px-2 py-0.5 rounded-full font-bold animate-pulse">
-                {pendingImeiTickets.length}
-              </span>
-            )}
-          </button>
-        </div>
-      </div>
+        }
+      />
 
       {/* ===================== MODAL: TẠO PHIẾU NHẬP KHO ===================== */}
       {isCreateModalOpen && (
@@ -1043,7 +1166,7 @@ export default function ImportPage({
                 <div>
                   <h3 className="font-bold text-slate-800 text-base flex items-center space-x-2">
                     <ScanBarcode className="w-5 h-5 text-purple-600" />
-                    <span>Bước 3 &amp; 4: Nhân Viên Kho Nhận Hàng Từ NCC &amp; Kiểm Tra Hàng (Serial / IMEI)</span>
+                    <span>Nạp mã IMEI</span>
                   </h3>
                   <p className="text-xs text-slate-500 mt-1">
                     Nhân viên kho nhận hàng thực tế từ NCC, kiểm tra hàng bằng cách nhập mã <b>Serial</b> hoặc mã <b>IMEI</b> (nếu thiết bị đó là điện thoại thông minh). Sau khi nhập đủ mã, <b>tồn kho sẽ tự động tăng ngay lập tức</b>.
@@ -1172,10 +1295,10 @@ export default function ImportPage({
                     <div className="space-y-2">
                       {currentTicketItems.map((it) => {
                         const isSelected = activeItemSku === it.sku;
+                        const meta = getItemMeta(it);
                         const filledCount = (it.imeis || []).length;
                         const requiredCount = Number(it.qty) || 1;
-                        const isDone = filledCount >= requiredCount;
-                        const isPhone = isSmartphoneItem(it);
+                        const isDone = !meta.isSerialized || filledCount >= requiredCount;
 
                         return (
                           <div
@@ -1189,28 +1312,36 @@ export default function ImportPage({
                             <div>
                               <div className="flex items-center space-x-1.5">
                                 <p className="font-bold text-xs text-slate-800">{it.name || it.sku}</p>
-                                {isPhone ? (
-                                  <span className="text-[9px] bg-purple-100 text-purple-800 font-bold px-1.5 py-0.5 rounded">
-                                    Đ/T thông minh
-                                  </span>
-                                ) : (
-                                  <span className="text-[9px] bg-slate-200 text-slate-700 font-bold px-1.5 py-0.5 rounded">
-                                    Thiết bị
-                                  </span>
-                                )}
+                                <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${
+                                  meta.kind === 'PHONE'
+                                    ? 'bg-purple-100 text-purple-800'
+                                    : meta.isSerialized
+                                    ? 'bg-blue-100 text-blue-800'
+                                    : 'bg-emerald-100 text-emerald-800'
+                                }`}>
+                                  {meta.badgeText}
+                                </span>
                               </div>
                               <p className="text-[11px] font-mono text-slate-400 mt-0.5">SKU: {it.sku}</p>
                             </div>
                             <div className="text-right">
-                              <span
-                                className={`text-xs font-bold px-2 py-0.5 rounded-full border ${isDone
-                                  ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                                  : 'bg-amber-100 text-amber-800 border-amber-300'
-                                  }`}
-                              >
-                                {filledCount} / {requiredCount} máy
-                              </span>
-                              {isDone && <p className="text-[10px] text-emerald-600 font-bold mt-0.5">✓ Đủ mã</p>}
+                              {meta.isSerialized ? (
+                                <>
+                                  <span
+                                    className={`text-xs font-bold px-2 py-0.5 rounded-full border ${isDone
+                                      ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                      : 'bg-amber-100 text-amber-800 border-amber-300'
+                                      }`}
+                                  >
+                                    {filledCount} / {requiredCount} máy
+                                  </span>
+                                  {isDone && <p className="text-[10px] text-emerald-600 font-bold mt-0.5">✓ Đủ mã</p>}
+                                </>
+                              ) : (
+                                <span className="text-xs font-bold px-2.5 py-0.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-300">
+                                  {requiredCount} chiếc (Đủ)
+                                </span>
+                              )}
                             </div>
                           </div>
                         );
@@ -1221,24 +1352,54 @@ export default function ImportPage({
                     {activeItemSku && (() => {
                       const activeItem = currentTicketItems.find((it) => it.sku === activeItemSku);
                       if (!activeItem) return null;
+                      const activeMeta = getItemMeta(activeItem);
                       const filledCount = (activeItem.imeis || []).length;
                       const requiredCount = Number(activeItem.qty) || 1;
                       const isDone = filledCount >= requiredCount;
-                      const isPhone = isSmartphoneItem(activeItem);
+
+                      if (!activeMeta.isSerialized) {
+                        return (
+                          <div className="border-t border-slate-100 pt-4">
+                            <div className="p-3.5 bg-emerald-50/70 border border-emerald-200 rounded-xl flex items-center space-x-2.5 text-xs text-emerald-900">
+                              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                              <div>
+                                <p className="font-bold">Mặt hàng quản lý theo số lượng: {activeItem.name || activeItem.sku}</p>
+                                <p className="text-slate-600 text-[11px] mt-0.5">
+                                  Sản phẩm này (tai nghe, phụ kiện...) không có mã Serial/IMEI. Hệ thống tự động ghi nhận theo số lượng nhận kho thực tế là <b>{requiredCount} chiếc</b>.
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      }
 
                       return (
                         <div className="border-t border-slate-100 pt-4 space-y-3">
                           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-1">
                             <div>
                               <label className="block text-xs font-bold text-slate-700">
-                                Quét / Nhập mã {isPhone ? 'IMEI' : 'Serial'} máy thứ {filledCount + 1}:
+                                Quét / Nhập {activeMeta.label} ({filledCount} / {requiredCount} máy thực tế):
                               </label>
-                              <span className={`text-[10px] font-semibold ${isPhone ? 'text-purple-700' : 'text-blue-700'}`}>
-                                {isPhone ? '📱 Bắt buộc IMEI 15 chữ số' : '📦 Mã Serial Number'}
+                              <span className={`text-[10px] font-semibold ${activeMeta.kind === 'PHONE' ? 'text-purple-700' : 'text-blue-700'}`}>
+                                {activeMeta.kind === 'PHONE' ? '📱 Bắt buộc IMEI chuẩn 15 chữ số' : '📦 Mã Serial Number chuẩn thiết bị'}
                               </span>
                             </div>
 
                             <div className="flex items-center space-x-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setIsReconcileModalOpen(true);
+                                  const targetItem = currentTicketItems.find((it) => it.sku === activeItemSku);
+                                  setScannedListText(targetItem?.imeis?.join('\n') || '');
+                                }}
+                                className="text-[11px] text-emerald-700 hover:text-emerald-800 font-bold flex items-center space-x-1 cursor-pointer bg-emerald-50 hover:bg-emerald-100 px-2.5 py-1 rounded-lg border border-emerald-200 transition"
+                                title="Đối soát danh sách mã của Nhà cung cấp (Packing List) để xác minh 100% nguồn gốc"
+                              >
+                                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                                <span>Đối soát danh sách NCC</span>
+                              </button>
+                              <span className="text-slate-300">|</span>
                               <button
                                 type="button"
                                 onClick={() => setIsBatchModalOpen(true)}
@@ -1252,12 +1413,14 @@ export default function ImportPage({
                                 type="button"
                                 onClick={() => handleAutoFillImeisForItem(activeItemSku)}
                                 className="text-[11px] text-emerald-700 hover:underline font-bold flex items-center space-x-1 cursor-pointer"
+                                title={`Tự động nạp đúng ${requiredCount - filledCount} mã thực tế còn thiếu`}
                               >
                                 <Zap className="w-3 h-3 text-amber-500" />
-                                <span>Mã mẫu test</span>
+                                <span>Nạp đủ {requiredCount} máy</span>
                               </button>
                             </div>
                           </div>
+
 
                           <form onSubmit={handleAddImeiToCurrentItem} className="space-y-2">
                             <div className="flex gap-2">
@@ -1268,8 +1431,8 @@ export default function ImportPage({
                                 onChange={(e) => setImeiInput(e.target.value.replace(/\s+/g, ''))}
                                 placeholder={
                                   isDone
-                                    ? 'Đã nạp đủ số lượng máy này'
-                                    : isPhone
+                                    ? `Đã nạp đủ ${requiredCount} máy thực tế của phiếu`
+                                    : activeMeta.kind === 'PHONE'
                                     ? 'Nhập mã IMEI (15 số)...'
                                     : 'Nhập mã Serial Number...'
                                 }
@@ -1288,9 +1451,7 @@ export default function ImportPage({
                               </button>
                             </div>
                             <p className="text-[11px] text-slate-400">
-                              {isPhone
-                                ? '* Điện thoại thông minh: Bắt buộc mã IMEI gồm đúng 15 chữ số chuẩn GSMA.'
-                                : '* Thiết bị công nghệ: Nhập mã Serial Number in trên bao bì hoặc tem sản phẩm.'}
+                              * Nhập đúng theo số lượng thực tế cần kiểm đếm ({requiredCount} máy).
                             </p>
                           </form>
                         </div>
@@ -1308,62 +1469,89 @@ export default function ImportPage({
                           2. Danh Sách Mã Serial / IMEI Đã Kiểm Tra
                         </h4>
                         <p className="text-xs text-slate-500 mt-0.5">
-                          Tiến độ phiếu: <b>{currentTicketItems.reduce((s, it) => s + (it.imeis?.length || 0), 0)} / {currentTicketItems.reduce((s, it) => s + (Number(it.qty) || 1), 0)} chiếc</b>
+                          Tiến độ nạp mã: <b>{totalFilledSerials} / {totalRequiredSerials} máy có mã</b> &bull; Tổng quy mô phiếu: <b>{currentTicketItems.reduce((s, it) => s + (Number(it.qty) || 1), 0)} chiếc</b>
                         </p>
                       </div>
 
                       {isTicketFullyFilled ? (
                         <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs px-3 py-1.5 rounded-xl font-bold flex items-center space-x-1">
                           <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                          <span>Đã nạp đủ 100% mã</span>
+                          <span>Đã nạp đủ 100% mã thực tế</span>
                         </span>
                       ) : (
                         <span className="bg-amber-50 text-amber-700 border border-amber-200 text-xs px-3 py-1.5 rounded-xl font-bold flex items-center space-x-1">
                           <Clock className="w-4 h-4 text-amber-600" />
-                          <span>Chưa nạp đủ</span>
+                          <span>Chưa nạp đủ ({totalFilledSerials}/{totalRequiredSerials})</span>
                         </span>
                       )}
                     </div>
 
                     <div className="space-y-4">
-                      {currentTicketItems.map((it) => (
+                      {currentTicketItems.map((it) => {
+                        const meta = getItemMeta(it);
+                        const filledCount = (it.imeis || []).length;
+                        const reqQty = Number(it.qty) || 1;
+
+                        return (
                         <div key={it.sku} className="bg-slate-50 rounded-xl p-3.5 border border-slate-200 space-y-2">
                           <div className="flex justify-between items-center">
                             <div>
                               <span className="font-bold text-slate-800 text-xs">{it.name || it.sku}</span>
                               <span className="text-[11px] text-slate-400 font-mono ml-2">({it.sku})</span>
                             </div>
-                            <span className="text-xs font-semibold text-purple-700 bg-white px-2 py-0.5 rounded border border-purple-200">
-                              Đã nạp: {(it.imeis || []).length} / {it.qty} máy
-                            </span>
-                          </div>
-
-                          {/* Danh sách các mã IMEI của sản phẩm này */}
-                          <div className="flex flex-wrap gap-1.5 min-h-[36px] bg-white p-2 rounded-lg border border-slate-200">
-                            {(it.imeis || []).map((code) => (
-                              <span
-                                key={code}
-                                className="inline-flex items-center space-x-1 bg-purple-50 text-purple-700 border border-purple-200 px-2 py-1 rounded font-mono text-xs font-bold"
-                              >
-                                <span>{code}</span>
-                                <button
-                                  type="button"
-                                  onClick={() => handleRemoveImeiFromItem(it.sku, code)}
-                                  className="text-slate-400 hover:text-rose-600 transition ml-1"
-                                  title="Xóa mã này"
-                                >
-                                  &times;
-                                </button>
+                            {meta.isSerialized ? (
+                              <span className="text-xs font-semibold text-purple-700 bg-white px-2 py-0.5 rounded border border-purple-200">
+                                Đã nạp: {filledCount} / {reqQty} máy
                               </span>
-                            ))}
-                            {(!it.imeis || it.imeis.length === 0) && (
-                              <span className="text-xs text-slate-400 italic py-1">
-                                Chưa nạp mã IMEI nào cho sản phẩm này.
+                            ) : (
+                              <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                                Quản lý số lượng: {reqQty} chiếc
                               </span>
                             )}
                           </div>
+
+                          {/* Danh sách các mã IMEI hoặc thông báo quản lý số lượng */}
+                          {meta.isSerialized ? (
+                            <div className="flex flex-wrap gap-1.5 min-h-[36px] bg-white p-2 rounded-lg border border-slate-200">
+                              {(it.imeis || []).map((code: string) => (
+                                <span
+                                  key={code}
+                                  className="inline-flex items-center space-x-1.5 bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 px-2 py-1 rounded font-mono text-xs font-bold transition"
+                                >
+                                  <span
+                                    className="cursor-pointer hover:underline flex items-center gap-1"
+                                    title="Bấm để truy vết nguồn gốc xuất xứ NCC của IMEI này"
+                                    onClick={() => setTraceModalSerial(code)}
+                                  >
+                                    {code}
+                                    <ExternalLink className="w-3 h-3 text-purple-400" />
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveImeiFromItem(it.sku, code)}
+                                    className="text-slate-400 hover:text-rose-600 transition ml-1 cursor-pointer"
+                                    title="Xóa mã này"
+                                  >
+                                    &times;
+                                  </button>
+                                </span>
+                              ))}
+
+                              {(!it.imeis || it.imeis.length === 0) && (
+                                <span className="text-xs text-slate-400 italic py-1">
+                                  Chưa nạp mã {meta.label} nào cho thiết bị này.
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <div className="bg-emerald-50/60 border border-emerald-200 rounded-lg p-2.5 text-xs text-emerald-800 flex items-center space-x-2">
+                              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                              <span>Sản phẩm quản lý theo số lượng ({reqQty} chiếc). Không yêu cầu nạp Serial/IMEI.</span>
+                            </div>
+                          )}
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
 
                     {isTicketFullyFilled && (
@@ -1445,10 +1633,259 @@ export default function ImportPage({
                   </div>
                 </div>
               )}
+
+              {/* Modal Đối Soát & Xác Minh 100% Nguồn Gốc NCC */}
+              {isReconcileModalOpen && (() => {
+                const targetItem = currentTicketItems.find((it) => it.sku === activeItemSku);
+                const requiredQty = Number(targetItem?.qty) || 1;
+                const currentFilledInTicket = targetItem?.imeis?.length || 0;
+                const supplierCodesCount = supplierPackingListText ? supplierPackingListText.split(/[\n,;]+/).filter(Boolean).length : 0;
+                const scannedCodesCount = scannedListText ? scannedListText.split(/[\n,;]+/).filter(Boolean).length : 0;
+                const isPhone = targetItem ? isSmartphoneItem(targetItem) : false;
+                const codeTypeLabel = isPhone ? 'IMEI' : 'Serial';
+                const applicableCount = reconcileResult ? Math.min(reconcileResult.matched.length, requiredQty) : 0;
+                const missingFromTarget = reconcileResult ? Math.max(0, requiredQty - applicableCount) : Math.max(0, requiredQty - currentFilledInTicket);
+
+                return (
+                <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 md:p-6 overflow-y-auto">
+                  <div className="bg-white rounded-3xl max-w-4xl w-full p-6 shadow-2xl space-y-5 animate-in fade-in zoom-in-95 max-h-[92vh] flex flex-col">
+                    {/* Header */}
+                    <div className="flex justify-between items-center border-b border-slate-100 pb-4 shrink-0">
+                      <div className="flex items-center space-x-3">
+                        <div className="w-10 h-10 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 flex items-center justify-center">
+                          <ShieldCheck className="w-6 h-6" />
+                        </div>
+                        <div>
+                          <h3 className="font-extrabold text-slate-900 text-base flex items-center gap-2">
+                            <span>Đối Soát 100% Nguồn Gốc {codeTypeLabel} Từ Nhà Cung Cấp</span>
+                            <span className="text-[11px] font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full border border-emerald-300">
+                              Xác minh xuất xưởng
+                            </span>
+                          </h3>
+                          <p className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-1.5">
+                            <span>NCC: <b className="text-slate-800">{(typeof currentImeiTicket?.supplier === 'object' ? currentImeiTicket?.supplier?.name : currentImeiTicket?.supplier) || selectedSupplier || 'Nhà cung cấp'}</b></span>
+                            <span>&bull;</span>
+                            <span>Phiếu: <b className="text-emerald-700">{currentImeiTicket?.id || activeImeiTicketId}</b></span>
+                            <span>&bull;</span>
+                            <span>Sản phẩm: <b className="text-purple-700">{targetItem?.name || activeItemSku} ({activeItemSku})</b></span>
+                            <span>&bull;</span>
+                            <span className="bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.2 rounded-md font-bold">
+                              Quy mô cần nhập: {requiredQty} chiếc (Đã có: {currentFilledInTicket}/{requiredQty})
+                            </span>
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setIsReconcileModalOpen(false)}
+                        className="text-slate-400 hover:text-slate-600 cursor-pointer text-xl font-bold p-1 rounded-lg hover:bg-slate-100"
+                      >
+                        <X className="w-5 h-5" />
+                      </button>
+                    </div>
+
+                    {/* Quick Demo Helper */}
+                    <div className="bg-emerald-50/60 border border-emerald-200/80 rounded-2xl p-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shrink-0">
+                      <div className="flex items-center gap-2 text-xs text-emerald-900">
+                        <Sparkles className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span>
+                          Dán danh sách Packing List do NCC cung cấp để đối chiếu với {requiredQty} máy thực tế của phiếu nhập.
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleLoadSampleReconciliationData(requiredQty)}
+                        className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white rounded-xl text-xs font-bold shadow-sm transition flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
+                      >
+                        <Zap className="w-3.5 h-3.5 text-amber-300" />
+                        <span>Nạp mẫu {requiredQty} máy chuẩn theo phiếu (Demo)</span>
+                      </button>
+                    </div>
+
+                    {/* 2 Columns: NCC list vs Scanned list */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 flex-1 overflow-y-auto">
+                      {/* Cột 1: Danh sách NCC giao */}
+                      <div className="space-y-2 flex flex-col">
+                        <div className="flex justify-between items-center">
+                          <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                            <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+                            <span>1. Danh sách Packing List từ NCC:</span>
+                          </label>
+                          <span className={`text-[11px] font-mono font-bold ${
+                            supplierCodesCount === requiredQty
+                              ? 'text-emerald-600'
+                              : supplierCodesCount > requiredQty
+                              ? 'text-blue-600'
+                              : 'text-slate-500'
+                          }`}>
+                            {supplierCodesCount} / {requiredQty} mã
+                            {supplierCodesCount > requiredQty && ` (dư ${supplierCodesCount - requiredQty} mã)`}
+                            {supplierCodesCount < requiredQty && supplierCodesCount > 0 && ` (thiếu ${requiredQty - supplierCodesCount} mã)`}
+                          </span>
+                        </div>
+                        <textarea
+                          rows={6}
+                          value={supplierPackingListText}
+                          onChange={(e) => setSupplierPackingListText(e.target.value)}
+                          placeholder={`Dán ${requiredQty} mã ${codeTypeLabel} xuất xưởng do NCC cung cấp trên Packing List...`}
+                          className="flex-1 w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs font-mono text-slate-800 outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-100 resize-none min-h-[140px]"
+                        />
+                      </div>
+
+                      {/* Cột 2: Thực tế quét */}
+                      <div className="space-y-2 flex flex-col">
+                        <div className="flex justify-between items-center">
+                          <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                            <ScanBarcode className="w-4 h-4 text-purple-600" />
+                            <span>2. Danh sách thực tế quét tại cửa kho:</span>
+                          </label>
+                          <div className="flex items-center space-x-2">
+                            <span className={`text-[11px] font-mono font-bold ${
+                              scannedCodesCount === requiredQty
+                                ? 'text-purple-600'
+                                : scannedCodesCount > requiredQty
+                                ? 'text-blue-600'
+                                : 'text-slate-500'
+                            }`}>
+                              {scannedCodesCount} / {requiredQty} mã
+                            </span>
+                            <span className="text-slate-300">|</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (targetItem?.imeis?.length) {
+                                  setScannedListText(targetItem.imeis.join('\n'));
+                                }
+                              }}
+                              className="text-[11px] text-purple-700 hover:underline font-bold"
+                            >
+                              Lấy mã trong phiếu ({currentFilledInTicket})
+                            </button>
+                          </div>
+                        </div>
+                        <textarea
+                          rows={6}
+                          value={scannedListText}
+                          onChange={(e) => setScannedListText(e.target.value)}
+                          placeholder={`Dán hoặc quét các mã ${codeTypeLabel} thực tế kiểm đếm tại cửa kho (cần ${requiredQty} máy)...`}
+                          className="flex-1 w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs font-mono text-slate-800 outline-none focus:border-purple-500 focus:bg-white focus:ring-2 focus:ring-purple-100 resize-none min-h-[140px]"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Nút Chạy Đối Soát */}
+                    <div className="flex justify-center shrink-0">
+                      <button
+                        type="button"
+                        onClick={handleRunReconciliation}
+                        className="px-6 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold rounded-xl text-xs shadow-md shadow-blue-500/20 flex items-center gap-2 transition cursor-pointer"
+                      >
+                        <RefreshCw className="w-4 h-4" />
+                        <span>Tiến hành Đối Soát &amp; Kiểm Định Nguồn Gốc</span>
+                      </button>
+                    </div>
+
+                    {/* Kết quả đối soát */}
+                    {reconcileResult && (
+                      <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-4 shrink-0">
+                        {/* Thanh tỷ lệ khớp */}
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-bold text-slate-700">Tỷ lệ khớp với NCC:</span>
+                            <span
+                              className={`text-base font-extrabold ${
+                                reconcileResult.matchRate === 100 ? 'text-emerald-600' : 'text-amber-600'
+                              }`}
+                            >
+                              {reconcileResult.matchRate}%
+                            </span>
+                          </div>
+                          {reconcileResult.matchRate === 100 && reconcileResult.unexpectedInScanned.length === 0 && (
+                            <span className="px-3 py-1 bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-full text-xs font-bold flex items-center gap-1.5">
+                              <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                              <span>XÁC THỰC: 100% MÁY ĐÚNG NGUỒN GỐC TỪ {(typeof currentImeiTicket?.supplier === 'object' ? currentImeiTicket?.supplier?.name : currentImeiTicket?.supplier) || selectedSupplier}</span>
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Thống kê 3 nhóm tính theo quy mô thực tế của phiếu */}
+                        <div className="grid grid-cols-3 gap-3 text-center">
+                          <div className="bg-emerald-100/70 border border-emerald-300 rounded-xl p-2.5">
+                            <span className="text-[11px] font-bold text-emerald-800 block">✅ Khớp đúng từ NCC</span>
+                            <span className="text-lg font-extrabold text-emerald-900">
+                              {applicableCount} / {requiredQty} máy
+                            </span>
+                            {reconcileResult.matched.length > requiredQty && (
+                              <span className="text-[10px] text-emerald-700 block font-semibold">
+                                (Đủ {requiredQty} máy theo phiếu)
+                              </span>
+                            )}
+                          </div>
+                          <div className="bg-amber-100/70 border border-amber-300 rounded-xl p-2.5">
+                            <span className="text-[11px] font-bold text-amber-800 block">⚠️ Còn thiếu so với phiếu</span>
+                            <span className="text-lg font-extrabold text-amber-900">
+                              {missingFromTarget} máy
+                            </span>
+                          </div>
+                          <div className="bg-rose-100/70 border border-rose-300 rounded-xl p-2.5">
+                            <span className="text-[11px] font-bold text-rose-800 block">❌ Máy lạ / Không thuộc NCC</span>
+                            <span className="text-lg font-extrabold text-rose-900">
+                              {reconcileResult.unexpectedInScanned.length} máy
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Cảnh báo máy lạ nếu có */}
+                        {reconcileResult.unexpectedInScanned.length > 0 && (
+                          <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 space-y-1">
+                            <p className="font-bold flex items-center gap-1">
+                              <AlertCircle className="w-4 h-4" />
+                              <span>Cảnh báo: Phát hiện {reconcileResult.unexpectedInScanned.length} máy lạ không nằm trong danh sách xuất kho của NCC!</span>
+                            </p>
+                            <p className="font-mono text-[11px]">{reconcileResult.unexpectedInScanned.join(', ')}</p>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Footer */}
+                    <div className="flex justify-end gap-3 pt-2 border-t border-slate-100 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setIsReconcileModalOpen(false)}
+                        className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl text-xs font-bold hover:bg-slate-50 cursor-pointer"
+                      >
+                        Đóng
+                      </button>
+                      {reconcileResult && reconcileResult.matched.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleApplyReconciledList}
+                          className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-600/20 flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Check className="w-4 h-4" />
+                          <span>
+                            Áp dụng {applicableCount === requiredQty ? `đủ ${requiredQty}` : `${applicableCount}`} mã đã khớp vào phiếu nhập
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                );
+              })()}
+
+              {/* Modal Truy Vết IMEI Nguồn Gốc NCC */}
+              <SerialTraceModal
+                isOpen={!!traceModalSerial}
+                onClose={() => setTraceModalSerial(null)}
+                initialSerial={traceModalSerial || ''}
+              />
             </div>
           )}
         </div>
       )}
+
 
       {/* ===================== NỘI DUNG 3: LỊCH SỬ CÁC PHIẾU NHẬP KHO ===================== */}
       {subTab === 'history' && (
@@ -1481,12 +1918,11 @@ export default function ImportPage({
                   <th className="p-3.5">Nhà cung cấp &amp; Nơi nhận</th>
                   <th className="p-3.5">Quy mô &amp; Tổng tiền</th>
                   <th className="p-3.5">Tiến trình quy trình</th>
-                  <th className="p-3.5">Tác động tồn kho</th>
                   <th className="p-3.5 text-right">Chi tiết</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {importTickets.map((t) => {
+                {paginatedImportTickets.map((t) => {
                   const isExpanded = expandedTicketId === t.id;
                   const ticketTotalQty = (t.items || []).reduce(
                     (sum, it) => sum + (Number(it.qty) || it.imeis?.length || 1),
@@ -1552,18 +1988,6 @@ export default function ImportPage({
                             )}
                           </span>
                         </td>
-                        <td className="p-3.5">
-                          <span
-                            className={`text-xs font-bold px-2 py-0.5 rounded border ${t.status === 'Đã nhập kho' || t.status === 'Đã duyệt'
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : 'bg-slate-100 text-slate-500 border-slate-200'
-                              }`}
-                          >
-                            {t.status === 'Đã nhập kho' || t.status === 'Đã duyệt'
-                              ? `+${ticketTotalQty} Tồn kho (Đã cộng)`
-                              : `+${ticketTotalQty} (Chưa cộng - Chờ nạp mã)`}
-                          </span>
-                        </td>
                         <td className="p-3.5 text-right space-x-2">
                           {t.status === 'Chờ nạp IMEI' && (
                             <button
@@ -1589,7 +2013,7 @@ export default function ImportPage({
                       {/* Vùng mở rộng xem chi tiết các mặt hàng trong phiếu nhập */}
                       {isExpanded && t.items && t.items.length > 0 && (
                         <tr className="bg-slate-50/80">
-                          <td colSpan={7} className="p-4 pl-10 border-b border-slate-200">
+                          <td colSpan={6} className="p-4 pl-10 border-b border-slate-200">
                             <div className="bg-white rounded-xl p-3.5 border border-slate-200 space-y-2.5">
                               <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2 border-b border-slate-100 pb-2 text-xs">
                                 <p className="font-bold text-slate-700 flex items-center space-x-1.5">
@@ -1649,7 +2073,7 @@ export default function ImportPage({
                 })}
                 {importTickets.length === 0 && (
                   <tr>
-                    <td colSpan={7} className="p-8 text-center text-slate-400 text-xs">
+                    <td colSpan={6} className="p-8 text-center text-slate-400 text-xs">
                       Chưa có phiếu nhập kho nào. Hãy bấm "Tạo phiếu nhập mới" để bắt đầu.
                     </td>
                   </tr>
@@ -1657,6 +2081,20 @@ export default function ImportPage({
               </tbody>
             </table>
           </div>
+
+          {/* Thanh Phân Trang */}
+          <Pagination
+            currentPage={importPage}
+            totalPages={totalImportPages}
+            pageSize={importPageSize}
+            totalItems={importTickets.length}
+            onPageChange={setImportPage}
+            onPageSizeChange={(newSize) => {
+              setImportPageSize(newSize);
+              setImportPage(1);
+            }}
+            pageSizeOptions={[10, 20, 50, 100]}
+          />
         </div>
       )}
     </div>

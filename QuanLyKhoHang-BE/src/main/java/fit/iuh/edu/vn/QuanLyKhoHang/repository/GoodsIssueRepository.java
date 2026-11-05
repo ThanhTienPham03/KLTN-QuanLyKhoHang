@@ -30,4 +30,10 @@ public interface GoodsIssueRepository extends JpaRepository<GoodsIssue, Long> {
 
     @Query("SELECT COUNT(i) FROM GoodsIssue i WHERE i.issueDate >= :startOfDay AND i.issueDate < :endOfDay")
     long countByDate(@Param("startOfDay") LocalDateTime startOfDay, @Param("endOfDay") LocalDateTime endOfDay);
+
+    @Query("SELECT COUNT(i) FROM GoodsIssue i WHERE i.status = :status")
+    long countByStatus(@Param("status") ReceiptStatus status);
+
+    @Query("SELECT COALESCE(SUM(d.lineTotal), 0) FROM GoodsIssue i JOIN i.details d WHERE i.status = :status")
+    java.math.BigDecimal sumLineTotalByStatus(@Param("status") ReceiptStatus status);
 }

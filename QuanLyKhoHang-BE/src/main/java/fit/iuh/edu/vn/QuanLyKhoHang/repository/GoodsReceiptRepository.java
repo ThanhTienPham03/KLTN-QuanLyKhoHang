@@ -31,4 +31,13 @@ public interface GoodsReceiptRepository extends JpaRepository<GoodsReceipt, Long
 
     @Query("SELECT COUNT(r) FROM GoodsReceipt r WHERE r.receiptDate >= :startOfDay AND r.receiptDate < :endOfDay")
     long countByDate(@Param("startOfDay") LocalDateTime startOfDay, @Param("endOfDay") LocalDateTime endOfDay);
+
+    @Query("SELECT COUNT(r) FROM GoodsReceipt r WHERE r.status = :status")
+    long countByStatus(@Param("status") ReceiptStatus status);
+
+    @Query("SELECT COALESCE(SUM(d.lineTotal), 0) FROM GoodsReceipt r JOIN r.details d WHERE r.status = :status")
+    java.math.BigDecimal sumLineTotalByStatus(@Param("status") ReceiptStatus status);
+
+    @Query("SELECT COUNT(r) FROM GoodsReceipt r WHERE r.status IN :statuses")
+    long countByStatusIn(@Param("statuses") java.util.Collection<ReceiptStatus> statuses);
 }

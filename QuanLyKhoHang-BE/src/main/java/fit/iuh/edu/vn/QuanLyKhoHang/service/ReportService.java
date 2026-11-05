@@ -34,39 +34,28 @@ public class ReportService {
         this.employeeRepository = employeeRepository;
     }
 
+    /**
+     * Tính toán Dashboard Stats hoàn toàn qua DB-level aggregate queries.
+     * Tránh load toàn bộ entity vào memory chỉ để đếm/tính tổng (N+1 anti-pattern).
+     */
     public DashboardStatsDTO getDashboardStats() {
         long totalProducts = productRepository.count();
-        long lowStockCount = productRepository.findLowStockProducts(10).size();
-        long pendingReceipts = goodsReceiptRepository.findByStatusOrderByReceiptDateDesc(ReceiptStatus.CHO_DUYET).size()
-                + goodsReceiptRepository.findByStatusOrderByReceiptDateDesc(ReceiptStatus.CHO_NHAP_IMEI).size();
-        long pendingIssues = goodsIssueRepository.findByStatusOrderByIssueDateDesc(ReceiptStatus.CHO_DUYET).size();
+        long lowStockCount = productRepository.countByStockLessThanEqualAndActiveTrue(10);
+
+        // COUNT trực tiếp trong DB — không tải list entity về Java
+        long pendingReceipts = goodsReceiptRepository.countByStatusIn(
+                List.of(ReceiptStatus.CHO_DUYET, ReceiptStatus.CHO_NHAP_IMEI));
+        long pendingIssues = goodsIssueRepository.countByStatus(ReceiptStatus.CHO_DUYET);
+
         long totalSuppliers = supplierRepository.count();
         long totalEmployees = employeeRepository.count();
 
-        List<GoodsReceipt> confirmedReceipts = goodsReceiptRepository.findByStatusOrderByReceiptDateDesc(ReceiptStatus.DA_DUYET);
-        List<GoodsIssue> confirmedIssues = goodsIssueRepository.findByStatusOrderByIssueDateDesc(ReceiptStatus.DA_DUYET);
+        long monthImportCount = goodsReceiptRepository.countByStatus(ReceiptStatus.DA_DUYET);
+        long monthExportCount = goodsIssueRepository.countByStatus(ReceiptStatus.DA_DUYET);
 
-        BigDecimal monthImportTotal = BigDecimal.ZERO;
-        for (GoodsReceipt r : confirmedReceipts) {
-            if (r.getDetails() != null) {
-                for (GoodsReceiptDetail d : r.getDetails()) {
-                    if (d.getLineTotal() != null) {
-                        monthImportTotal = monthImportTotal.add(d.getLineTotal());
-                    }
-                }
-            }
-        }
-
-        BigDecimal monthExportTotal = BigDecimal.ZERO;
-        for (GoodsIssue i : confirmedIssues) {
-            if (i.getDetails() != null) {
-                for (GoodsIssueDetail d : i.getDetails()) {
-                    if (d.getLineTotal() != null) {
-                        monthExportTotal = monthExportTotal.add(d.getLineTotal());
-                    }
-                }
-            }
-        }
+        // SUM aggregate trực tiếp trong DB
+        BigDecimal monthImportTotal = goodsReceiptRepository.sumLineTotalByStatus(ReceiptStatus.DA_DUYET);
+        BigDecimal monthExportTotal = goodsIssueRepository.sumLineTotalByStatus(ReceiptStatus.DA_DUYET);
 
         return DashboardStatsDTO.builder()
                 .totalProducts(totalProducts)
@@ -74,10 +63,10 @@ public class ReportService {
                 .pendingApprovalCount(pendingReceipts + pendingIssues)
                 .totalSuppliers(totalSuppliers)
                 .totalUsers(totalEmployees)
-                .monthImportTotal(monthImportTotal)
-                .monthExportTotal(monthExportTotal)
-                .monthImportCount(confirmedReceipts.size())
-                .monthExportCount(confirmedIssues.size())
+                .monthImportTotal(monthImportTotal != null ? monthImportTotal : BigDecimal.ZERO)
+                .monthExportTotal(monthExportTotal != null ? monthExportTotal : BigDecimal.ZERO)
+                .monthImportCount((int) monthImportCount)
+                .monthExportCount((int) monthExportCount)
                 .build();
     }
 

@@ -280,19 +280,24 @@ public class GoodsReceiptService {
 
         Employee recordEmployee = (approver != null) ? approver : receipt.getCreatedBy();
 
+        List<ProductSerial> serialsToUpdate = new ArrayList<>();
+        List<InventoryTransaction> transactionsToSave = new ArrayList<>();
+
         for (GoodsReceiptDetail detail : receipt.getDetails()) {
             Product product = detail.getProduct();
             // Tăng số lượng tồn kho nguyên tử chống Race Condition
             productRepository.increaseStock(product.getId(), detail.getQuantity());
             product.setStock(product.getStock() + detail.getQuantity());
+            product.setUpdatedAt(java.time.LocalDateTime.now());
+            productRepository.save(product);
 
             // Cập nhật trạng thái Serials sang IN_STOCK
             for (ProductSerial ps : detail.getSerials()) {
                 ps.setStatus(ImeiStatus.IN_STOCK);
-                productSerialRepository.save(ps);
+                serialsToUpdate.add(ps);
 
                 // Ghi nhận Thẻ kho cho từng Serial
-                InventoryTransaction itSerial = InventoryTransaction.builder()
+                transactionsToSave.add(InventoryTransaction.builder()
                         .product(product)
                         .employee(recordEmployee)
                         .receiptDetail(detail)
@@ -301,13 +306,12 @@ public class GoodsReceiptService {
                         .quantityChange(1)
                         .transactionDate(LocalDateTime.now())
                         .referenceCode(receipt.getReceiptCode())
-                        .build();
-                inventoryTransactionRepository.save(itSerial);
+                        .build());
             }
 
             // Nếu sản phẩm quản lý theo số lượng thông thường (không quản lý Serial riêng lẻ)
             if (product.getTrackingType() == TrackingType.QUANTITY) {
-                InventoryTransaction itQty = InventoryTransaction.builder()
+                transactionsToSave.add(InventoryTransaction.builder()
                         .product(product)
                         .employee(recordEmployee)
                         .receiptDetail(detail)
@@ -315,10 +319,13 @@ public class GoodsReceiptService {
                         .quantityChange(detail.getQuantity())
                         .transactionDate(LocalDateTime.now())
                         .referenceCode(receipt.getReceiptCode())
-                        .build();
-                inventoryTransactionRepository.save(itQty);
+                        .build());
             }
         }
+
+        // Batch save — một lần duy nhất thay vì N lần trong vòng lặp
+        productSerialRepository.saveAll(serialsToUpdate);
+        inventoryTransactionRepository.saveAll(transactionsToSave);
 
         GoodsReceipt saved = goodsReceiptRepository.save(receipt);
         return mapToResponse(saved);

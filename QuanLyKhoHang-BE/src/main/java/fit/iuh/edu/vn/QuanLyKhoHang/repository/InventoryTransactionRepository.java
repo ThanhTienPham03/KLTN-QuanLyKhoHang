@@ -13,8 +13,19 @@ import java.util.List;
 @Repository
 public interface InventoryTransactionRepository extends JpaRepository<InventoryTransaction, Long> {
 
-    List<InventoryTransaction> findByProductIdOrderByTransactionDateDesc(Long productId);
+    @Query("SELECT it FROM InventoryTransaction it " +
+           "LEFT JOIN FETCH it.product " +
+           "LEFT JOIN FETCH it.employee " +
+           "LEFT JOIN FETCH it.serial " +
+           "WHERE it.product.id = :productId " +
+           "ORDER BY it.transactionDate DESC")
+    List<InventoryTransaction> findByProductIdOrderByTransactionDateDesc(@Param("productId") Long productId);
 
+    @Query("SELECT it FROM InventoryTransaction it " +
+           "LEFT JOIN FETCH it.product " +
+           "LEFT JOIN FETCH it.employee " +
+           "LEFT JOIN FETCH it.serial " +
+           "ORDER BY it.transactionDate DESC")
     List<InventoryTransaction> findAllByOrderByTransactionDateDesc();
 
     List<InventoryTransaction> findByReferenceCode(String referenceCode);
@@ -40,4 +51,10 @@ public interface InventoryTransactionRepository extends JpaRepository<InventoryT
             @Param("startDate") LocalDateTime startDate,
             @Param("endDate") LocalDateTime endDate
     );
+
+    @Query("SELECT it FROM InventoryTransaction it " +
+           "LEFT JOIN FETCH it.employee " +
+           "WHERE it.serial.id = :serialId " +
+           "ORDER BY it.transactionDate ASC")
+    List<InventoryTransaction> findBySerialIdOrderByDate(@Param("serialId") Long serialId);
 }

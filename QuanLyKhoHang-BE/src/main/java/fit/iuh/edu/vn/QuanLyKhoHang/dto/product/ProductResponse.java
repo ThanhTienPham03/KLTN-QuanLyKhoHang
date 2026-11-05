@@ -23,4 +23,6 @@ public class ProductResponse {
     private String description;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    private boolean hasTransactions;
+    private boolean canDelete;
 }

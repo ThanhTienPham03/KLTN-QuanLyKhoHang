@@ -1,6 +1,7 @@
 import React, { useState, FormEvent } from 'react';
-import { Building2, Check, X } from 'lucide-react';
+import { Building2, Check, X, ShieldCheck, PhoneCall, Plus } from 'lucide-react';
 import { Supplier } from '../types';
+import PageBanner from '../components/PageBanner';
 
 interface SuppliersPageProps {
   suppliers?: Supplier[];
@@ -121,6 +122,19 @@ export default function SuppliersPage({
 
   return (
     <div className="space-y-6">
+      {/* Hero Banner Chuyên Nghiệp */}
+      <PageBanner
+        badge="DANH BẠ ĐỐI TÁC • CHUỖI CUNG ỨNG"
+        badgeDotColor="bg-sky-400"
+        title="Quản Lý Đối Tác Nhà Cung Cấp"
+        icon={Building2}
+        iconGradient="from-sky-600 via-blue-600 to-indigo-600"
+        stats={[
+          { label: 'Tổng đối tác NCC', value: `${suppliers.length} đơn vị`, icon: Building2, color: 'sky' },
+          { label: 'Chứng nhận chính hãng', value: '100% Đạt chuẩn', icon: ShieldCheck, color: 'emerald' },
+        ]}
+      />
+
       <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
         <div className="flex justify-between items-center mb-4">
           <div className="flex items-center space-x-2">

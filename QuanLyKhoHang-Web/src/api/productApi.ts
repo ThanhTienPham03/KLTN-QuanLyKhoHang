@@ -36,4 +36,8 @@ export const productApi = {
   updateStatus: async (id: number | string, status: string): Promise<Product> => {
     return api.patch<Product>(`/products/${id}/status?status=${status}`);
   },
+
+  delete: async (id: number | string): Promise<void> => {
+    return api.delete<void>(`/products/${id}`);
+  },
 };

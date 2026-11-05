@@ -11,8 +11,13 @@ import {
   Layers,
   Download,
   X,
+  Zap,
+  CheckCircle2,
 } from 'lucide-react';
-import { Product, DeviceItem, Receipt, User } from '../types';
+import { Product, DeviceItem, Receipt, User, getProductTrackingMeta } from '../types';
+import { useApp } from '../context/AppContext';
+import { serialApi } from '../api/serialApi';
+import Pagination from '../components/Pagination';
 
 interface InventoryPageProps {
   products?: Product[];
@@ -34,6 +39,8 @@ export default function InventoryPage({
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [stockStatusFilter, setStockStatusFilter] = useState<string>('ALL'); // ALL | OUT_OF_STOCK | LOW_STOCK | IN_STOCK
   const [sortBy, setSortBy] = useState<string>('STOCK_DESC'); // STOCK_DESC | STOCK_ASC | NAME_ASC
+  const { devices: appDevices, setDevices } = useApp();
+  const activeDevices = devices && devices.length > 0 ? devices : appDevices;
 
   // State cho Modal xem danh sách IMEI/Serial của 1 sản phẩm
   const [selectedProductForImei, setSelectedProductForImei] = useState<any>(null);
@@ -46,7 +53,7 @@ export default function InventoryPage({
         const stock = Number(p.stock || p.currentStock) || 0;
         const pSku = p.sku || p.productCode || '';
         // Đếm số lượng thiết bị có mã IMEI trong hệ thống thuộc SKU này
-        const matchedDevices = devices.filter((d) => (d.productCode || (d as any).sku) === pSku);
+        const matchedDevices = activeDevices.filter((d) => ((d.productCode || (d as any).sku) === pSku) && (d.status || 'Trong kho') === 'Trong kho');
         const imeiCount = matchedDevices.length;
 
         // Trạng thái tồn
@@ -152,37 +159,64 @@ export default function InventoryPage({
     return list.filter((d: any) => d.imei?.toLowerCase().includes(imeiSearch.trim().toLowerCase()));
   }, [selectedProductForImei, imeiSearch]);
 
+  // ─── Phân trang (Pagination) ─────────────────────────────────────────
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(10);
+
+  // Reset về trang 1 khi thay đổi điều kiện lọc hoặc sắp xếp
+  React.useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, categoryFilter, stockStatusFilter, sortBy]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredReport.length / pageSize));
+
+  const paginatedReport = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredReport.slice(start, start + pageSize);
+  }, [filteredReport, currentPage, pageSize]);
+
   return (
-    <div className="space-y-6 animate-in fade-in duration-150">
-      {/* HEADER BÁO CÁO */}
-      <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+    <div className="space-y-5 animate-in fade-in duration-150">
+      {/* Header Chuyên Nghiệp Dành Cho Báo Cáo Tồn Kho */}
+      <div className="bg-white p-5 md:p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div className="flex items-center space-x-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-lg shadow-indigo-600/20 shrink-0">
+          <div className="w-12 h-12 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-600 flex items-center justify-center shadow-xs shrink-0">
             <Boxes className="w-6 h-6" />
           </div>
           <div>
-            <h2 className="text-xl font-bold text-slate-800">Báo Cáo Tồn Kho Hàng Hóa</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Theo dõi định mức tồn kho, quản lý mã Serial/IMEI thực tế và lên kế hoạch luân chuyển hàng hóa.
+            <div className="flex items-center space-x-2">
+              <h2 className="text-xl font-extrabold text-slate-800 tracking-tight">Báo Cáo Chi Tiết Tồn Kho</h2>
+              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                {products.length} mã SKU
+              </span>
+              {lowStockCount > 0 && (
+                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+                  {lowStockCount} SP dưới định mức
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-slate-500 mt-1">
+              Số liệu thời gian thực • Tổng tồn toàn kho: <b className="text-slate-800 font-mono">{totalStock.toLocaleString('vi-VN')} chiếc</b> ({totalImeisRegistered} thiết bị đã nạp mã IMEI)
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        {/* Cụm Nút Xuất File Báo Cáo & Thao Tác */}
+        <div className="flex flex-wrap items-center gap-2.5 self-start md:self-center">
           <button
             type="button"
             onClick={handleExportCSV}
-            className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-md shadow-emerald-600/20 transition-all flex items-center space-x-1.5 cursor-pointer active:scale-95"
-            title="Tải bảng báo cáo định dạng Excel/CSV"
+            className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-semibold shadow-md shadow-emerald-600/20 transition-all flex items-center space-x-2 cursor-pointer active:scale-95"
+            title="Tải bảng báo cáo tồn kho định dạng Excel / CSV"
           >
             <Download className="w-4 h-4" />
-            <span>Xuất Excel / CSV</span>
+            <span>Xuất Báo Cáo Excel</span>
           </button>
 
           <button
             type="button"
-            onClick={() => showAlert && showAlert('Đã gửi lệnh in Báo cáo tồn kho ra máy in văn phòng!')}
-            className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold border border-slate-200 transition-all flex items-center space-x-1.5 cursor-pointer"
+            onClick={() => showAlert && showAlert('Đã gửi lệnh in Báo cáo tồn kho ra máy in!')}
+            className="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold border border-slate-200 transition-all flex items-center space-x-1.5 cursor-pointer"
           >
             <FileText className="w-4 h-4 text-slate-500" />
             <span>In báo cáo</span>
@@ -192,69 +226,12 @@ export default function InventoryPage({
             <button
               type="button"
               onClick={() => goTo('import')}
-              className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-md shadow-blue-600/20 transition-all flex items-center space-x-1.5 cursor-pointer active:scale-95"
+              className="px-3.5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold shadow-md shadow-blue-600/20 transition-all flex items-center space-x-1.5 cursor-pointer active:scale-95"
             >
               <ArrowDownRight className="w-4 h-4" />
-              <span>Lập phiếu nhập</span>
+              <span>+ Nhập kho</span>
             </button>
           )}
-        </div>
-      </div>
-
-      {/* 4 THẺ CHỈ SỐ KPI TỒN KHO */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Tổng thiết bị tồn kho</p>
-            <h3 className="text-2xl font-bold text-slate-800 mt-1">{totalStock} chiếc</h3>
-            <p className="text-[11px] text-emerald-600 font-semibold mt-1 flex items-center">
-              <TrendingUp className="w-3.5 h-3.5 mr-1" /> Cập nhật tức thời
-            </p>
-          </div>
-          <div className="w-11 h-11 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center shrink-0">
-            <Package className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Mặt hàng quản lý</p>
-            <h3 className="text-2xl font-bold text-slate-800 mt-1">{totalSkus} mã SKU</h3>
-            <p className="text-[11px] text-indigo-600 font-semibold mt-1">
-              Đầy đủ danh mục thiết bị
-            </p>
-          </div>
-          <div className="w-11 h-11 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center shrink-0">
-            <Layers className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Cảnh báo sắp hết</p>
-            <h3 className={`text-2xl font-bold mt-1 ${lowStockCount > 0 ? 'text-amber-600' : 'text-slate-800'}`}>
-              {lowStockCount} sản phẩm
-            </h3>
-            <p className="text-[11px] text-amber-600 font-semibold mt-1 flex items-center">
-              <AlertTriangle className="w-3.5 h-3.5 mr-1" /> Định mức &le; 10 chiếc
-            </p>
-          </div>
-          <div className="w-11 h-11 bg-amber-50 text-amber-600 rounded-2xl flex items-center justify-center shrink-0">
-            <AlertTriangle className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Định danh IMEI / Serial</p>
-            <h3 className="text-2xl font-bold text-slate-800 mt-1">{totalImeisRegistered} máy</h3>
-            <p className="text-[11px] text-cyan-600 font-semibold mt-1 flex items-center">
-              <ScanBarcode className="w-3.5 h-3.5 mr-1" /> Đã nạp mã vào kho
-            </p>
-          </div>
-          <div className="w-11 h-11 bg-cyan-50 text-cyan-600 rounded-2xl flex items-center justify-center shrink-0">
-            <ScanBarcode className="w-5 h-5" />
-          </div>
         </div>
       </div>
 
@@ -346,9 +323,11 @@ export default function InventoryPage({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 text-xs">
-              {filteredReport.map((p, idx) => (
+              {paginatedReport.map((p, idx) => (
                 <tr key={p.sku} className="hover:bg-slate-50/80 transition-colors">
-                  <td className="p-4 text-center text-slate-400 font-mono font-medium">{idx + 1}</td>
+                  <td className="p-4 text-center text-slate-400 font-mono font-medium">
+                    {(currentPage - 1) * pageSize + idx + 1}
+                  </td>
                   <td className="p-4 font-mono font-bold text-blue-600">{p.sku}</td>
                   <td className="p-4">
                     <p className="font-bold text-slate-800 text-xs">{p.name || p.productName}</p>
@@ -374,19 +353,51 @@ export default function InventoryPage({
                     </span>
                   </td>
                   <td className="p-4 text-center">
-                    {p.imeiCount > 0 ? (
-                      <button
-                        type="button"
-                        onClick={() => setSelectedProductForImei(p)}
-                        className="inline-flex items-center space-x-1 px-2.5 py-1 bg-cyan-50 hover:bg-cyan-100 text-cyan-800 border border-cyan-200 rounded-lg text-xs font-bold transition cursor-pointer"
-                        title="Bấm để xem danh sách mã IMEI đã nạp"
-                      >
-                        <ScanBarcode className="w-3.5 h-3.5 text-cyan-600" />
-                        <span>{p.imeiCount} mã</span>
-                      </button>
-                    ) : (
-                      <span className="text-slate-400 italic text-[11px]">Chưa nạp</span>
-                    )}
+                    {(() => {
+                      const meta = getProductTrackingMeta(p);
+                      if (!meta.isSerialized) {
+                        return <span className="text-slate-400 text-[11px] font-medium">Không dùng IMEI</span>;
+                      }
+
+                      const missing = Math.max(0, p.stock - p.imeiCount);
+                      if (missing > 0 && p.stock > 0) {
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedProductForImei(p)}
+                            className="inline-flex items-center space-x-1.5 px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-lg text-xs font-bold transition cursor-pointer"
+                            title="Bấm để nạp bổ sung mã còn thiếu vào kho"
+                          >
+                            <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
+                            <span>{p.imeiCount}/{p.stock} (Thiếu {missing})</span>
+                          </button>
+                        );
+                      }
+
+                      if (p.imeiCount > 0) {
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedProductForImei(p)}
+                            className="inline-flex items-center space-x-1 px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-lg text-xs font-bold transition cursor-pointer"
+                            title="Đủ mã IMEI - Bấm để xem danh sách"
+                          >
+                            <ScanBarcode className="w-3.5 h-3.5 text-emerald-600" />
+                            <span>{p.imeiCount} mã (Đủ)</span>
+                          </button>
+                        );
+                      }
+
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedProductForImei(p)}
+                          className="inline-flex items-center space-x-1 px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 rounded-lg text-xs font-bold transition cursor-pointer"
+                        >
+                          <span>Thiếu mã ({p.stock})</span>
+                        </button>
+                      );
+                    })()}
                   </td>
                   <td className="p-4 text-right">
                     <div className="inline-flex items-center space-x-1.5">
@@ -418,6 +429,20 @@ export default function InventoryPage({
             </tbody>
           </table>
         </div>
+
+        {/* Thanh Phân Trang */}
+        <Pagination
+          currentPage={currentPage}
+          totalPages={totalPages}
+          pageSize={pageSize}
+          totalItems={filteredReport.length}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={(newSize) => {
+            setPageSize(newSize);
+            setCurrentPage(1);
+          }}
+          pageSizeOptions={[10, 20, 50, 100]}
+        />
       </div>
 
       {/* MODAL: XEM DANH SÁCH MÃ IMEI/SERIAL CỦA MẶT HÀNG */}
@@ -487,7 +512,7 @@ export default function InventoryPage({
             </div>
 
             <div className="border-t border-slate-100 pt-3 flex justify-between items-center text-xs text-slate-500">
-              <span>Tổng số mã: <b>{selectedProductForImei.imeiCount}</b> máy</span>
+              <span>Tổng số mã trong kho: <b>{selectedProductForImei.imeiCount}</b> / {Number(selectedProductForImei.stock || (selectedProductForImei as any).currentStock) || 0} máy</span>
               <button
                 type="button"
                 onClick={() => {

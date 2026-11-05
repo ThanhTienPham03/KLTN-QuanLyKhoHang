@@ -4,6 +4,8 @@ import fit.iuh.edu.vn.QuanLyKhoHang.dto.common.ApiResponse;
 import fit.iuh.edu.vn.QuanLyKhoHang.entity.Employee;
 import fit.iuh.edu.vn.QuanLyKhoHang.entity.MonthlyClosing;
 import fit.iuh.edu.vn.QuanLyKhoHang.service.MonthlyClosingService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -12,6 +14,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.Map;
 
+@Tag(name = "8. Chốt sổ Kỳ kế toán (Monthly Closing)", description = "Chốt số liệu tồn kho cuối kỳ, tính toán tồn đầu/cuối và ngăn chặn sửa chứng từ quá hạn")
 @RestController
 @RequestMapping("/monthly-closings")
 public class MonthlyClosingController {
@@ -22,12 +25,14 @@ public class MonthlyClosingController {
         this.monthlyClosingService = monthlyClosingService;
     }
 
+    @Operation(summary = "Lấy danh sách các kỳ chốt sổ kho")
     @GetMapping
     public ResponseEntity<ApiResponse<List<MonthlyClosing>>> getAllClosings() {
         List<MonthlyClosing> list = monthlyClosingService.getAllClosings();
         return ResponseEntity.ok(ApiResponse.success("Lấy danh sách chốt sổ thành công", list));
     }
 
+    @Operation(summary = "Lấy thông tin chốt sổ theo Năm và Tháng")
     @GetMapping("/{year}/{month}")
     public ResponseEntity<ApiResponse<MonthlyClosing>> getClosing(
             @PathVariable Integer year,
@@ -37,6 +42,7 @@ public class MonthlyClosingController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
+    @Operation(summary = "Thực hiện khóa sổ và chốt số liệu kỳ kho (Quản lý kho)")
     @PostMapping("/{year}/{month}")
     @PreAuthorize("hasRole('QUAN_LY_KHO')")
     public ResponseEntity<ApiResponse<MonthlyClosing>> closeMonth(

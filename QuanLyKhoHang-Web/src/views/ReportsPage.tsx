@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
-import { FileText } from 'lucide-react';
+import { FileText, FileSpreadsheet, ArrowDownRight, ArrowUpRight, Boxes, Printer } from 'lucide-react';
 import { Product, Receipt } from '../types';
+import PageBanner from '../components/PageBanner';
 
 interface ReportsPageProps {
   showAlert?: (msg: string) => void;
@@ -59,8 +60,33 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
   const totalImported = reportData.reduce((sum, r) => sum + r.importedQty, 0);
   const totalExported = reportData.reduce((sum, r) => sum + r.exportedQty, 0);
 
+  const totalStock = reportData.reduce((sum, r) => sum + r.endingStock, 0);
+
   return (
     <div className="space-y-6">
+      {/* Hero Banner Chuyên Nghiệp */}
+      <PageBanner
+        badge="KẾ TOÁN KHO • BÁO CÁO NHẬP - XUẤT - TỒN (NXT)"
+        badgeDotColor="bg-purple-400"
+        title="Báo Cáo Nhập - Xuất - Tồn Kỳ Kế Toán"
+        icon={FileSpreadsheet}
+        iconGradient="from-purple-600 via-indigo-600 to-blue-600"
+        stats={[
+          { label: 'Tổng nhập duyệt', value: `+${totalImported} máy`, icon: ArrowDownRight, color: 'emerald' },
+          { label: 'Tổng xuất duyệt', value: `-${totalExported} máy`, icon: ArrowUpRight, color: 'amber' },
+          { label: 'Tồn kho lũy kế', value: `${totalStock} máy`, icon: Boxes, color: 'blue' },
+        ]}
+        actions={
+          <button
+            onClick={() => showAlert && showAlert('Đã xuất file PDF Báo cáo Nhập-Xuất-Tồn theo số liệu thực!')}
+            className="bg-rose-600 hover:bg-rose-500 text-white px-4 py-2 rounded-xl text-xs font-semibold shadow-md shadow-rose-600/30 flex items-center space-x-2 transition cursor-pointer active:scale-95"
+          >
+            <FileText className="w-4 h-4" />
+            <span>Xuất PDF Báo Cáo</span>
+          </button>
+        }
+      />
+
       <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
           <div>

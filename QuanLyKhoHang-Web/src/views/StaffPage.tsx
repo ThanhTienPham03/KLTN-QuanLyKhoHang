@@ -1,6 +1,7 @@
 import React, { useState, FormEvent } from 'react';
-import { ArrowLeftRight, Lock, Plus, X, Check, Users, Sparkles } from 'lucide-react';
+import { ArrowLeftRight, Lock, Plus, X, Check, Users, Sparkles, ShieldCheck, UserCheck } from 'lucide-react';
 import { User } from '../types';
+import PageBanner from '../components/PageBanner';
 
 interface StaffPageProps {
   staffList?: User[];
@@ -117,27 +118,37 @@ export default function StaffPage({
     );
   }
 
+  const managerCount = staffList.filter(s => s.role === 'QUAN_LY_KHO' || s.rawRole === 'QUAN_LY_KHO').length;
+  const staffCount = staffList.length - managerCount;
+  const activeCount = staffList.filter(s => s.active !== false).length;
+
   return (
     <div className="space-y-6">
-      <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
-        <div className="flex justify-between items-center mb-6">
-          <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-200">
-              <Users className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-xl font-bold text-slate-800">Quản lý Tài khoản &amp; Phân quyền</h2>
-              <p className="text-sm text-slate-500 mt-0.5">Dữ liệu tài khoản thời gian thực từ cơ sở dữ liệu MySQL.</p>
-            </div>
-          </div>
+      {/* Hero Banner Chuyên Nghiệp */}
+      <PageBanner
+        badge="HỆ THỐNG PHÂN QUYỀN • NHÂN SỰ KHO"
+        badgeDotColor="bg-rose-400"
+        title="Quản Lý Tài Khoản & Phân Quyền Nhân Sự"
+        icon={Users}
+        iconGradient="from-rose-600 via-pink-600 to-indigo-600"
+        stats={[
+          { label: 'Tổng nhân sự', value: `${staffList.length} tài khoản`, icon: Users, color: 'blue' },
+          { label: 'Cấp Quản lý', value: `${managerCount} người`, icon: ShieldCheck, color: 'purple' },
+          { label: 'Thủ kho tác nghiệp', value: `${staffCount} người`, icon: UserCheck, color: 'emerald' },
+          { label: 'Đang hoạt động', value: `${activeCount}/${staffList.length}`, icon: Check, color: 'sky' },
+        ]}
+        actions={
           <button
             onClick={handleOpenModal}
-            className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl text-sm font-semibold shadow-md shadow-blue-500/20 transition cursor-pointer flex items-center space-x-1.5"
+            className="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2.5 rounded-xl text-xs font-semibold shadow-lg shadow-blue-600/30 transition-all cursor-pointer flex items-center space-x-1.5 active:scale-95"
           >
             <Plus className="w-4 h-4" />
-            <span>Thêm nhân viên</span>
+            <span>Thêm nhân viên mới</span>
           </button>
-        </div>
+        }
+      />
+
+      <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
 
         <table className="w-full text-left text-sm border-collapse">
           <thead className="bg-slate-50 text-slate-500 uppercase text-xs">

@@ -15,11 +15,19 @@ export interface ProductFormData {
   price: number | string;
 }
 
+export interface DeleteConfirmModalState {
+  isOpen: boolean;
+  product: Product | null;
+  mode: 'stop_prompt' | 'direct_delete';
+  isActionLoading: boolean;
+}
+
 /**
  * Hook tập trung toàn bộ state và logic liên quan đến sản phẩm:
  * - Mở / đóng modal thêm/sửa sản phẩm
  * - Tìm kiếm và lọc sản phẩm
  * - Gọi API tạo / cập nhật / đổi trạng thái sản phẩm
+ * - Xóa sản phẩm khỏi CSDL nếu chưa phát sinh nhập/xuất kho
  */
 export function useProductHandlers({ showAlert }: UseProductHandlersProps) {
   const {
@@ -29,6 +37,7 @@ export function useProductHandlers({ showAlert }: UseProductHandlersProps) {
     createProduct,
     updateProduct,
     updateProductStatus,
+    deleteProduct,
   } = useApp();
 
   // ─── Filter / Search ─────────────────────────────────────────────
@@ -135,6 +144,8 @@ export function useProductHandlers({ showAlert }: UseProductHandlersProps) {
             status: 'new',
             rawStatus: 'MOI',
             importPrice,
+            hasTransactions: false,
+            canDelete: true,
           }, ...prev]);
         }
         showAlert(`Đã thêm sản phẩm mới: ${cleanSku} - ${cleanName}`);
@@ -177,7 +188,26 @@ export function useProductHandlers({ showAlert }: UseProductHandlersProps) {
     }
   };
 
-  // ─── Đổi trạng thái sản phẩm ─────────────────────────────────────
+  // ─── Modal xác nhận ngưng / xóa sản phẩm khỏi CSDL ────────────────
+
+  const [deleteConfirmModal, setDeleteConfirmModal] = useState<DeleteConfirmModalState>({
+    isOpen: false,
+    product: null,
+    mode: 'stop_prompt',
+    isActionLoading: false,
+  });
+
+  const closeDeleteConfirmModal = () => {
+    if (deleteConfirmModal.isActionLoading) return;
+    setDeleteConfirmModal({
+      isOpen: false,
+      product: null,
+      mode: 'stop_prompt',
+      isActionLoading: false,
+    });
+  };
+
+  // ─── Đổi trạng thái sản phẩm (hoặc gợi ý xóa nếu chưa có nhập/xuất) ─
 
   const toggleProductStatus = async (sku: string) => {
     const prod = products.find(p => (p.sku || p.productCode) === sku);
@@ -185,6 +215,23 @@ export function useProductHandlers({ showAlert }: UseProductHandlersProps) {
 
     const isActive = prod.status === 'active' || prod.rawStatus === 'DANG_BAN';
     const isNew = prod.status === 'new' || prod.rawStatus === 'MOI';
+
+    // Nếu đang mở bán mà bấm NGƯNG BÁN:
+    // Kiểm tra xem sản phẩm có phát sinh nhập kho / xuất kho hay chưa
+    const canDeleteProduct = prod.canDelete ?? (!prod.hasTransactions && (prod.stock || 0) <= 0);
+
+    if (isActive && canDeleteProduct) {
+      // Chưa từng phát sinh nhập kho / xuất kho: Mở modal hỏi người dùng muốn xóa khỏi DB hay chỉ ngưng bán
+      setDeleteConfirmModal({
+        isOpen: true,
+        product: prod,
+        mode: 'stop_prompt',
+        isActionLoading: false,
+      });
+      return;
+    }
+
+    // Các trường hợp khác: chuyển trạng thái bình thường
     const nextDbStatus = isActive ? 'NGUNG_BAN' : 'DANG_BAN';
     const nextDisplayStatus = isActive ? 'stopped' : 'active';
     const label = isNew ? 'Đã mở bán' : isActive ? 'Đã ngừng bán' : 'Đã mở bán lại';
@@ -202,12 +249,77 @@ export function useProductHandlers({ showAlert }: UseProductHandlersProps) {
     }
   };
 
+  // Bấm nút xóa trực tiếp (icon thùng rác)
+  const promptDirectDelete = (prod: Product) => {
+    setDeleteConfirmModal({
+      isOpen: true,
+      product: prod,
+      mode: 'direct_delete',
+      isActionLoading: false,
+    });
+  };
+
+  // Xác nhận XÓA HẲN KHỎI DB
+  const confirmDeleteProductFromDb = async () => {
+    const prod = deleteConfirmModal.product;
+    if (!prod) return;
+
+    setDeleteConfirmModal(prev => ({ ...prev, isActionLoading: true }));
+    const pSku = prod.sku || prod.productCode || '';
+    const pName = prod.name || prod.productName || '';
+
+    try {
+      await deleteProduct(prod.id || (prod as any).dbId);
+      setProducts(prev =>
+        prev.filter(p => String(p.id) !== String(prod.id) && (p.sku || p.productCode) !== pSku)
+      );
+      showAlert(`Đã xóa hoàn toàn sản phẩm khỏi CSDL: ${pSku} - ${pName}`);
+      setDeleteConfirmModal({
+        isOpen: false,
+        product: null,
+        mode: 'stop_prompt',
+        isActionLoading: false,
+      });
+    } catch (err: any) {
+      showAlert(`Lỗi khi xóa sản phẩm: ${err?.message || 'Có lỗi xảy ra'}`);
+      setDeleteConfirmModal(prev => ({ ...prev, isActionLoading: false }));
+    }
+  };
+
+  // Xác nhận CHỈ NGỪNG BÁN (không xóa CSDL)
+  const confirmStopProductOnly = async () => {
+    const prod = deleteConfirmModal.product;
+    if (!prod) return;
+
+    setDeleteConfirmModal(prev => ({ ...prev, isActionLoading: true }));
+    const pSku = prod.sku || prod.productCode || '';
+
+    try {
+      await updateProductStatus(prod.id || (prod as any).dbId, 'NGUNG_BAN');
+      setProducts(prev =>
+        prev.map(p =>
+          (p.sku || p.productCode) === pSku ? { ...p, status: 'stopped', rawStatus: 'NGUNG_BAN' } : p
+        )
+      );
+      showAlert(`Đã ngừng bán sản phẩm: ${pSku}`);
+      setDeleteConfirmModal({
+        isOpen: false,
+        product: null,
+        mode: 'stop_prompt',
+        isActionLoading: false,
+      });
+    } catch (err: any) {
+      showAlert(`Lỗi khi ngừng bán sản phẩm: ${err?.message || 'Có lỗi xảy ra'}`);
+      setDeleteConfirmModal(prev => ({ ...prev, isActionLoading: false }));
+    }
+  };
+
   return {
     // Filter/search
     productSearch, setProductSearch,
     productCategoryFilter, setProductCategoryFilter,
     filteredProducts,
-    // Modal
+    // Modal thêm/sửa
     isProductModalOpen,
     editingProductSku,
     productForm, setProductForm,
@@ -216,7 +328,12 @@ export function useProductHandlers({ showAlert }: UseProductHandlersProps) {
     handleOpenEditProduct,
     handleCloseProductModal,
     handleSaveProductForm,
-    // Status toggle
+    // Status toggle & Delete
     toggleProductStatus,
+    promptDirectDelete,
+    deleteConfirmModal,
+    closeDeleteConfirmModal,
+    confirmDeleteProductFromDb,
+    confirmStopProductOnly,
   };
 }

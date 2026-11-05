@@ -54,6 +54,9 @@ export interface Product {
   requireImei?: boolean;
   stock?: number;
   currentStock?: number;
+  hasTransactions?: boolean;
+  canDelete?: boolean;
+  trackingType?: 'SERIAL' | 'QUANTITY' | string;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -239,6 +242,7 @@ export interface AppContextType {
   createProduct: (data: any) => Promise<any>;
   updateProduct: (id: any, data: any) => Promise<any>;
   updateProductStatus: (id: any, status: any) => Promise<any>;
+  deleteProduct: (id: any) => Promise<any>;
   createSupplier: (data: any) => Promise<any>;
   deleteSupplier: (id: any) => Promise<any>;
   createReceipt: (data: any) => Promise<any>;
@@ -249,4 +253,154 @@ export interface AppContextType {
   unlockMonth: (year: any, month: any) => Promise<any>;
   toggleUserActive: (id: any) => Promise<any>;
   createUser: (data: any) => Promise<any>;
+}
+
+export type TrackingKind = 'PHONE' | 'LAPTOP' | 'TABLET' | 'QUANTITY';
+
+export interface TrackingMeta {
+  kind: TrackingKind;
+  isSerialized: boolean;
+  label: string;
+  badgeText: string;
+  placeholder: string;
+  unitDefault: string;
+}
+
+export function getProductTrackingMeta(product: any): TrackingMeta {
+  if (!product) {
+    return {
+      kind: 'QUANTITY',
+      isSerialized: false,
+      label: 'Số lượng',
+      badgeText: 'Quản lý theo số lượng (Không có IMEI)',
+      placeholder: 'Nhập số lượng...',
+      unitDefault: 'chiếc',
+    };
+  }
+
+  // Nếu explicitly marked QUANTITY hoặc requireImei === false
+  if (product.trackingType === 'QUANTITY' || product.requireImei === false || product.imeiRequired === false) {
+    return {
+      kind: 'QUANTITY',
+      isSerialized: false,
+      label: 'Số lượng',
+      badgeText: 'Quản lý theo số lượng (Không có IMEI)',
+      placeholder: 'Nhập số lượng...',
+      unitDefault: product.unit || 'chiếc',
+    };
+  }
+
+  const cat = (product.category || product.categoryName || '').toLowerCase();
+  const name = (product.name || product.productName || '').toLowerCase();
+  const sku = (product.sku || product.productCode || '').toLowerCase();
+
+  // Tai nghe, phụ kiện, cáp sạc, củ sạc, linh kiện âm thanh -> TUYỆT ĐỐI KHÔNG CÓ IMEI
+  if (
+    cat.includes('phụ kiện') ||
+    cat.includes('accessory') ||
+    cat.includes('âm thanh') ||
+    name.includes('tai nghe') ||
+    name.includes('headphone') ||
+    name.includes('earphone') ||
+    name.includes('cáp sạc') ||
+    name.includes('dây sạc') ||
+    name.includes('củ sạc') ||
+    name.includes('sạc nhanh') ||
+    name.includes('pin dự phòng') ||
+    name.includes('bàn phím') ||
+    name.includes('chuột') ||
+    sku.includes('wh1000') ||
+    sku.includes('typec')
+  ) {
+    return {
+      kind: 'QUANTITY',
+      isSerialized: false,
+      label: 'Số lượng',
+      badgeText: 'Quản lý theo số lượng (Không có IMEI)',
+      placeholder: 'Nhập số lượng...',
+      unitDefault: product.unit || 'chiếc',
+    };
+  }
+
+  // 1. Điện thoại thông minh (Smartphones) -> Quản lý theo mã IMEI (15 số)
+  if (
+    cat.includes('điện thoại') ||
+    cat.includes('phone') ||
+    name.includes('điện thoại') ||
+    name.includes('phone') ||
+    name.includes('iphone') ||
+    name.includes('galaxy s') ||
+    name.includes('galaxy z') ||
+    name.includes('xiaomi') ||
+    name.includes('oppo') ||
+    name.includes('vivo') ||
+    name.includes('realme')
+  ) {
+    return {
+      kind: 'PHONE',
+      isSerialized: true,
+      label: 'Mã IMEI (15 số)',
+      badgeText: 'Mã IMEI',
+      placeholder: 'Quét hoặc nhập mã IMEI 15 số...',
+      unitDefault: 'máy',
+    };
+  }
+
+  // 2. Laptop & Máy tính xách tay -> Quản lý theo mã Serial Number (S/N)
+  if (
+    cat.includes('laptop') ||
+    cat.includes('máy tính xách tay') ||
+    name.includes('laptop') ||
+    name.includes('macbook') ||
+    name.includes('thinkpad') ||
+    name.includes('dell')
+  ) {
+    return {
+      kind: 'LAPTOP',
+      isSerialized: true,
+      label: 'Mã Serial Number (S/N)',
+      badgeText: 'Mã Serial',
+      placeholder: 'Quét hoặc nhập mã Serial thiết bị...',
+      unitDefault: 'máy',
+    };
+  }
+
+  // 3. Máy tính bảng (Tablet) -> Quản lý theo mã Serial / IMEI
+  if (
+    cat.includes('máy tính bảng') ||
+    cat.includes('tablet') ||
+    name.includes('ipad') ||
+    name.includes('tablet') ||
+    name.includes('galaxy tab')
+  ) {
+    return {
+      kind: 'TABLET',
+      isSerialized: true,
+      label: 'Mã Serial / IMEI',
+      badgeText: 'Mã Serial / IMEI',
+      placeholder: 'Quét hoặc nhập mã Serial/IMEI...',
+      unitDefault: 'máy',
+    };
+  }
+
+  // Nếu sản phẩm được đánh dấu SERIAL
+  if (product.requireImei || product.imeiRequired || product.trackingType === 'SERIAL') {
+    return {
+      kind: 'LAPTOP',
+      isSerialized: true,
+      label: 'Mã Serial Number',
+      badgeText: 'Mã Serial',
+      placeholder: 'Quét hoặc nhập mã Serial...',
+      unitDefault: product.unit || 'chiếc',
+    };
+  }
+
+  return {
+    kind: 'QUANTITY',
+    isSerialized: false,
+    label: 'Số lượng',
+    badgeText: 'Quản lý theo số lượng (Không có IMEI)',
+    placeholder: 'Nhập số lượng...',
+    unitDefault: product.unit || 'chiếc',
+  };
 }

@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -42,23 +43,36 @@ public class ProductService {
             products = productRepository.findAllWithCategory();
         }
 
+        Set<Long> productIdsWithTransactions = productRepository.findProductIdsWithTransactions();
+
         return products.stream()
                 .filter(p -> categoryId == null
                         || (p.getCategory() != null && p.getCategory().getId().equals(categoryId)))
                 .filter(p -> status == null || p.getStatus() == status)
-                .map(this::mapToResponse)
+                .map(p -> {
+                    boolean hasTx = productIdsWithTransactions.contains(p.getId())
+                            || (p.getStock() != null && p.getStock() > 0);
+                    return mapToResponse(p, hasTx);
+                })
                 .collect(Collectors.toList());
     }
 
     public ProductResponse getProductById(Long id) {
         Product product = productRepository.findByIdWithCategory(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm với ID: " + id));
-        return mapToResponse(product);
+        boolean hasTx = (product.getStock() != null && product.getStock() > 0)
+                || productRepository.hasTransactions(id);
+        return mapToResponse(product, hasTx);
     }
 
     public List<ProductResponse> getLowStockProducts(int threshold) {
+        Set<Long> productIdsWithTransactions = productRepository.findProductIdsWithTransactions();
         return productRepository.findLowStockProducts(threshold).stream()
-                .map(this::mapToResponse)
+                .map(p -> {
+                    boolean hasTx = productIdsWithTransactions.contains(p.getId())
+                            || (p.getStock() != null && p.getStock() > 0);
+                    return mapToResponse(p, hasTx);
+                })
                 .collect(Collectors.toList());
     }
 
@@ -88,7 +102,7 @@ public class ProductService {
         product.setRequireImei(req.isRequireImei());
 
         Product saved = productRepository.save(product);
-        return mapToResponse(saved);
+        return mapToResponse(saved, false);
     }
 
     @Transactional
@@ -120,7 +134,9 @@ public class ProductService {
         product.setDescription(req.getDescription());
 
         Product saved = productRepository.save(product);
-        return mapToResponse(saved);
+        boolean hasTx = (saved.getStock() != null && saved.getStock() > 0)
+                || productRepository.hasTransactions(id);
+        return mapToResponse(saved, hasTx);
     }
 
     @Transactional
@@ -130,10 +146,33 @@ public class ProductService {
 
         product.setStatus(status);
         Product saved = productRepository.save(product);
-        return mapToResponse(saved);
+        boolean hasTx = (saved.getStock() != null && saved.getStock() > 0)
+                || productRepository.hasTransactions(id);
+        return mapToResponse(saved, hasTx);
+    }
+
+    @Transactional
+    public void deleteProduct(Long id, Employee currentUser) {
+        Product product = productRepository.findByIdWithCategory(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm với ID: " + id));
+
+        boolean hasTx = (product.getStock() != null && product.getStock() > 0)
+                || productRepository.hasTransactions(id);
+        if (hasTx) {
+            throw new BadRequestException("Sản phẩm '" + product.getName() + "' (Mã: " + product.getSku()
+                    + ") đã phát sinh nhập/xuất kho hoặc có lịch sử giao dịch. Không thể xóa khỏi cơ sở dữ liệu!");
+        }
+
+        productRepository.delete(product);
     }
 
     public ProductResponse mapToResponse(Product p) {
+        boolean hasTx = (p.getStock() != null && p.getStock() > 0)
+                || (p.getId() != null && productRepository.hasTransactions(p.getId()));
+        return mapToResponse(p, hasTx);
+    }
+
+    public ProductResponse mapToResponse(Product p, boolean hasTx) {
         return ProductResponse.builder()
                 .id(p.getId())
                 .sku(p.getSku())
@@ -147,6 +186,8 @@ public class ProductService {
                 .description(p.getDescription())
                 .createdAt(p.getCreatedAt())
                 .updatedAt(p.getUpdatedAt())
+                .hasTransactions(hasTx)
+                .canDelete(!hasTx)
                 .build();
     }
 }

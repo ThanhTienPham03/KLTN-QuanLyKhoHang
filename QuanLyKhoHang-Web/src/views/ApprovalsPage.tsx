@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Check, X, Lock, ArrowUpRight, ArrowDownRight, ChevronDown, ChevronUp, Eye, Sparkles, CheckCircle2, XCircle } from 'lucide-react';
+import { Check, X, Lock, ArrowUpRight, ArrowDownRight, ChevronDown, ChevronUp, Eye, Sparkles, CheckCircle2, XCircle, ClipboardCheck, Clock } from 'lucide-react';
 import { Receipt } from '../types';
+import PageBanner from '../components/PageBanner';
 
 interface ApprovalsPageProps {
   approvals?: Receipt[];
@@ -25,8 +26,37 @@ export default function ApprovalsPage({ approvals = [], onApproval, isManager = 
       a.rawStatus === 'CHO_NHAP_IMEI'
   ).length;
 
+  const approvedCount = approvals.filter(
+    (a) => a.status?.includes('Đã') || a.rawStatus === 'DA_DUYET'
+  ).length;
+
   return (
     <div className="space-y-6">
+      {/* Hero Banner Chuyên Nghiệp */}
+      <PageBanner
+        badge="KIỂM SOÁT NGHIỆP VỤ • QUY TRÌNH PHÊ DUYỆT"
+        badgeDotColor="bg-amber-400"
+        title="Phê Duyệt Chứng Từ Nhập - Xuất Kho"
+        icon={ClipboardCheck}
+        iconGradient="from-amber-500 via-orange-500 to-amber-600"
+        stats={[
+          { label: 'Cần xử lý', value: `${pendingCount} phiếu`, icon: Clock, color: pendingCount > 0 ? 'amber' : 'slate' },
+          { label: 'Đã hoàn tất', value: `${approvedCount} phiếu`, icon: CheckCircle2, color: 'emerald' },
+          { label: 'Tổng chứng từ', value: `${approvals.length} phiếu`, icon: ClipboardCheck, color: 'blue' },
+        ]}
+        actions={
+          <div className="flex items-center space-x-2">
+            <span className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${
+              isManager
+                ? 'bg-blue-500/20 text-blue-300 border-blue-400/30'
+                : 'bg-amber-500/20 text-amber-300 border-amber-400/30'
+            }`}>
+              {isManager ? '✓ Quyền Quản Lý (Đầy đủ)' : '👁️ Chỉ xem (Nhân viên)'}
+            </span>
+          </div>
+        }
+      />
+
       {/* Cảnh báo khi tháng đang bị khóa sổ */}
       {isMonthLocked && (
         <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 flex items-center space-x-3 text-amber-900 shadow-sm">

@@ -5,6 +5,8 @@ import fit.iuh.edu.vn.QuanLyKhoHang.dto.user.UserRequest;
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.user.UserResponse;
 import fit.iuh.edu.vn.QuanLyKhoHang.entity.Employee;
 import fit.iuh.edu.vn.QuanLyKhoHang.service.EmployeeService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -14,6 +16,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+@Tag(name = "10. Quản lý Nhân sự & Phân quyền (Users)", description = "Các API quản lý tài khoản người dùng và trạng thái hoạt động")
 @RestController
 @RequestMapping("/users")
 @PreAuthorize("hasRole('QUAN_LY_KHO')")
@@ -25,16 +28,19 @@ public class UserController {
         this.employeeService = employeeService;
     }
 
+    @Operation(summary = "Lấy danh sách tất cả người dùng hệ thống")
     @GetMapping
     public ResponseEntity<ApiResponse<List<UserResponse>>> getAllUsers() {
         return ResponseEntity.ok(ApiResponse.ok(employeeService.getAllEmployees()));
     }
 
+    @Operation(summary = "Lấy thông tin người dùng theo ID")
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<UserResponse>> getUserById(@PathVariable Long id) {
         return ResponseEntity.ok(ApiResponse.ok(employeeService.getEmployeeById(id)));
     }
 
+    @Operation(summary = "Tạo mới tài khoản người dùng")
     @PostMapping
     public ResponseEntity<ApiResponse<UserResponse>> createUser(
             @Valid @RequestBody UserRequest req,
@@ -44,6 +50,7 @@ public class UserController {
                 .body(ApiResponse.ok("Tạo người dùng thành công", created));
     }
 
+    @Operation(summary = "Cập nhật thông tin người dùng")
     @PutMapping("/{id}")
     public ResponseEntity<ApiResponse<UserResponse>> updateUser(
             @PathVariable Long id,
@@ -53,11 +60,12 @@ public class UserController {
         return ResponseEntity.ok(ApiResponse.ok("Cập nhật người dùng thành công", updated));
     }
 
+    @Operation(summary = "Kích hoạt / Vô hiệu hóa tài khoản người dùng")
     @PatchMapping("/{id}/toggle-active")
     public ResponseEntity<ApiResponse<Void>> toggleActive(
             @PathVariable Long id,
             @AuthenticationPrincipal Employee currentUser) {
         employeeService.toggleStatus(id);
-        return ResponseEntity.ok(ApiResponse.ok("Đổi trạng thái tài khoản thành công", null));
+        return ResponseEntity.ok(ApiResponse.ok("Cập nhật trạng thái người dùng thành công", null));
     }
 }

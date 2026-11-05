@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -14,6 +15,9 @@ public interface MonthlyClosingRepository extends JpaRepository<MonthlyClosing, 
     Optional<MonthlyClosing> findByClosingYearAndClosingMonth(Integer year, Integer month);
 
     boolean existsByClosingYearAndClosingMonth(Integer year, Integer month);
+
+    @Query("SELECT mc FROM MonthlyClosing mc LEFT JOIN FETCH mc.closedBy ORDER BY mc.closingYear DESC, mc.closingMonth DESC")
+    List<MonthlyClosing> findAllWithClosedBy();
 
     @Query("SELECT mc FROM MonthlyClosing mc " +
            "LEFT JOIN FETCH mc.closedBy " +
