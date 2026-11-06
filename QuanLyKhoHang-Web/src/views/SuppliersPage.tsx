@@ -234,7 +234,7 @@ export default function SuppliersPage({
         </div>
 
         {/* Thanh tìm kiếm & lọc NCC */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 mb-6 bg-slate-50 p-4 rounded-xl border border-slate-200">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6 bg-slate-50 p-4 rounded-xl border border-slate-200">
           {/* Ô tìm kiếm theo Tên hoặc Mã NCC */}
           <div className="relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -243,7 +243,7 @@ export default function SuppliersPage({
               value={searchKeyword}
               onChange={(e) => setSearchKeyword(e.target.value)}
               placeholder="Tìm theo tên hoặc mã NCC..."
-              className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-8 py-2 text-sm outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/20 transition"
+              className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-8 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/20 transition"
             />
             {searchKeyword && (
               <button
@@ -265,7 +265,7 @@ export default function SuppliersPage({
               value={searchPhone}
               onChange={(e) => setSearchPhone(e.target.value)}
               placeholder="Tìm theo số điện thoại..."
-              className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-8 py-2 text-sm outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/20 transition font-mono"
+              className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-8 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/20 transition font-mono"
             />
             {searchPhone && (
               <button
@@ -287,7 +287,7 @@ export default function SuppliersPage({
               value={searchAddress}
               onChange={(e) => setSearchAddress(e.target.value)}
               placeholder="Tìm theo địa chỉ trụ sở / kho..."
-              className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-8 py-2 text-sm outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/20 transition"
+              className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-8 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/20 transition"
             />
             {searchAddress && (
               <button
@@ -300,29 +300,6 @@ export default function SuppliersPage({
               </button>
             )}
           </div>
-
-          {/* Cụm nút Thao tác: Xóa bộ lọc hoặc Mở Modal Thêm NCC */}
-          <div className="flex items-center gap-2">
-            {hasActiveFilter && (
-              <button
-                type="button"
-                onClick={handleResetFilters}
-                className="px-3 py-2 text-xs font-medium text-slate-600 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 rounded-xl transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
-                title="Đặt lại bộ lọc"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Xóa lọc</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={handleOpenAddModal}
-              className="flex-1 inline-flex items-center justify-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl px-4 py-2 text-sm shadow-md shadow-blue-500/20 transition cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>+ Thêm Nhà Cung Cấp</span>
-            </button>
-          </div>
         </div>
 
         {/* Thông tin số lượng kết quả */}
@@ -334,9 +311,14 @@ export default function SuppliersPage({
             </span>
           </div>
           {hasActiveFilter && (
-            <span className="text-amber-600 font-medium">
-              Đang áp dụng bộ lọc tìm kiếm
-            </span>
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="text-rose-600 hover:text-rose-700 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>Xóa bộ lọc</span>
+            </button>
           )}
         </div>
 
