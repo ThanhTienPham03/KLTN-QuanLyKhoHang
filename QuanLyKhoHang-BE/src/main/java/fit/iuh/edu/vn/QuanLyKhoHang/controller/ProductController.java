@@ -43,6 +43,12 @@ public class ProductController {
         return ResponseEntity.ok(ApiResponse.ok(productService.getProductById(id)));
     }
 
+    @Operation(summary = "Chi tiết sản phẩm theo mã SKU hoặc Barcode")
+    @GetMapping("/code/{code}")
+    public ResponseEntity<ApiResponse<ProductResponse>> getProductByCode(@PathVariable String code) {
+        return ResponseEntity.ok(ApiResponse.ok(productService.getProductByCodeOrBarcode(code)));
+    }
+
     @Operation(summary = "Lấy danh sách sản phẩm sắp hết hàng (tồn kho < ngưỡng)")
     @GetMapping("/low-stock")
     public ResponseEntity<ApiResponse<List<ProductResponse>>> getLowStockProducts(

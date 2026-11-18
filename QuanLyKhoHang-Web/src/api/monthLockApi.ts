@@ -13,4 +13,8 @@ export const monthLockApi = {
   unlock: async (year: number, month: number): Promise<void> => {
     return api.post(`/month-locks/unlock?year=${year}&month=${month}`);
   },
+
+  getDetails: async (year: number, month: number): Promise<any> => {
+    return api.get<any>(`/monthly-closings/${year}/${month}`);
+  },
 };

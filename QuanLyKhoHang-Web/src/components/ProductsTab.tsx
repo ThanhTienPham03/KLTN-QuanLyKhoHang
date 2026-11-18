@@ -1,10 +1,11 @@
 import React, { useState, useMemo } from 'react';
-import { Plus, Pen, Search, AlertTriangle, Check, X, Cpu, Boxes, CheckCircle2, Trash2, Info } from 'lucide-react';
+import { Plus, Pen, Search, AlertTriangle, Check, X, Cpu, Boxes, CheckCircle2, Trash2, Info, QrCode as QrIcon } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useProductHandlers } from '../hooks/useProductHandlers';
 import { Product } from '../types';
 import PageBanner from './PageBanner';
 import Pagination from './Pagination';
+import QRCodeModal from './common/QRCodeModal';
 
 interface ProductsTabProps {
   showAlert: (msg: string) => void;
@@ -42,6 +43,14 @@ export default function ProductsTab({ showAlert }: ProductsTabProps) {
   // ─── Phân trang (Pagination) ─────────────────────────────────────────
   const [productPage, setProductPage] = useState<number>(1);
   const [productPageSize, setProductPageSize] = useState<number>(10);
+  const [qrModalData, setQrModalData] = useState<{
+    isOpen: boolean;
+    title: string;
+    subtitle?: string;
+    value: string;
+    badgeText?: string;
+    badgeColor?: 'emerald' | 'blue' | 'amber' | 'purple';
+  } | null>(null);
 
   React.useEffect(() => {
     setProductPage(1);
@@ -184,6 +193,20 @@ export default function ProductsTab({ showAlert }: ProductsTabProps) {
                     }
                   </td>
                   <td className="p-4 text-right space-x-2">
+                    <button
+                      onClick={() => setQrModalData({
+                        isOpen: true,
+                        title: p.name,
+                        subtitle: `SKU: ${pSku} • Tồn kho: ${p.stock ?? 0} cái`,
+                        value: `PRODUCT:${pSku}`,
+                        badgeText: 'TEM MÃ QR SẢN PHẨM',
+                        badgeColor: 'purple',
+                      })}
+                      title="Xem & In tem mã QR sản phẩm để quét bằng Mobile"
+                      className="p-2 bg-purple-50 hover:bg-purple-100 text-purple-700 rounded-lg transition-colors inline-flex items-center cursor-pointer border border-purple-200"
+                    >
+                      <QrIcon className="w-3.5 h-3.5" />
+                    </button>
                     {isManager ? (
                       <>
                         <button
@@ -468,6 +491,20 @@ export default function ProductsTab({ showAlert }: ProductsTabProps) {
             </form>
           </div>
         </div>
+      )}
+
+      {/* Modal hiển thị tem mã QR Sản Phẩm */}
+      {qrModalData && (
+        <QRCodeModal
+          isOpen={qrModalData.isOpen}
+          onClose={() => setQrModalData(null)}
+          title={qrModalData.title}
+          subtitle={qrModalData.subtitle}
+          value={qrModalData.value}
+          badgeText={qrModalData.badgeText}
+          badgeColor={qrModalData.badgeColor}
+          caption="Tem mã QR sản phẩm - Quét bằng Mobile App để kiểm tra chi tiết & tồn kho"
+        />
       )}
     </div>
   );

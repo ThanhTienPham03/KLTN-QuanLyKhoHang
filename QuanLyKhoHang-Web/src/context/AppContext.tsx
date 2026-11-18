@@ -242,12 +242,32 @@ export default function AppProvider({ children }: AppProviderProps) {
     active: u.active,
   });
 
-  const normalizeAuditLog = (l: any): AuditLog => ({
-    id: l.id,
-    user: l.user?.fullName || l.user?.username || 'Hệ thống',
-    time: l.createdAt ? new Date(l.createdAt).toLocaleTimeString('vi-VN') : 'Vừa xong',
-    action: l.description || l.action || 'Thao tác hệ thống',
-  });
+  const normalizeAuditLog = (l: any): AuditLog => {
+    let formattedTime = 'Vừa xong';
+    if (l.createdAt) {
+      try {
+        const d = new Date(l.createdAt);
+        formattedTime = `${d.toLocaleTimeString('vi-VN')} • ${d.toLocaleDateString('vi-VN')}`;
+      } catch {
+        formattedTime = l.createdAt;
+      }
+    }
+    return {
+      id: l.id,
+      user: l.user?.fullName || l.user?.username || 'Hệ thống',
+      time: formattedTime,
+      action: l.action || 'BIEN_DONG',
+      description: l.description || l.action || 'Thao tác hệ thống',
+      performedBy: l.user?.fullName || l.user?.username || 'Hệ thống',
+      performedAt: l.createdAt,
+      details: l.description,
+      referenceCode: l.referenceCode,
+      productName: l.productName,
+      sku: l.sku,
+      quantityChange: l.quantityChange,
+      serials: Array.isArray(l.serials) ? l.serials : [],
+    };
+  };
 
   // ─── Data Refresh ─────────────────────────────────────────────────
 
@@ -302,12 +322,31 @@ export default function AppProvider({ children }: AppProviderProps) {
         setInventoryReports(invRes.value);
       }
 
+      // Tải trạng thái khóa sổ kỳ kho (cho cả Quản lý kho và Nhân viên kho)
+      try {
+        const locks = await monthLockApi.getAll();
+        if (Array.isArray(locks)) {
+          setMonthLocks(locks);
+          const now = new Date();
+          const currentYear = now.getFullYear();
+          const currentMonth = now.getMonth() + 1;
+          const locked = locks.some((l: any) => {
+            const y = l.year ?? l.closingYear;
+            const m = l.month ?? l.closingMonth;
+            const isL = l.locked ?? l.isLocked ?? (l.status === 'CLOSED');
+            return y === currentYear && m === currentMonth && Boolean(isL);
+          });
+          setIsMonthLocked(locked);
+        }
+      } catch (lockErr: any) {
+        console.warn('Lỗi khi tải trạng thái khóa sổ:', lockErr?.message);
+      }
+
       // Dữ liệu quản trị: chỉ load khi là Quản lý kho
       if (currentUser?.role === 'QUAN_LY_KHO') {
-        const [usersRes, logsRes, locksRes] = await Promise.allSettled([
+        const [usersRes, logsRes] = await Promise.allSettled([
           userApi.getAll(),
           auditLogApi.getAll(),
-          monthLockApi.getAll(),
         ]);
         if (usersRes.status === 'fulfilled' && Array.isArray(usersRes.value)) {
           setStaffList(usersRes.value.map(normalizeStaff));
@@ -315,20 +354,9 @@ export default function AppProvider({ children }: AppProviderProps) {
         if (logsRes.status === 'fulfilled' && Array.isArray(logsRes.value)) {
           setAuditLogs(logsRes.value.map(normalizeAuditLog));
         }
-        if (locksRes.status === 'fulfilled' && Array.isArray(locksRes.value)) {
-          setMonthLocks(locksRes.value);
-          const now = new Date();
-          setIsMonthLocked(
-            locksRes.value.some(
-              (l: any) => l.year === now.getFullYear() && l.month === now.getMonth() + 1 && (l.locked || l.isLocked)
-            )
-          );
-        }
       } else {
         setStaffList([]);
         setAuditLogs([]);
-        setMonthLocks([]);
-        setIsMonthLocked(false);
       }
     } catch (err: any) {
       console.warn('Lỗi khi tải dữ liệu:', err?.message);
@@ -412,6 +440,7 @@ export default function AppProvider({ children }: AppProviderProps) {
   const lockMonth = async (year: any, month: any) => {
     const res = await monthLockApi.lock(year, month);
     await refreshData();
+    setIsMonthLocked(true);
     showToast(`Đã chốt sổ kho tháng ${month}/${year}`);
     return res;
   };
@@ -419,6 +448,7 @@ export default function AppProvider({ children }: AppProviderProps) {
   const unlockMonth = async (year: any, month: any) => {
     const res = await monthLockApi.unlock(year, month);
     await refreshData();
+    setIsMonthLocked(false);
     showToast(`Đã mở lại sổ kho tháng ${month}/${year}`);
     return res;
   };

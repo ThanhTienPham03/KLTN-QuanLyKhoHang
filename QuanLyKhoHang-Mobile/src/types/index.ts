@@ -52,3 +52,15 @@ export interface ImeiTraceResult {
   importedAt?: string;
 }
 
+export interface QrLookupResult {
+  targetType: 'RECEIPT' | 'ISSUE' | 'PRODUCT' | 'SERIAL' | string;
+  rawCode: string;
+  code: string;
+  title: string;
+  subtitle?: string;
+  status?: string;
+  details: any;
+  availableSerials?: string[];
+}
+
+

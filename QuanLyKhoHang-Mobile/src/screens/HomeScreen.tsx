@@ -15,11 +15,10 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { getApiBaseUrl, setCustomApiUrl } from '../api/config';
 
 interface Props {
-  onOpenQRScanner: () => void;
-  onOpenSingleImeiScanner: () => void;
+  onOpenUniversalQRScanner: () => void;
 }
 
-export default function HomeScreen({ onOpenQRScanner, onOpenSingleImeiScanner }: Props) {
+export default function HomeScreen({ onOpenUniversalQRScanner }: Props) {
   const [isConfigOpen, setIsConfigOpen] = useState(false);
   const [serverUrlInput, setServerUrlInput] = useState(getApiBaseUrl());
 
@@ -30,166 +29,319 @@ export default function HomeScreen({ onOpenQRScanner, onOpenSingleImeiScanner }:
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="light-content" backgroundColor="#0f172a" />
-      <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
-        {/* Top Header */}
-        <View style={styles.header}>
-          <View style={styles.headerLeft}>
-            <View style={styles.logoBadge}>
-              <MaterialCommunityIcons name="warehouse" size={24} color="#10b981" />
-            </View>
-            <View>
-              <Text style={styles.brandTitle}>Smart Warehouse</Text>
-              <Text style={styles.brandSubtitle}>Hệ Thống Quét Mã Kho Thông Minh</Text>
-            </View>
-          </View>
+      <StatusBar barStyle="light-content" />
 
-          <TouchableOpacity style={styles.configBtn} onPress={() => setIsConfigOpen(true)}>
-            <Ionicons name="settings-sharp" size={20} color="#94a3b8" />
-          </TouchableOpacity>
+      {/* ================= TOP NAV BAR (DARK SLATE LIKE WEB HEADER) ================= */}
+      <View style={styles.topNav}>
+        <View style={styles.brandContainer}>
+          <View style={styles.brandIconBox}>
+            <MaterialCommunityIcons name="warehouse" size={24} color="#34d399" />
+          </View>
+          <View>
+            <View style={styles.brandTitleRow}>
+              <Text style={styles.brandTitle}>Smart Warehouse</Text>
+              <View style={styles.mobileBadge}>
+                <Text style={styles.mobileBadgeText}>MOBILE</Text>
+              </View>
+            </View>
+            <Text style={styles.brandSubtitle}>Hệ Thống Quản Lý Kho Thông Minh</Text>
+          </View>
         </View>
 
-        {/* Server Connection Pill */}
-        <View style={styles.serverPill}>
-          <View style={styles.serverDot} />
-          <Text style={styles.serverText} numberOfLines={1}>
-            API Server: <Text style={styles.serverUrlText}>{getApiBaseUrl()}</Text>
+        <TouchableOpacity
+          style={styles.settingsBtn}
+          onPress={() => setIsConfigOpen(true)}
+          activeOpacity={0.7}
+        >
+          <Ionicons name="settings-outline" size={20} color="#94a3b8" />
+        </TouchableOpacity>
+      </View>
+
+      {/* ================= USER & SYSTEM STATUS STRIP (LIKE WEB TOPBAR) ================= */}
+      <View style={styles.statusStrip}>
+        <View style={styles.userRolePill}>
+          <MaterialCommunityIcons name="account-circle" size={16} color="#38bdf8" />
+          <Text style={styles.userRoleText}>
+            Thủ kho: <Text style={styles.userRoleBold}>thanhtien173</Text> (Kho Trung Tâm)
           </Text>
         </View>
 
-        {/* ================= QUY TRÌNH 3 BƯỚC CHẶT CHẼ ================= */}
-        <View style={styles.workflowSection}>
-          <Text style={styles.workflowSectionTitle}>QUY TRÌNH NHẬP KHO THIẾT BỊ ĐIỆN TỬ</Text>
-          
-          <View style={styles.workflowTimeline}>
-            {/* Bước 1 */}
-            <View style={styles.timelineItem}>
-              <View style={[styles.timelineBadge, { backgroundColor: '#0284c7' }]}>
-                <Text style={styles.timelineNumber}>1</Text>
-              </View>
-              <View style={styles.timelineContent}>
-                <Text style={styles.timelineTitle}>Khai báo hàng NCC</Text>
-                <Text style={styles.timelineDesc}>Quét mã QR kiện hàng bóc tách SKU & dải IMEI</Text>
-              </View>
+        <TouchableOpacity
+          style={styles.apiStatusBadge}
+          onPress={() => setIsConfigOpen(true)}
+          activeOpacity={0.7}
+        >
+          <View style={styles.pulseDot} />
+          <Text style={styles.apiStatusText} numberOfLines={1}>
+            API: {getApiBaseUrl().replace('http://', '')}
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* ================= MAIN SCROLLABLE CONTENT (LIGHT CANVAS #F8FAFC) ================= */}
+      <ScrollView
+        style={styles.canvas}
+        contentContainerStyle={styles.canvasContent}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* ================= 4 METRIC STATS CARDS (EXACT MATCH WITH WEB DASHBOARD) ================= */}
+        <View style={styles.statsGrid}>
+          {/* Stat 1: Phiếu Nhập */}
+          <View style={styles.statCard}>
+            <View style={[styles.statIconBox, { backgroundColor: '#ecfdf5' }]}>
+              <MaterialCommunityIcons name="tray-arrow-down" size={22} color="#059669" />
             </View>
-
-            <View style={styles.timelineConnector} />
-
-            {/* Bước 2 */}
-            <View style={styles.timelineItem}>
-              <View style={[styles.timelineBadge, { backgroundColor: '#d97706' }]}>
-                <Text style={styles.timelineNumber}>2</Text>
-              </View>
-              <View style={styles.timelineContent}>
-                <Text style={styles.timelineTitle}>Quản lý phê duyệt</Text>
-                <Text style={styles.timelineDesc}>Ban Quản lý kiểm tra & duyệt số lượng thực tế</Text>
-              </View>
+            <View style={styles.statContent}>
+              <Text style={styles.statNumber}>24</Text>
+              <Text style={styles.statLabel}>Phiếu Nhập</Text>
+              <Text style={[styles.statSub, { color: '#059669' }]}>Đã duyệt lưu kho</Text>
             </View>
+          </View>
 
-            <View style={styles.timelineConnector} />
+          {/* Stat 2: Phiếu Xuất */}
+          <View style={styles.statCard}>
+            <View style={[styles.statIconBox, { backgroundColor: '#f0f9ff' }]}>
+              <MaterialCommunityIcons name="tray-arrow-up" size={22} color="#0284c7" />
+            </View>
+            <View style={styles.statContent}>
+              <Text style={styles.statNumber}>18</Text>
+              <Text style={styles.statLabel}>Phiếu Xuất</Text>
+              <Text style={[styles.statSub, { color: '#0284c7' }]}>Đã giao đại lý</Text>
+            </View>
+          </View>
 
-            {/* Bước 3 */}
-            <View style={styles.timelineItem}>
-              <View style={[styles.timelineBadge, { backgroundColor: '#10b981' }]}>
-                <Text style={styles.timelineNumber}>3</Text>
-              </View>
-              <View style={styles.timelineContent}>
-                <Text style={styles.timelineTitle}>Thủ kho nạp Serial/IMEI</Text>
-                <Text style={styles.timelineDesc}>Quét xác nhận mã vật lý từng máy hoàn tất nhập</Text>
-              </View>
+          {/* Stat 3: Tồn Kho Sản Phẩm */}
+          <View style={styles.statCard}>
+            <View style={[styles.statIconBox, { backgroundColor: '#faf5ff' }]}>
+              <MaterialCommunityIcons name="cube-outline" size={22} color="#7c3aed" />
+            </View>
+            <View style={styles.statContent}>
+              <Text style={styles.statNumber}>1,420</Text>
+              <Text style={styles.statLabel}>Sản Phẩm</Text>
+              <Text style={[styles.statSub, { color: '#7c3aed' }]}>Theo dõi tồn kho</Text>
+            </View>
+          </View>
+
+          {/* Stat 4: Quản lý IMEI */}
+          <View style={styles.statCard}>
+            <View style={[styles.statIconBox, { backgroundColor: '#fffbeb' }]}>
+              <MaterialCommunityIcons name="barcode-scan" size={22} color="#d97706" />
+            </View>
+            <View style={styles.statContent}>
+              <Text style={styles.statNumber}>100%</Text>
+              <Text style={styles.statLabel}>Serial / IMEI</Text>
+              <Text style={[styles.statSub, { color: '#d97706' }]}>Vòng đời thiết bị</Text>
             </View>
           </View>
         </View>
 
-        {/* ================= CÁC TÁC VỤ QUÉT MÃ CHÍNH ================= */}
-        <View style={styles.actionSection}>
-          <Text style={styles.sectionHeading}>TÁC VỤ THỦ KHO</Text>
-
-          {/* Card 1: Quét QR Kiện Hàng NCC (Tính năng chính) */}
-          <TouchableOpacity style={styles.mainActionCard} onPress={onOpenQRScanner}>
-            <View style={styles.mainCardGlow} />
-            <View style={styles.mainCardHeader}>
-              <View style={styles.actionIconBoxPrimary}>
-                <MaterialCommunityIcons name="qrcode-scan" size={30} color="#ffffff" />
+        {/* ================= HERO ACTION CARD: MÁY QUÉT QR 3-TRONG-1 ================= */}
+        <View style={styles.heroSection}>
+          <TouchableOpacity
+            style={styles.heroCard}
+            onPress={onOpenUniversalQRScanner}
+            activeOpacity={0.88}
+          >
+            {/* Header pill inside card */}
+            <View style={styles.heroHeader}>
+              <View style={styles.heroBadge}>
+                <MaterialCommunityIcons name="qrcode-scan" size={14} color="#34d399" />
+                <Text style={styles.heroBadgeText}>TÁC VỤ QUÉT THÔNG MINH</Text>
               </View>
-              <View style={styles.badgeNew}>
-                <Text style={styles.badgeNewText}>TÍNH NĂNG MỚI</Text>
+              <View style={styles.readyIndicator}>
+                <View style={styles.readyDot} />
+                <Text style={styles.readyText}>Camera Sẵn Sàng</Text>
               </View>
             </View>
 
-            <Text style={styles.mainCardTitle}>Quét QR Kiện Hàng NCC</Text>
-            <Text style={styles.mainCardDesc}>
-              Tự động nhận diện nhà cung cấp, mã sản phẩm và trích xuất dải toàn bộ mã Serial/IMEI
-              thiết bị trong 1 giây.
+            <Text style={styles.heroTitle}>Quét Mã QR & Barcode Kho</Text>
+            <Text style={styles.heroDesc}>
+              Nhận diện tức thì Phiếu Nhập Kho, Phiếu Xuất Kho hoặc Tem Sản Phẩm. Hiển thị thông tin
+              chi tiết, số lượng tồn kho và danh sách toàn bộ Serial/IMEI khép kín.
             </Text>
 
-            <View style={styles.mainCardFooter}>
-              <Text style={styles.mainCardCta}>Mở máy ảnh quét ngay</Text>
-              <Ionicons name="arrow-forward" size={18} color="#10b981" />
+            {/* Big Action Button */}
+            <View style={styles.heroButton}>
+              <MaterialCommunityIcons name="camera-iris" size={22} color="#ffffff" />
+              <Text style={styles.heroButtonText}>MỞ MÁY ẢNH QUÉT NGAY</Text>
+              <Ionicons name="arrow-forward" size={18} color="#ffffff" />
             </View>
-          </TouchableOpacity>
-
-          {/* Card 2: Quét lẻ Barcode/IMEI từng máy */}
-          <TouchableOpacity style={styles.subActionCard} onPress={onOpenSingleImeiScanner}>
-            <View style={styles.subCardIconBox}>
-              <MaterialCommunityIcons name="barcode-scan" size={26} color="#38bdf8" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.subCardTitle}>Quét Barcode / IMEI Lẻ</Text>
-              <Text style={styles.subCardDesc}>
-                Kiểm tra đối soát mã vạch từng hộp máy khi mở seal kiểm tra
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={20} color="#64748b" />
           </TouchableOpacity>
         </View>
 
-        {/* Hướng Dẫn Sử Dụng Thao Tác Nhanh */}
-        <View style={styles.guideCard}>
-          <View style={styles.guideHeader}>
-            <Ionicons name="bulb-outline" size={20} color="#f59e0b" />
-            <Text style={styles.guideTitle}>Mẹo kiểm kho thực tế</Text>
+        {/* ================= 3 MODULE CARDS (SYNCHRONIZED WITH WEB BUSINESS MODULES) ================= */}
+        <View style={styles.modulesSection}>
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionTitle}>NGHIỆP VỤ TRA CỨU HỖ TRỢ</Text>
+            <Text style={styles.sectionCount}>3 Nhóm đối tượng</Text>
           </View>
-          <Text style={styles.guideContent}>
-            Khi nhận lô hàng từ Apple hoặc Samsung, thùng hàng luôn dán tem QR tổng hợp danh sách máy.
-            Nhân viên chỉ cần bấm "Quét QR Kiện Hàng NCC" để hệ thống tự động bóc tách 100% IMEI mà
-            không cần gõ tay thủ công.
-          </Text>
+
+          {/* Module 1: Phiếu Nhập Kho */}
+          <TouchableOpacity
+            style={styles.moduleCard}
+            onPress={onOpenUniversalQRScanner}
+            activeOpacity={0.8}
+          >
+            <View style={styles.moduleCardTop}>
+              <View style={[styles.moduleIconBox, { backgroundColor: '#ecfdf5' }]}>
+                <MaterialCommunityIcons name="tray-arrow-down" size={24} color="#059669" />
+              </View>
+              <View style={styles.moduleMeta}>
+                <View style={styles.badgeRow}>
+                  <View style={[styles.tagBadge, { backgroundColor: '#ecfdf5', borderColor: '#a7f3d0' }]}>
+                    <Text style={[styles.tagBadgeText, { color: '#047857' }]}>PHIẾU NHẬP KHO</Text>
+                  </View>
+                  <Text style={styles.moduleCodeHint}>Mã: PNK-xxxx / RECEIPT:xxx</Text>
+                </View>
+                <Text style={styles.moduleTitle}>Tra Cứu Phiếu Nhập Hàng</Text>
+              </View>
+            </View>
+            <Text style={styles.moduleDesc}>
+              Xem nhà cung cấp, ngày nhập kho, người lập phiếu, thủ kho phê duyệt, tổng tiền chứng từ
+              và bảng danh sách toàn bộ mã Serial/IMEI từng máy đã nhập.
+            </Text>
+            <View style={styles.moduleCardBottom}>
+              <Text style={[styles.moduleLinkText, { color: '#059669' }]}>
+                Quét mã QR trên phiếu nhập
+              </Text>
+              <Ionicons name="chevron-forward" size={16} color="#059669" />
+            </View>
+          </TouchableOpacity>
+
+          {/* Module 2: Phiếu Xuất Kho */}
+          <TouchableOpacity
+            style={styles.moduleCard}
+            onPress={onOpenUniversalQRScanner}
+            activeOpacity={0.8}
+          >
+            <View style={styles.moduleCardTop}>
+              <View style={[styles.moduleIconBox, { backgroundColor: '#f0f9ff' }]}>
+                <MaterialCommunityIcons name="tray-arrow-up" size={24} color="#0284c7" />
+              </View>
+              <View style={styles.moduleMeta}>
+                <View style={styles.badgeRow}>
+                  <View style={[styles.tagBadge, { backgroundColor: '#f0f9ff', borderColor: '#bae6fd' }]}>
+                    <Text style={[styles.tagBadgeText, { color: '#0369a1' }]}>PHIẾU XUẤT KHO</Text>
+                  </View>
+                  <Text style={styles.moduleCodeHint}>Mã: PXK-xxxx / ISSUE:xxx</Text>
+                </View>
+                <Text style={styles.moduleTitle}>Tra Cứu Phiếu Xuất Hàng</Text>
+              </View>
+            </View>
+            <Text style={styles.moduleDesc}>
+              Xem thông tin đại lý/khách nhận, ngày xuất hàng, thủ kho duyệt, danh sách sản phẩm và
+              toàn bộ mã Serial/IMEI đã bàn giao xuất kho.
+            </Text>
+            <View style={styles.moduleCardBottom}>
+              <Text style={[styles.moduleLinkText, { color: '#0284c7' }]}>
+                Quét mã QR trên phiếu xuất
+              </Text>
+              <Ionicons name="chevron-forward" size={16} color="#0284c7" />
+            </View>
+          </TouchableOpacity>
+
+          {/* Module 3: Sản Phẩm & Tồn Kho */}
+          <TouchableOpacity
+            style={styles.moduleCard}
+            onPress={onOpenUniversalQRScanner}
+            activeOpacity={0.8}
+          >
+            <View style={styles.moduleCardTop}>
+              <View style={[styles.moduleIconBox, { backgroundColor: '#faf5ff' }]}>
+                <MaterialCommunityIcons name="cube-outline" size={24} color="#7c3aed" />
+              </View>
+              <View style={styles.moduleMeta}>
+                <View style={styles.badgeRow}>
+                  <View style={[styles.tagBadge, { backgroundColor: '#faf5ff', borderColor: '#e9d5ff' }]}>
+                    <Text style={[styles.tagBadgeText, { color: '#6d28d9' }]}>SẢN PHẨM & TỒN KHO</Text>
+                  </View>
+                  <Text style={styles.moduleCodeHint}>Mã: SKU / Barcode</Text>
+                </View>
+                <Text style={styles.moduleTitle}>Tra Cứu Tồn Kho & IMEI</Text>
+              </View>
+            </View>
+            <Text style={styles.moduleDesc}>
+              Xem mã SKU, tên thiết bị, danh mục, giá nhập chuẩn, số lượng máy thực tế còn trong kho
+              và danh sách các mã Serial sẵn sàng xuất bán.
+            </Text>
+            <View style={styles.moduleCardBottom}>
+              <Text style={[styles.moduleLinkText, { color: '#7c3aed' }]}>
+                Quét mã QR hoặc Barcode tem máy
+              </Text>
+              <Ionicons name="chevron-forward" size={16} color="#7c3aed" />
+            </View>
+          </TouchableOpacity>
         </View>
 
-        <View style={{ height: 40 }} />
+        {/* ================= QUICK USAGE GUIDE (MATCHING WEB ALERT BOX) ================= */}
+        <View style={styles.guideBanner}>
+          <View style={styles.guideIconCol}>
+            <Ionicons name="information-circle" size={22} color="#0284c7" />
+          </View>
+          <View style={styles.guideTextCol}>
+            <Text style={styles.guideTitle}>Hướng Dẫn Thao Tác Nhanh</Text>
+            <Text style={styles.guideBody}>
+              1. Trên trình duyệt Web máy tính, mở mục <Text style={styles.boldText}>Phiếu Nhập</Text>, <Text style={styles.boldText}>Phiếu Xuất</Text> hoặc <Text style={styles.boldText}>Sản Phẩm</Text>.{'\n'}
+              2. Bấm nút <Text style={styles.boldText}>"Mã QR"</Text> để phóng to mã.{'\n'}
+              3. Mở app này hướng camera vào màn hình máy tính để xem chi tiết tức thì.
+            </Text>
+          </View>
+        </View>
+
+        <View style={{ height: 32 }} />
       </ScrollView>
 
-      {/* ================= MODAL CẤU HÌNH SERVER IP ================= */}
+      {/* ================= MODAL CẤU HÌNH SERVER IP (MATCHING WEB MODAL) ================= */}
       <Modal visible={isConfigOpen} transparent={true} animationType="fade">
-        <View style={styles.configModalBackdrop}>
-          <View style={styles.configModalBox}>
-            <Text style={styles.configModalTitle}>Cấu Hình Địa Chỉ API Backend</Text>
-            <Text style={styles.configModalDesc}>
-              Nhập địa chỉ máy chủ Spring Boot (ví dụ: http://192.168.1.50:8080/api khi kết nối cùng
-              mạng WiFi)
-            </Text>
-
-            <TextInput
-              style={styles.configInput}
-              value={serverUrlInput}
-              onChangeText={setServerUrlInput}
-              placeholder="http://192.168.1.x:8080/api"
-              placeholderTextColor="#64748b"
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-
-            <View style={styles.configModalActions}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <View style={styles.modalHeaderLeft}>
+                <View style={styles.modalIconBox}>
+                  <Ionicons name="server" size={18} color="#2563eb" />
+                </View>
+                <View>
+                  <Text style={styles.modalTitle}>Cấu Hình Máy Chủ API</Text>
+                  <Text style={styles.modalSubtitle}>Đồng bộ với Spring Boot Backend</Text>
+                </View>
+              </View>
               <TouchableOpacity
-                style={styles.configCancelBtn}
+                style={styles.modalCloseBtn}
                 onPress={() => setIsConfigOpen(false)}
               >
-                <Text style={styles.configCancelText}>Đóng</Text>
+                <Ionicons name="close" size={20} color="#64748b" />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.modalBody}>
+              <Text style={styles.inputLabel}>ĐỊA CHỈ API BACKEND</Text>
+              <TextInput
+                style={styles.textInput}
+                value={serverUrlInput}
+                onChangeText={setServerUrlInput}
+                placeholder="http://192.168.1.97:8080/api"
+                placeholderTextColor="#94a3b8"
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+              <Text style={styles.inputHelper}>
+                Mặc định máy tính kết nối Wi-Fi tại địa chỉ: http://192.168.1.97:8080/api
+              </Text>
+            </View>
+
+            <View style={styles.modalFooter}>
+              <TouchableOpacity
+                style={styles.cancelBtn}
+                onPress={() => setIsConfigOpen(false)}
+              >
+                <Text style={styles.cancelBtnText}>Đóng</Text>
               </TouchableOpacity>
 
-              <TouchableOpacity style={styles.configSaveBtn} onPress={handleSaveServerUrl}>
-                <Text style={styles.configSaveText}>Lưu cấu hình</Text>
+              <TouchableOpacity
+                style={styles.saveBtn}
+                onPress={handleSaveServerUrl}
+              >
+                <Text style={styles.saveBtnText}>Lưu Cấu Hình</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -202,334 +354,510 @@ export default function HomeScreen({ onOpenQRScanner, onOpenSingleImeiScanner }:
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#0b1329',
+    backgroundColor: '#0f172a', // Slate 900 for top bar
   },
-  container: {
-    flex: 1,
+  // Top Navigation Bar
+  topNav: {
+    backgroundColor: '#0f172a',
     paddingHorizontal: 16,
-    paddingTop: Platform.OS === 'android' ? 24 : 10,
-  },
-  header: {
+    paddingTop: Platform.OS === 'android' ? 36 : 12,
+    paddingBottom: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#1e293b',
   },
-  headerLeft: {
+  brandContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
   },
-  logoBadge: {
+  brandIconBox: {
     width: 44,
     height: 44,
-    borderRadius: 14,
-    backgroundColor: 'rgba(16, 185, 129, 0.15)',
+    borderRadius: 12,
+    backgroundColor: 'rgba(52, 211, 153, 0.15)',
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.3)',
+    borderColor: 'rgba(52, 211, 153, 0.3)',
+  },
+  brandTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   brandTitle: {
-    color: '#ffffff',
     fontSize: 18,
-    fontWeight: 'bold',
+    fontWeight: '800',
+    color: '#ffffff',
+    letterSpacing: -0.3,
+  },
+  mobileBadge: {
+    backgroundColor: '#0284c7',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  mobileBadgeText: {
+    color: '#ffffff',
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.5,
   },
   brandSubtitle: {
-    color: '#94a3b8',
     fontSize: 11,
+    color: '#94a3b8',
     marginTop: 2,
   },
-  configBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
+  settingsBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
     backgroundColor: '#1e293b',
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
     borderColor: '#334155',
   },
-  serverPill: {
+  // Status Strip
+  statusStrip: {
+    backgroundColor: '#1e293b',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(30, 41, 59, 0.8)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
-    marginTop: 4,
-    marginBottom: 16,
+    justifyContent: 'space-between',
+    borderBottomWidth: 1,
+    borderBottomColor: '#334155',
+  },
+  userRolePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flex: 1,
+  },
+  userRoleText: {
+    fontSize: 11,
+    color: '#cbd5e1',
+  },
+  userRoleBold: {
+    fontWeight: '700',
+    color: '#38bdf8',
+  },
+  apiStatusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(15, 23, 42, 0.6)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: '#334155',
   },
-  serverDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+  pulseDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
     backgroundColor: '#10b981',
-    marginRight: 8,
   },
-  serverText: {
-    color: '#94a3b8',
-    fontSize: 11,
-    flex: 1,
-  },
-  serverUrlText: {
-    color: '#38bdf8',
-    fontWeight: 'bold',
-  },
-  workflowSection: {
-    backgroundColor: '#111c38',
-    borderRadius: 20,
-    padding: 16,
-    marginBottom: 20,
-    borderWidth: 1,
-    borderColor: '#1e293b',
-  },
-  workflowSectionTitle: {
-    color: '#94a3b8',
-    fontSize: 11,
-    fontWeight: 'bold',
-    letterSpacing: 0.5,
-    marginBottom: 14,
-  },
-  workflowTimeline: {
-    gap: 2,
-  },
-  timelineItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  timelineBadge: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  timelineNumber: {
-    color: '#ffffff',
-    fontSize: 12,
-    fontWeight: 'bold',
-  },
-  timelineContent: {
-    flex: 1,
-  },
-  timelineTitle: {
-    color: '#ffffff',
-    fontSize: 13,
-    fontWeight: 'bold',
-  },
-  timelineDesc: {
-    color: '#94a3b8',
-    fontSize: 11,
-    marginTop: 1,
-  },
-  timelineConnector: {
-    width: 2,
-    height: 14,
-    backgroundColor: '#334155',
-    marginLeft: 13,
-    marginVertical: 2,
-  },
-  actionSection: {
-    marginBottom: 20,
-  },
-  sectionHeading: {
-    color: '#cbd5e1',
-    fontSize: 12,
-    fontWeight: 'bold',
-    letterSpacing: 0.5,
-    marginBottom: 12,
-  },
-  mainActionCard: {
-    backgroundColor: '#131e3d',
-    borderRadius: 22,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: '#1e3a5f',
-    marginBottom: 14,
-    position: 'relative',
-    overflow: 'hidden',
-  },
-  mainCardGlow: {
-    position: 'absolute',
-    top: -30,
-    right: -30,
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
-  },
-  mainCardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-  actionIconBoxPrimary: {
-    width: 54,
-    height: 54,
-    borderRadius: 16,
-    backgroundColor: '#10b981',
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#10b981',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
-    shadowRadius: 8,
-    elevation: 4,
-  },
-  badgeNew: {
-    backgroundColor: 'rgba(16, 185, 129, 0.2)',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.4)',
-  },
-  badgeNewText: {
-    color: '#10b981',
+  apiStatusText: {
     fontSize: 10,
-    fontWeight: 'bold',
-  },
-  mainCardTitle: {
-    color: '#ffffff',
-    fontSize: 18,
-    fontWeight: 'bold',
-    marginBottom: 6,
-  },
-  mainCardDesc: {
     color: '#94a3b8',
-    fontSize: 12,
-    lineHeight: 18,
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    fontWeight: '600',
+  },
+  // Canvas (Body)
+  canvas: {
+    flex: 1,
+    backgroundColor: '#f8fafc', // Slate 50 matching Web
+  },
+  canvasContent: {
+    paddingHorizontal: 16,
+    paddingTop: 16,
+  },
+  // Stats Grid (4 Cards like Web Dashboard)
+  statsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
     marginBottom: 16,
   },
-  mainCardFooter: {
+  statCard: {
+    width: '48.5%',
+    backgroundColor: '#ffffff',
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+    elevation: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  statIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  statContent: {
+    flex: 1,
+  },
+  statNumber: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#0f172a',
+    lineHeight: 20,
+  },
+  statLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#475569',
+    marginTop: 1,
+  },
+  statSub: {
+    fontSize: 9,
+    fontWeight: '600',
+    marginTop: 1,
+  },
+  // Hero Section
+  heroSection: {
+    marginBottom: 18,
+  },
+  heroCard: {
+    backgroundColor: '#0f172a', // Deep slate like web cards
+    borderRadius: 18,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: '#334155',
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.18,
+    shadowRadius: 10,
+    elevation: 5,
+  },
+  heroHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  heroBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#064e3b',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#059669',
+  },
+  heroBadgeText: {
+    color: '#34d399',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+  },
+  readyIndicator: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
-  mainCardCta: {
-    color: '#10b981',
-    fontSize: 13,
-    fontWeight: 'bold',
+  readyDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#34d399',
   },
-  subActionCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#111c38',
-    borderRadius: 18,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#1e293b',
-    gap: 14,
-    marginBottom: 12,
-  },
-  subCardIconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: 'rgba(56, 189, 248, 0.15)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  subCardTitle: {
-    color: '#ffffff',
-    fontSize: 14,
-    fontWeight: 'bold',
-  },
-  subCardDesc: {
+  readyText: {
     color: '#94a3b8',
     fontSize: 11,
-    marginTop: 2,
+    fontWeight: '500',
   },
-  guideCard: {
-    backgroundColor: 'rgba(245, 158, 11, 0.08)',
+  heroTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#ffffff',
+    marginBottom: 6,
+  },
+  heroDesc: {
+    fontSize: 12,
+    color: '#94a3b8',
+    lineHeight: 18,
+    marginBottom: 16,
+  },
+  heroButton: {
+    backgroundColor: '#10b981', // Emerald button
+    borderRadius: 12,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    shadowColor: '#10b981',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 6,
+    elevation: 4,
+  },
+  heroButtonText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  // Modules Section
+  modulesSection: {
+    marginBottom: 16,
+  },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  sectionTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#475569',
+    letterSpacing: 0.8,
+  },
+  sectionCount: {
+    fontSize: 11,
+    color: '#94a3b8',
+    fontWeight: '600',
+  },
+  moduleCard: {
+    backgroundColor: '#ffffff',
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: 'rgba(245, 158, 11, 0.25)',
+    borderColor: '#e2e8f0',
+    marginBottom: 12,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+    elevation: 2,
   },
-  guideHeader: {
+  moduleCardTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    marginBottom: 8,
+  },
+  moduleIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  moduleMeta: {
+    flex: 1,
+  },
+  badgeRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginBottom: 8,
+    marginBottom: 4,
+  },
+  tagBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  tagBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.4,
+  },
+  moduleCodeHint: {
+    fontSize: 10,
+    color: '#94a3b8',
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+  },
+  moduleTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  moduleDesc: {
+    fontSize: 12,
+    color: '#64748b',
+    lineHeight: 18,
+    marginBottom: 12,
+  },
+  moduleCardBottom: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderTopWidth: 1,
+    borderTopColor: '#f1f5f9',
+    paddingTop: 10,
+  },
+  moduleLinkText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  // Guide Banner (Like Web Alert)
+  guideBanner: {
+    backgroundColor: '#eff6ff', // Light blue tint
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
+    flexDirection: 'row',
+    gap: 10,
+    alignItems: 'flex-start',
+  },
+  guideIconCol: {
+    marginTop: 2,
+  },
+  guideTextCol: {
+    flex: 1,
   },
   guideTitle: {
-    color: '#f59e0b',
     fontSize: 13,
-    fontWeight: 'bold',
+    fontWeight: '700',
+    color: '#1e40af',
+    marginBottom: 4,
   },
-  guideContent: {
-    color: '#cbd5e1',
-    fontSize: 11,
-    lineHeight: 17,
+  guideBody: {
+    fontSize: 12,
+    color: '#334155',
+    lineHeight: 18,
   },
-  configModalBackdrop: {
+  boldText: {
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  // Config Modal (Clean White Card like Web Modal)
+  modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.75)',
+    backgroundColor: 'rgba(15, 23, 42, 0.65)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
   },
-  configModalBox: {
+  modalCard: {
     width: '100%',
-    backgroundColor: '#0f172a',
-    borderRadius: 20,
-    padding: 20,
+    maxWidth: 380,
+    backgroundColor: '#ffffff',
+    borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: '#e2e8f0',
+    overflow: 'hidden',
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.15,
+    shadowRadius: 20,
+    elevation: 8,
   },
-  configModalTitle: {
-    color: '#ffffff',
-    fontSize: 16,
-    fontWeight: 'bold',
-    marginBottom: 6,
-  },
-  configModalDesc: {
-    color: '#94a3b8',
-    fontSize: 12,
-    lineHeight: 18,
-    marginBottom: 14,
-  },
-  configInput: {
-    backgroundColor: '#1e293b',
-    borderWidth: 1,
-    borderColor: '#334155',
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    color: '#ffffff',
-    fontSize: 13,
-    marginBottom: 16,
-  },
-  configModalActions: {
+  modalHeader: {
     flexDirection: 'row',
-    justifyContent: 'flex-end',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+    backgroundColor: '#f8fafc',
+  },
+  modalHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 10,
   },
-  configCancelBtn: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+  modalIconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: 8,
+    backgroundColor: '#dbeafe',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  configCancelText: {
-    color: '#94a3b8',
-    fontSize: 13,
-    fontWeight: 'bold',
+  modalTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#0f172a',
   },
-  configSaveBtn: {
-    backgroundColor: '#10b981',
-    paddingHorizontal: 18,
-    paddingVertical: 10,
+  modalSubtitle: {
+    fontSize: 11,
+    color: '#64748b',
+  },
+  modalCloseBtn: {
+    padding: 4,
+  },
+  modalBody: {
+    padding: 18,
+  },
+  inputLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#475569',
+    marginBottom: 6,
+    letterSpacing: 0.5,
+  },
+  textInput: {
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
     borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 13,
+    color: '#0f172a',
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    marginBottom: 6,
   },
-  configSaveText: {
+  inputHelper: {
+    fontSize: 11,
+    color: '#94a3b8',
+    lineHeight: 16,
+  },
+  modalFooter: {
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    borderTopWidth: 1,
+    borderTopColor: '#f1f5f9',
+    backgroundColor: '#f8fafc',
+  },
+  cancelBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 8,
+    backgroundColor: '#e2e8f0',
+    alignItems: 'center',
+  },
+  cancelBtnText: {
+    color: '#475569',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  saveBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 8,
+    backgroundColor: '#2563eb',
+    alignItems: 'center',
+  },
+  saveBtnText: {
     color: '#ffffff',
     fontSize: 13,
-    fontWeight: 'bold',
+    fontWeight: '700',
   },
 });
-

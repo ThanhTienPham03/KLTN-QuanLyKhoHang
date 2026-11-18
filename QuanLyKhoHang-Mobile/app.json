@@ -4,7 +4,6 @@
     "slug": "quanlykhohang-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "splash": {
       "backgroundColor": "#0f172a"
@@ -30,10 +29,10 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Cho phép ứng dụng sử dụng camera để quét mã QR kiện hàng và mã vạch Serial/IMEI thiết bị."
+          "cameraPermission": "Cho phép ứng dụng sử dụng camera để quét mã QR kiện hàng và mã vạch Serial/IMEI thiết bị.",
+          "barcodeScannerEnabled": true
         }
       ]
     ]
   }
 }
-

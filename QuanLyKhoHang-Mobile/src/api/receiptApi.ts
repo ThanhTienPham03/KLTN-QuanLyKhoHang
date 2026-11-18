@@ -91,5 +91,43 @@ export const receiptApi = {
     if (!res.ok) return null;
     return await res.json();
   },
+
+  /**
+   * Quét mã QR tra cứu thông minh tức thì: Phiếu nhập, Phiếu xuất, Sản phẩm, Serial/IMEI
+   */
+  async lookupQR(code: string): Promise<any> {
+    const url = `${getApiBaseUrl()}/qr/lookup?code=${encodeURIComponent(code.trim())}`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2500);
+
+    try {
+      const res = await fetch(url, {
+        method: 'GET',
+        headers: {
+          'Accept': 'application/json',
+        },
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+
+      if (!res.ok) {
+        let msg = 'Không thể tra cứu thông tin mã QR này';
+        try {
+          const errJson = await res.json();
+          msg = errJson.message || msg;
+        } catch {
+          const text = await res.text();
+          if (text) msg = text;
+        }
+        throw new Error(msg);
+      }
+
+      const json = await res.json();
+      return json.data || json;
+    } catch (e: any) {
+      clearTimeout(timer);
+      throw e;
+    }
+  },
 };
 

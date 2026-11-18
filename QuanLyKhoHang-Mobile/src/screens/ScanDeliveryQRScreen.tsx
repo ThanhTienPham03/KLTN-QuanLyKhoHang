@@ -173,7 +173,7 @@ export default function ScanDeliveryQRScreen({ onBack, onSuccess }: Props) {
     <View style={styles.container}>
       {/* Live Camera Scanner */}
       <CameraView
-        style={StyleSheet.absoluteFillObject}
+        style={StyleSheet.absoluteFill}
         facing="back"
         enableTorch={torch}
         barcodeScannerSettings={{

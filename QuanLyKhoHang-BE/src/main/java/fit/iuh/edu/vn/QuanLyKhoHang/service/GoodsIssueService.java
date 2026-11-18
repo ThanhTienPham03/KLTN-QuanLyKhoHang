@@ -23,15 +23,18 @@ public class GoodsIssueService {
     private final ProductRepository productRepository;
     private final ProductSerialRepository productSerialRepository;
     private final InventoryTransactionRepository inventoryTransactionRepository;
+    private final MonthlyClosingService monthlyClosingService;
 
     public GoodsIssueService(GoodsIssueRepository goodsIssueRepository,
                              ProductRepository productRepository,
                              ProductSerialRepository productSerialRepository,
-                             InventoryTransactionRepository inventoryTransactionRepository) {
+                             InventoryTransactionRepository inventoryTransactionRepository,
+                             MonthlyClosingService monthlyClosingService) {
         this.goodsIssueRepository = goodsIssueRepository;
         this.productRepository = productRepository;
         this.productSerialRepository = productSerialRepository;
         this.inventoryTransactionRepository = inventoryTransactionRepository;
+        this.monthlyClosingService = monthlyClosingService;
     }
 
     public List<GoodsIssueResponse> getAllIssues(ReceiptStatus status) {
@@ -49,6 +52,11 @@ public class GoodsIssueService {
 
     @Transactional
     public GoodsIssueResponse createIssue(GoodsIssueRequest req, Employee currentUser) {
+        LocalDateTime now = LocalDateTime.now();
+        if (monthlyClosingService.isMonthClosed(now.getYear(), now.getMonthValue())) {
+            throw new BadRequestException("Kỳ kho tháng " + now.getMonthValue() + "/" + now.getYear() + " đã bị KHÓA SỔ! Không thể lập phiếu xuất kho.");
+        }
+
         String code = generateCode();
 
         GoodsIssue issue = GoodsIssue.builder()
@@ -64,6 +72,11 @@ public class GoodsIssueService {
         for (ReceiptDetailRequest itemReq : req.getDetails()) {
             Product product = productRepository.findById(itemReq.getProductId())
                     .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm ID: " + itemReq.getProductId()));
+
+            if (!product.isActive() || product.getStatus() == ProductStatus.NGUNG_BAN) {
+                throw new BadRequestException("Sản phẩm '" + product.getProductName() +
+                        "' (SKU: " + product.getProductCode() + ") đã NGỪNG BÁN, không thể tạo phiếu xuất kho!");
+            }
 
             if (product.getStock() < itemReq.getQuantity()) {
                 throw new BadRequestException("Sản phẩm '" + product.getProductName() +
@@ -127,6 +140,12 @@ public class GoodsIssueService {
         GoodsIssue issue = goodsIssueRepository.findByIdWithDetails(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiếu xuất kho với ID: " + id));
 
+        int issueYear = issue.getIssueDate() != null ? issue.getIssueDate().getYear() : LocalDateTime.now().getYear();
+        int issueMonth = issue.getIssueDate() != null ? issue.getIssueDate().getMonthValue() : LocalDateTime.now().getMonthValue();
+        if (monthlyClosingService.isMonthClosed(issueYear, issueMonth)) {
+            throw new BadRequestException("Kỳ kho tháng " + issueMonth + "/" + issueYear + " đã bị KHÓA SỔ! Không thể thực hiện xuất kho.");
+        }
+
         if (issue.getStatus() != ReceiptStatus.CHO_DUYET) {
             throw new BadRequestException("Chỉ có thể xác nhận phiếu đang ở trạng thái chờ duyệt!");
         }
@@ -140,6 +159,11 @@ public class GoodsIssueService {
 
         for (GoodsIssueDetail detail : issue.getDetails()) {
             Product product = detail.getProduct();
+
+            if (product != null && (!product.isActive() || product.getStatus() == ProductStatus.NGUNG_BAN)) {
+                throw new BadRequestException("Sản phẩm '" + product.getProductName() +
+                        "' (SKU: " + product.getProductCode() + ") đã NGỪNG BÁN, không thể hoàn tất xuất kho!");
+            }
 
             // Giảm số lượng tồn kho
             if (product.getStock() < detail.getQuantity()) {
@@ -192,6 +216,12 @@ public class GoodsIssueService {
     public GoodsIssueResponse cancelIssue(Long id) {
         GoodsIssue issue = goodsIssueRepository.findByIdWithDetails(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiếu xuất kho với ID: " + id));
+
+        int issueYear = issue.getIssueDate() != null ? issue.getIssueDate().getYear() : LocalDateTime.now().getYear();
+        int issueMonth = issue.getIssueDate() != null ? issue.getIssueDate().getMonthValue() : LocalDateTime.now().getMonthValue();
+        if (monthlyClosingService.isMonthClosed(issueYear, issueMonth)) {
+            throw new BadRequestException("Kỳ kho tháng " + issueMonth + "/" + issueYear + " đã bị KHÓA SỔ! Không thể hủy phiếu trong kỳ đã chốt.");
+        }
 
         if (issue.getStatus() != ReceiptStatus.CHO_DUYET) {
             throw new BadRequestException("Chỉ có thể từ chối phiếu đang ở trạng thái chờ duyệt!");

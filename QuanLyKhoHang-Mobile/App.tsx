@@ -1,40 +1,24 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, Alert } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import HomeScreen from './src/screens/HomeScreen';
-import ScanDeliveryQRScreen from './src/screens/ScanDeliveryQRScreen';
-import ScanSingleImeiScreen from './src/screens/ScanSingleImeiScreen';
+import UniversalQRScanScreen from './src/screens/UniversalQRScanScreen';
 
 export default function App() {
-  const [currentScreen, setCurrentScreen] = useState<'home' | 'scan_delivery_qr' | 'scan_single_imei'>('home');
-
-  const handleSuccess = (msg: string) => {
-    Alert.alert('Thành công', msg);
-  };
+  const [currentScreen, setCurrentScreen] = useState<'home' | 'scan_universal_qr'>('home');
 
   return (
     <View style={styles.container}>
       <StatusBar style="light" />
       {currentScreen === 'home' && (
         <HomeScreen
-          onOpenQRScanner={() => setCurrentScreen('scan_delivery_qr')}
-          onOpenSingleImeiScanner={() => setCurrentScreen('scan_single_imei')}
+          onOpenUniversalQRScanner={() => setCurrentScreen('scan_universal_qr')}
         />
       )}
 
-      {currentScreen === 'scan_delivery_qr' && (
-        <ScanDeliveryQRScreen
+      {currentScreen === 'scan_universal_qr' && (
+        <UniversalQRScanScreen
           onBack={() => setCurrentScreen('home')}
-          onSuccess={handleSuccess}
-        />
-      )}
-
-      {currentScreen === 'scan_single_imei' && (
-        <ScanSingleImeiScreen
-          onBack={() => setCurrentScreen('home')}
-          onConfirmList={(imeis) => {
-            handleSuccess(`Đã ghi nhận ${imeis.length} mã Serial/IMEI`);
-          }}
         />
       )}
     </View>
@@ -44,7 +28,6 @@ export default function App() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0b1329',
+    backgroundColor: '#0f172a',
   },
 });
-

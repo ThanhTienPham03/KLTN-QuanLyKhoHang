@@ -1,12 +1,13 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   ArrowDownRight, Plus, Trash2, FileText, Building2, UserCheck, Check,
   Lock, Clock, Sparkles, Eye, CheckCircle2, XCircle, PackagePlus,
   Boxes, ScanBarcode, Send, Zap, Smartphone, AlertCircle, X,
-  ShieldCheck, FileSpreadsheet, ExternalLink, RefreshCw,
+  ShieldCheck, FileSpreadsheet, ExternalLink, RefreshCw, QrCode as QrIcon,
 } from 'lucide-react';
 import { Product, Supplier, Receipt, User, getProductTrackingMeta } from '../types';
 import SerialTraceModal from '../components/SerialTraceModal';
+import QRCodeModal from '../components/common/QRCodeModal';
 import PageBanner from '../components/PageBanner';
 import Pagination from '../components/Pagination';
 
@@ -88,15 +89,41 @@ export default function ImportPage({
     matchRate: number;
   } | null>(null);
   const [traceModalSerial, setTraceModalSerial] = useState<string | null>(null);
+  const [qrModalData, setQrModalData] = useState<{
+    isOpen: boolean;
+    title: string;
+    subtitle?: string;
+    value: string;
+    badgeText?: string;
+    badgeColor?: 'emerald' | 'blue' | 'amber' | 'purple';
+  } | null>(null);
+
+  // Chỉ lấy các sản phẩm đang mở bán / đang kinh doanh (không lấy sản phẩm đã ngừng bán)
+  const activeProducts = useMemo(() => {
+    return products.filter((p) => p.status !== 'stopped' && (p as any).rawStatus !== 'NGUNG_BAN');
+  }, [products]);
 
   const selectedProduct = useMemo(() => {
-    return products.find((p) => p.sku === selectedSku) || products[0];
-  }, [products, selectedSku]);
+    return activeProducts.find((p) => p.sku === selectedSku) || activeProducts[0];
+  }, [activeProducts, selectedSku]);
+
+  // Đồng bộ lại selectedSku nếu sản phẩm hiện tại bị ngừng bán hoặc chưa chọn
+  useEffect(() => {
+    if (!selectedSku || !activeProducts.some((p) => p.sku === selectedSku)) {
+      if (activeProducts.length > 0) {
+        setSelectedSku(activeProducts[0].sku || '');
+        setImportUnitPrice(activeProducts[0].importPrice || activeProducts[0].price || 0);
+      } else {
+        setSelectedSku('');
+        setImportUnitPrice(0);
+      }
+    }
+  }, [activeProducts, selectedSku]);
 
   // Khi đổi sản phẩm chọn ở dropdown, tự động cập nhật đơn giá gợi ý
   const handleSelectProduct = (sku: string) => {
     setSelectedSku(sku);
-    const prod = products.find((p) => p.sku === sku);
+    const prod = activeProducts.find((p) => p.sku === sku);
     if (prod) {
       setImportUnitPrice(prod.importPrice || prod.price || 0);
     }
@@ -146,6 +173,11 @@ export default function ImportPage({
 
     if (!selectedProduct) {
       if (showAlert) showAlert('Vui lòng chọn sản phẩm cần nhập!');
+      return;
+    }
+
+    if (selectedProduct.status === 'stopped' || (selectedProduct as any).rawStatus === 'NGUNG_BAN') {
+      if (showAlert) showAlert(`Sản phẩm "${selectedProduct.name}" đã ngừng bán, không thể nhập kho!`);
       return;
     }
 
@@ -647,7 +679,7 @@ export default function ImportPage({
             <Lock className="w-5 h-5" />
           </div>
           <div className="text-xs">
-            <p className="font-bold text-sm text-amber-900">Kỳ tháng 10/2026 đang ở trạng thái KHÓA SỔ</p>
+            <p className="font-bold text-sm text-amber-900">Kỳ tháng {new Date().getMonth() + 1}/{new Date().getFullYear()} đang ở trạng thái KHÓA SỔ</p>
             <p className="text-amber-700 mt-0.5">
               Hệ thống tạm khóa việc lập và duyệt phiếu nhập mới để bảo toàn số liệu kiểm toán.
             </p>
@@ -904,11 +936,15 @@ export default function ImportPage({
                       onChange={(e) => handleSelectProduct(e.target.value)}
                       className="w-full bg-white border border-slate-300 hover:border-slate-400 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-emerald-100 transition shadow-2xs cursor-pointer"
                     >
-                      {products.map((p) => (
-                        <option key={p.sku} value={p.sku}>
-                          {p.name} — [SKU: {p.sku}] (Tồn hiện tại: {p.stock} chiếc)
-                        </option>
-                      ))}
+                      {activeProducts.length === 0 ? (
+                        <option value="">-- Không có sản phẩm đang kinh doanh --</option>
+                      ) : (
+                        activeProducts.map((p) => (
+                          <option key={p.sku} value={p.sku}>
+                            {p.name} — [SKU: {p.sku}] (Tồn hiện tại: {p.stock} chiếc)
+                          </option>
+                        ))
+                      )}
                     </select>
                   </div>
 
@@ -2001,6 +2037,22 @@ export default function ImportPage({
                           )}
                           <button
                             type="button"
+                            onClick={() => setQrModalData({
+                              isOpen: true,
+                              title: `Phiếu Nhập Kho #${t.code || t.id}`,
+                              subtitle: `${t.supplierName || 'Kho trung tâm'} • ${ticketTotalQty} thiết bị`,
+                              value: `RECEIPT:${t.code || t.id}`,
+                              badgeText: 'MÃ QR PHIẾU NHẬP',
+                              badgeColor: 'emerald',
+                            })}
+                            className="p-1.5 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition inline-flex items-center space-x-1 text-xs font-semibold cursor-pointer border border-emerald-200"
+                            title="Xem & in mã QR phiếu để quét bằng Mobile App"
+                          >
+                            <QrIcon className="w-3.5 h-3.5 text-emerald-600" />
+                            <span>Mã QR</span>
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => setExpandedTicketId(isExpanded ? null : t.id)}
                             className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition inline-flex items-center space-x-1 text-xs font-semibold cursor-pointer"
                           >
@@ -2096,6 +2148,20 @@ export default function ImportPage({
             pageSizeOptions={[10, 20, 50, 100]}
           />
         </div>
+      )}
+
+      {/* Modal hiển thị mã QR Phiếu Nhập Kho */}
+      {qrModalData && (
+        <QRCodeModal
+          isOpen={qrModalData.isOpen}
+          onClose={() => setQrModalData(null)}
+          title={qrModalData.title}
+          subtitle={qrModalData.subtitle}
+          value={qrModalData.value}
+          badgeText={qrModalData.badgeText}
+          badgeColor={qrModalData.badgeColor}
+          caption="Mã QR định danh phiếu nhập kho - Dùng Mobile App quét để kiểm tra"
+        />
       )}
     </div>
   );

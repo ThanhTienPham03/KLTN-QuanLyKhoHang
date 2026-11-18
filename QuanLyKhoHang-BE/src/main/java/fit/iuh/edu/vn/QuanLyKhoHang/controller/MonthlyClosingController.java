@@ -54,4 +54,15 @@ public class MonthlyClosingController {
         MonthlyClosing closing = monthlyClosingService.closeMonth(year, month, note, currentUser);
         return ResponseEntity.ok(ApiResponse.success("Chốt sổ kỳ kho thành công", closing));
     }
+
+    @Operation(summary = "Mở khóa sổ kỳ kho (Quản lý kho)")
+    @DeleteMapping("/{year}/{month}")
+    @PreAuthorize("hasRole('QUAN_LY_KHO')")
+    public ResponseEntity<ApiResponse<Void>> reopenMonth(
+            @PathVariable Integer year,
+            @PathVariable Integer month,
+            @AuthenticationPrincipal Employee currentUser) {
+        monthlyClosingService.unlockMonth(year, month, currentUser);
+        return ResponseEntity.ok(ApiResponse.success("Mở khóa sổ kỳ kho thành công", null));
+    }
 }

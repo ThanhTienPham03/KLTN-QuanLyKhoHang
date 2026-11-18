@@ -190,6 +190,11 @@ export interface AuditLog {
   performedAt?: string;
   details?: string;
   ipAddress?: string;
+  referenceCode?: string;
+  productName?: string;
+  sku?: string;
+  quantityChange?: number;
+  serials?: string[];
 }
 
 export type ToastType = 'success' | 'error' | 'info' | 'warning';

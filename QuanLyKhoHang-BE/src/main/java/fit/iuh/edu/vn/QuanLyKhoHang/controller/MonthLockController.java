@@ -16,7 +16,6 @@ import java.util.List;
 @Tag(name = "8. Chốt sổ Kỳ kế toán (Month Lock)", description = "Các API kiểm tra trạng thái khóa sổ và thực hiện khóa kỳ kho")
 @RestController
 @RequestMapping("/month-locks")
-@PreAuthorize("hasRole('QUAN_LY_KHO')")
 public class MonthLockController {
 
     private final MonthLockService monthLockService;
@@ -25,19 +24,39 @@ public class MonthLockController {
         this.monthLockService = monthLockService;
     }
 
-    @Operation(summary = "Lấy danh sách tất cả các kỳ đã khóa sổ")
+    @Operation(summary = "Lấy danh sách tất cả các kỳ đã khóa sổ (Cả quản lý và nhân viên kho)")
     @GetMapping
     public ResponseEntity<ApiResponse<List<MonthlyClosing>>> getAllLocks() {
         return ResponseEntity.ok(ApiResponse.ok(monthLockService.getAllLocks()));
     }
 
-    @Operation(summary = "Khóa sổ kho theo năm và tháng")
+    @Operation(summary = "Kiểm tra trạng thái khóa sổ theo năm và tháng")
+    @GetMapping("/check")
+    public ResponseEntity<ApiResponse<Boolean>> isMonthLocked(
+            @RequestParam int year,
+            @RequestParam int month) {
+        return ResponseEntity.ok(ApiResponse.ok(monthLockService.isMonthLocked(year, month)));
+    }
+
+    @Operation(summary = "Khóa sổ kho theo năm và tháng (Chỉ Quản lý kho)")
     @PostMapping("/lock")
+    @PreAuthorize("hasRole('QUAN_LY_KHO')")
     public ResponseEntity<ApiResponse<MonthlyClosing>> lockMonth(
             @RequestParam int year,
             @RequestParam int month,
             @AuthenticationPrincipal Employee currentUser) {
         MonthlyClosing lock = monthLockService.lockMonth(year, month, currentUser);
         return ResponseEntity.ok(ApiResponse.ok("Chốt sổ kho kỳ tháng " + month + "/" + year + " thành công", lock));
+    }
+
+    @Operation(summary = "Mở khóa sổ kho theo năm và tháng (Chỉ Quản lý kho)")
+    @PostMapping("/unlock")
+    @PreAuthorize("hasRole('QUAN_LY_KHO')")
+    public ResponseEntity<ApiResponse<Void>> unlockMonth(
+            @RequestParam int year,
+            @RequestParam int month,
+            @AuthenticationPrincipal Employee currentUser) {
+        monthLockService.unlockMonth(year, month, currentUser);
+        return ResponseEntity.ok(ApiResponse.ok("Mở khóa sổ kho kỳ tháng " + month + "/" + year + " thành công", null));
     }
 }

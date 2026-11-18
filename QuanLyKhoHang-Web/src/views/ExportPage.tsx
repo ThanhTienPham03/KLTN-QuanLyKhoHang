@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   ArrowUpRight,
   AlertTriangle,
@@ -17,9 +17,11 @@ import {
   Zap,
   X,
   ScanBarcode,
+  QrCode as QrIcon,
 } from 'lucide-react';
 import { Product, DeviceItem, Receipt, User, getProductTrackingMeta } from '../types';
 import PageBanner from '../components/PageBanner';
+import QRCodeModal from '../components/common/QRCodeModal';
 import { useApp } from '../context/AppContext';
 import { serialApi } from '../api/serialApi';
 import Pagination from '../components/Pagination';
@@ -78,10 +80,38 @@ export default function ExportPage({
   // Danh sách mặt hàng trong phiếu đang lập: [{ sku, name, category, qty, unitPrice, totalPrice, imeis: string[] }]
   const [pendingItems, setPendingItems] = useState<any[]>([]);
   const [expandedTicketId, setExpandedTicketId] = useState<string | number | null>(null);
+  const [qrModalData, setQrModalData] = useState<{
+    isOpen: boolean;
+    title: string;
+    subtitle?: string;
+    value: string;
+    badgeText?: string;
+    badgeColor?: 'emerald' | 'blue' | 'amber' | 'purple';
+  } | null>(null);
+
+  // Chỉ lấy các sản phẩm đang kinh doanh (không lấy sản phẩm đã ngừng bán)
+  const activeProducts = useMemo(() => {
+    return products.filter((p) => p.status !== 'stopped' && (p as any).rawStatus !== 'NGUNG_BAN');
+  }, [products]);
 
   const selectedProduct = useMemo(() => {
-    return products.find((p) => (p.sku || p.productCode) === selectedSku) || products[0];
-  }, [products, selectedSku]);
+    return activeProducts.find((p) => (p.sku || p.productCode) === selectedSku) || activeProducts[0];
+  }, [activeProducts, selectedSku]);
+
+  // Đồng bộ lại selectedSku nếu sản phẩm hiện tại bị ngừng bán hoặc chưa chọn
+  useEffect(() => {
+    if (!selectedSku || !activeProducts.some((p) => (p.sku || p.productCode) === selectedSku)) {
+      const firstWithStock = activeProducts.find((p) => (Number(p.stock || (p as any).currentStock) || 0) > 0);
+      const chosen = firstWithStock || activeProducts[0];
+      if (chosen) {
+        setSelectedSku(chosen.sku || chosen.productCode || '');
+        setExportUnitPrice(chosen.price || (chosen as any).exportPrice || 0);
+      } else {
+        setSelectedSku('');
+        setExportUnitPrice(0);
+      }
+    }
+  }, [activeProducts, selectedSku]);
 
   const trackingMeta = useMemo(() => getProductTrackingMeta(selectedProduct), [selectedProduct]);
   const isSerialized = trackingMeta.isSerialized;
@@ -89,7 +119,7 @@ export default function ExportPage({
   // Cập nhật đơn giá xuất khi chọn sản phẩm khác
   const handleSelectProduct = (sku: string) => {
     setSelectedSku(sku);
-    const prod = products.find((p) => (p.sku || p.productCode) === sku);
+    const prod = activeProducts.find((p) => (p.sku || p.productCode) === sku);
     if (prod) {
       setExportUnitPrice(prod.price || (prod as any).exportPrice || 0);
     }
@@ -239,6 +269,11 @@ export default function ExportPage({
       return;
     }
 
+    if (selectedProduct.status === 'stopped' || (selectedProduct as any).rawStatus === 'NGUNG_BAN') {
+      if (showAlert) showAlert(`Sản phẩm "${selectedProduct.name}" đã ngừng bán, không thể xuất kho!`);
+      return;
+    }
+
     // Kiểm tra xem IMEI này đã có trong phiếu chưa
     const allPickedImeis = pendingItems.flatMap((it) => it.imeis || []);
     if (allPickedImeis.includes(code)) {
@@ -286,6 +321,10 @@ export default function ExportPage({
   // Thêm mặt hàng quản lý theo số lượng (Tai nghe, Cáp sạc, Phụ kiện - Không có IMEI)
   const handleAddQuantityItem = () => {
     if (!selectedProduct) return;
+    if (selectedProduct.status === 'stopped' || (selectedProduct as any).rawStatus === 'NGUNG_BAN') {
+      if (showAlert) showAlert(`Sản phẩm "${selectedProduct.name}" đã ngừng bán, không thể xuất kho!`);
+      return;
+    }
     const qty = Number(quantityInput) || 1;
     if (qty <= 0) {
       if (showAlert) showAlert('Số lượng xuất phải lớn hơn 0!');
@@ -467,7 +506,7 @@ export default function ExportPage({
             <Lock className="w-5 h-5" />
           </div>
           <div className="text-xs">
-            <p className="font-bold text-sm text-amber-900">Kỳ tháng hiện tại đang ở trạng thái KHÓA SỔ</p>
+            <p className="font-bold text-sm text-amber-900">Kỳ tháng {new Date().getMonth() + 1}/{new Date().getFullYear()} đang ở trạng thái KHÓA SỔ</p>
             <p className="text-amber-700 mt-0.5">
               Hệ thống tạm khóa việc lập và duyệt phiếu xuất mới để bảo toàn số liệu kiểm toán.
             </p>
@@ -792,15 +831,19 @@ export default function ExportPage({
                       onChange={(e) => handleSelectProduct(e.target.value)}
                       className="w-full bg-white border border-slate-300 hover:border-slate-400 focus:border-blue-500 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-blue-100 transition shadow-2xs cursor-pointer"
                     >
-                      {products.map((p) => {
-                        const curStock = Number(p.stock || (p as any).currentStock) || 0;
-                        const pMeta = getProductTrackingMeta(p);
-                        return (
-                          <option key={p.sku} value={p.sku} disabled={curStock <= 0}>
-                            {p.name} — [SKU: {p.sku}] (Tồn: {curStock} {p.unit || 'chiếc'}) — {pMeta.badgeText}
-                          </option>
-                        );
-                      })}
+                      {activeProducts.length === 0 ? (
+                        <option value="">-- Không có sản phẩm đang kinh doanh --</option>
+                      ) : (
+                        activeProducts.map((p) => {
+                          const curStock = Number(p.stock || (p as any).currentStock) || 0;
+                          const pMeta = getProductTrackingMeta(p);
+                          return (
+                            <option key={p.sku} value={p.sku} disabled={curStock <= 0}>
+                              {p.name} — [SKU: {p.sku}] (Tồn: {curStock} {p.unit || 'chiếc'}) — {pMeta.badgeText}
+                            </option>
+                          );
+                        })
+                      )}
                     </select>
                   </div>
 
@@ -1250,6 +1293,22 @@ export default function ExportPage({
                       <td className="p-3.5 text-right space-x-2">
                         <button
                           type="button"
+                          onClick={() => setQrModalData({
+                            isOpen: true,
+                            title: `Phiếu Xuất Kho #${t.code || t.id}`,
+                            subtitle: `${(t as any).recipient || t.customerName || t.destination || t.summary || 'Khách hàng / Đại lý'} • ${ticketTotalQty} thiết bị`,
+                            value: `ISSUE:${t.code || t.id}`,
+                            badgeText: 'MÃ QR PHIẾU XUẤT',
+                            badgeColor: 'blue',
+                          })}
+                          className="p-1.5 text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg transition inline-flex items-center space-x-1 text-xs font-semibold cursor-pointer border border-blue-200"
+                          title="Xem & in mã QR phiếu để quét bằng Mobile App"
+                        >
+                          <QrIcon className="w-3.5 h-3.5 text-blue-600" />
+                          <span>Mã QR</span>
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => setExpandedTicketId(isExpanded ? null : t.id)}
                           className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition inline-flex items-center space-x-1 text-xs font-semibold cursor-pointer"
                         >
@@ -1355,6 +1414,20 @@ export default function ExportPage({
           pageSizeOptions={[10, 20, 50, 100]}
         />
       </div>
+
+      {/* Modal hiển thị mã QR Phiếu Xuất Kho */}
+      {qrModalData && (
+        <QRCodeModal
+          isOpen={qrModalData.isOpen}
+          onClose={() => setQrModalData(null)}
+          title={qrModalData.title}
+          subtitle={qrModalData.subtitle}
+          value={qrModalData.value}
+          badgeText={qrModalData.badgeText}
+          badgeColor={qrModalData.badgeColor}
+          caption="Mã QR định danh phiếu xuất kho - Dùng Mobile App quét để kiểm tra"
+        />
+      )}
     </div>
   );
 }

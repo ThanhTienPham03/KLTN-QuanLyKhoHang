@@ -1,6 +1,7 @@
 package fit.iuh.edu.vn.QuanLyKhoHang.entity;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import fit.iuh.edu.vn.QuanLyKhoHang.enums.ClosingStatus;
 import jakarta.persistence.*;
 import lombok.*;
@@ -60,5 +61,38 @@ public class MonthlyClosing {
         if (closedAt == null) {
             closedAt = LocalDateTime.now();
         }
+    }
+
+    @JsonProperty("month")
+    public Integer getMonth() {
+        return closingMonth;
+    }
+
+    @JsonProperty("year")
+    public Integer getYear() {
+        return closingYear;
+    }
+
+    @JsonProperty("locked")
+    public boolean isLocked() {
+        return status == ClosingStatus.CLOSED;
+    }
+
+    @JsonProperty("isLocked")
+    public boolean getIsLocked() {
+        return status == ClosingStatus.CLOSED;
+    }
+
+    @JsonProperty("lockedAt")
+    public LocalDateTime getLockedAt() {
+        return closedAt;
+    }
+
+    @JsonProperty("lockedBy")
+    public String getLockedByName() {
+        if (closedBy == null) return null;
+        return closedBy.getFullName() != null && !closedBy.getFullName().isEmpty()
+                ? closedBy.getFullName()
+                : closedBy.getUsername();
     }
 }

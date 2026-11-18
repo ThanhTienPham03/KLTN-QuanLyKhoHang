@@ -33,4 +33,12 @@ public class MonthLockService {
         }
         return monthlyClosingService.closeMonth(year, month, "Chốt sổ kỳ kho tháng " + month + "/" + year, currentUser);
     }
+
+    @Transactional
+    public void unlockMonth(int year, int month, Employee currentUser) {
+        if (month < 1 || month > 12) {
+            throw new BadRequestException("Tháng phải từ 1 đến 12");
+        }
+        monthlyClosingService.unlockMonth(year, month, currentUser);
+    }
 }

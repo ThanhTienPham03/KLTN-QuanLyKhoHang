@@ -104,4 +104,12 @@ public class MonthlyClosingService {
 
         return monthlyClosingRepository.save(closing);
     }
+
+    @Transactional
+    public void unlockMonth(Integer year, Integer month, Employee currentUser) {
+        MonthlyClosing closing = monthlyClosingRepository.findByClosingYearAndClosingMonth(year, month)
+                .orElseThrow(() -> new BadRequestException("Kỳ kho tháng " + month + "/" + year + " chưa bị khóa!"));
+        monthlyClosingRepository.delete(closing);
+        monthlyClosingRepository.flush();
+    }
 }

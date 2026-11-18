@@ -81,7 +81,7 @@ export default function ScanSingleImeiScreen({ onBack, onConfirmList }: Props) {
       {/* Nửa trên: Camera quét Barcode 1D / 2D */}
       <View style={styles.cameraHalf}>
         <CameraView
-          style={StyleSheet.absoluteFillObject}
+          style={StyleSheet.absoluteFill}
           facing="back"
           enableTorch={torch}
           barcodeScannerSettings={{

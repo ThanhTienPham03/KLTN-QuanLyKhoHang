@@ -136,6 +136,10 @@ export function useReceiptHandlers({ setActiveTab, showAlert }: UseReceiptHandle
   // Bước 3 & 4: Nhân viên kiểm tra nạp mã Serial/IMEI -> Tồn kho TỰ ĐỘNG TĂNG ngay sau khi nạp xong
   // Bước 3 & 4: Nhân viên kiểm tra nạp mã Serial/IMEI -> Hoàn tất nhập kho & Tồn kho tự động tăng
   const handleSubmitTicketImeis = async (ticketId: string | number, updatedItems: ReceiptDetail[]) => {
+    if (isMonthLocked) {
+      showAlert('Kỳ tháng hiện tại đang bị KHÓA SỔ! Không thể nạp IMEI hoặc hoàn tất nhập kho.');
+      return;
+    }
     const targetTicket = approvals.find(t => t.id === ticketId);
 
     if (targetTicket?.dbId) {

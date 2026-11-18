@@ -15,9 +15,7 @@ export const setCustomApiUrl = (url: string) => {
 
 export const getApiBaseUrl = (): string => {
   if (customApiUrl) return customApiUrl;
-  if (Platform.OS === 'android') {
-    return 'http://10.0.2.2:8080/api';
-  }
-  return 'http://localhost:8080/api';
+  // Địa chỉ IP LAN máy chủ đang chạy Spring Boot (192.168.1.97)
+  return 'http://192.168.1.97:8080/api';
 };
 

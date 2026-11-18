@@ -65,6 +65,33 @@ public class ProductService {
         return mapToResponse(product, hasTx);
     }
 
+    public ProductResponse getProductByCodeOrBarcode(String identifier) {
+        if (identifier == null || identifier.trim().isEmpty()) {
+            throw new BadRequestException("Mã sản phẩm hoặc barcode không được để trống");
+        }
+        String clean = identifier.trim();
+        java.util.Optional<Product> opt = productRepository.findByProductCode(clean);
+        if (opt.isEmpty()) {
+            opt = productRepository.findByBarcode(clean);
+        }
+        if (opt.isEmpty()) {
+            try {
+                Long numId = Long.parseLong(clean);
+                opt = productRepository.findByIdWithCategory(numId);
+            } catch (NumberFormatException ignored) {}
+        }
+        if (opt.isEmpty()) {
+            List<Product> matches = productRepository.searchByKeywordWithCategory(clean);
+            if (!matches.isEmpty()) {
+                opt = java.util.Optional.of(matches.get(0));
+            }
+        }
+        Product product = opt.orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm với mã/barcode: " + identifier));
+        boolean hasTx = (product.getStock() != null && product.getStock() > 0)
+                || productRepository.hasTransactions(product.getId());
+        return mapToResponse(product, hasTx);
+    }
+
     public List<ProductResponse> getLowStockProducts(int threshold) {
         Set<Long> productIdsWithTransactions = productRepository.findProductIdsWithTransactions();
         return productRepository.findLowStockProducts(threshold).stream()
