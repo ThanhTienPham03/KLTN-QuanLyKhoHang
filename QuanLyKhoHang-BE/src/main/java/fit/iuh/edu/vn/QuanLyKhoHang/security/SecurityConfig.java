@@ -1,4 +1,4 @@
-package fit.iuh.edu.vn.QuanLyKhoHang.security;
+﻿package fit.iuh.edu.vn.QuanLyKhoHang.security;
 
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
@@ -24,7 +24,6 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.util.Arrays;
-import java.util.List;
 
 @Configuration
 @EnableWebSecurity

@@ -1,7 +1,6 @@
-package fit.iuh.edu.vn.QuanLyKhoHang.security;
+﻿package fit.iuh.edu.vn.QuanLyKhoHang.security;
 
 import io.jsonwebtoken.*;
-import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
