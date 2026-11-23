@@ -892,9 +892,9 @@ public class WarehouseCopilotService {
             return "0";
         double val = amount.doubleValue();
         if (val >= 1_000_000_000) {
-            return String.format("%.1f tỷ", val / 1_000_000_000);
+            return String.format(Locale.US, "%.1f tỷ", val / 1_000_000_000);
         } else if (val >= 1_000_000) {
-            return String.format("%.0f triệu", val / 1_000_000);
+            return String.format(Locale.US, "%.0f triệu", val / 1_000_000);
         }
         return CURRENCY_FORMAT.format(amount);
     }

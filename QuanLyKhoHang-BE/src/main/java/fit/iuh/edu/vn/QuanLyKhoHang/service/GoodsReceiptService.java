@@ -101,6 +101,7 @@ public class GoodsReceiptService {
             throw new BadRequestException("Phiếu nhập kho phải có ít nhất một mặt hàng!");
         }
 
+        Set<String> uniqueSerialsInRequest = new HashSet<>();
         for (ReceiptDetailRequest itemReq : req.getDetails()) {
             // 3. Tự động tìm sản phẩm theo ID hoặc SKU hoặc Tên
             Product product = null;
@@ -162,6 +163,9 @@ public class GoodsReceiptService {
                 for (String sn : itemReq.getImeiSerials()) {
                     String cleanSn = sn.trim().toUpperCase();
                     if (cleanSn.isEmpty()) continue;
+                    if (!uniqueSerialsInRequest.add(cleanSn)) {
+                        throw new BadRequestException("Mã Serial/IMEI '" + cleanSn + "' bị trùng lặp trong phiếu nhập kho!");
+                    }
                     if (productSerialRepository.existsBySerialNumber(cleanSn)) {
                         throw new BadRequestException("Mã Serial/IMEI '" + cleanSn + "' đã tồn tại trong hệ thống kho!");
                     }
@@ -172,6 +176,10 @@ public class GoodsReceiptService {
                             .status(ImeiStatus.PENDING_IN)
                             .build();
                     detail.getSerials().add(ps);
+                }
+                if (product.getTrackingType() == TrackingType.SERIAL && detail.getSerials().size() > itemReq.getQuantity()) {
+                    throw new BadRequestException("Số lượng mã Serial/IMEI (" + detail.getSerials().size()
+                            + ") vượt quá số lượng nhập (" + itemReq.getQuantity() + ") của sản phẩm '" + product.getProductName() + "'!");
                 }
             }
 
@@ -238,9 +246,10 @@ public class GoodsReceiptService {
                     .orElse(null);
 
             if (targetDetail != null && reqItem.getImeiSerials() != null) {
-                // Xóa danh sách cũ của detail này
+                // Xóa danh sách cũ của detail này và flush trước khi insert lại để tránh đụng unique index
                 productSerialRepository.deleteAll(targetDetail.getSerials());
                 targetDetail.getSerials().clear();
+                productSerialRepository.flush();
 
                 Set<String> uniqueSerials = new HashSet<>();
                 for (String sn : reqItem.getImeiSerials()) {
@@ -269,6 +278,11 @@ public class GoodsReceiptService {
                             .build();
                     targetDetail.getSerials().add(newPs);
                 }
+                if (targetDetail.getProduct().getTrackingType() == TrackingType.SERIAL
+                        && targetDetail.getSerials().size() > targetDetail.getQuantity()) {
+                    throw new BadRequestException("Số lượng mã Serial/IMEI (" + targetDetail.getSerials().size()
+                            + ") vượt quá số lượng phiếu (" + targetDetail.getQuantity() + ")!");
+                }
             }
         }
 
@@ -291,6 +305,11 @@ public class GoodsReceiptService {
             throw new BadRequestException("Chỉ có thể xác nhận phiếu đang ở trạng thái chờ duyệt hoặc chờ nạp IMEI!");
         }
 
+        if (receipt.getStatus() == ReceiptStatus.CHO_DUYET
+                && (approver == null || approver.getRole() != Role.QUAN_LY_KHO)) {
+            throw new BadRequestException("Phiếu nhập kho đang ở trạng thái Chờ duyệt. Cần Quản lý kho phê duyệt kế hoạch (Bước 1) trước khi hoàn tất nhập kho!");
+        }
+
         // Kiểm tra tính đầy đủ của Serial/IMEI đối với các sản phẩm quản lý Serial
         for (GoodsReceiptDetail detail : receipt.getDetails()) {
             Product product = detail.getProduct();
@@ -300,9 +319,9 @@ public class GoodsReceiptService {
             }
             int requiredQty = detail.getQuantity() != null ? detail.getQuantity() : 0;
             int serialCount = detail.getSerials() != null ? detail.getSerials().size() : 0;
-            if (product.getTrackingType() == TrackingType.SERIAL && serialCount < requiredQty) {
+            if (product.getTrackingType() == TrackingType.SERIAL && serialCount != requiredQty) {
                 throw new BadRequestException("Sản phẩm '" + product.getProductName() + "' (SKU: " + product.getProductCode()
-                        + ") yêu cầu " + requiredQty + " mã Serial/IMEI nhưng hiện tại mới chỉ nạp " + serialCount + " mã. Vui lòng nạp đủ 100% trước khi hoàn tất nhập kho!");
+                        + ") yêu cầu đúng " + requiredQty + " mã Serial/IMEI nhưng hiện tại đang có " + serialCount + " mã. Vui lòng kiểm tra lại trước khi hoàn tất nhập kho!");
             }
         }
 
@@ -392,8 +411,13 @@ public class GoodsReceiptService {
     private String generateCode() {
         LocalDate today = LocalDate.now();
         String prefix = "PN-" + today.format(DateTimeFormatter.ofPattern("yyMMdd")) + "-";
-        long count = goodsReceiptRepository.countByDate(today.atStartOfDay(), today.plusDays(1).atStartOfDay()) + 1;
-        return prefix + String.format("%04d", count);
+        long seq = goodsReceiptRepository.countByDate(today.atStartOfDay(), today.plusDays(1).atStartOfDay()) + 1;
+        String candidate = prefix + String.format("%04d", seq);
+        while (goodsReceiptRepository.existsByReceiptCode(candidate)) {
+            seq++;
+            candidate = prefix + String.format("%04d", seq);
+        }
+        return candidate;
     }
 
     private GoodsReceiptResponse mapToResponse(GoodsReceipt r) {

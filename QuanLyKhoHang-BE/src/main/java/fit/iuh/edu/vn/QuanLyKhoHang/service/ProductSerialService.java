@@ -13,7 +13,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -128,9 +130,10 @@ public class ProductSerialService {
         LocalDateTime now = LocalDateTime.now();
 
         if (req.getSerials() != null) {
+            Set<String> seen = new HashSet<>();
             for (String s : req.getSerials()) {
                 String clean = s.trim().toUpperCase();
-                if (clean.isEmpty()) continue;
+                if (clean.isEmpty() || !seen.add(clean)) continue;
                 if (productSerialRepository.existsBySerialNumber(clean)) {
                     continue; // bỏ qua nếu mã đã tồn tại
                 }

@@ -15,7 +15,7 @@ import java.util.List;
 
 @Tag(name = "4. Quản lý & Truy vết Serial/IMEI", description = "Truy vết nguồn gốc vòng đời thiết bị điện tử, tìm kiếm và kiểm tra trạng thái Serial/IMEI")
 @RestController
-@RequestMapping({"/product-serials", "/imeis"})
+@RequestMapping({"/product-serials", "/imeis", "/serials"})
 public class ProductSerialController {
 
     private final ProductSerialService productSerialService;

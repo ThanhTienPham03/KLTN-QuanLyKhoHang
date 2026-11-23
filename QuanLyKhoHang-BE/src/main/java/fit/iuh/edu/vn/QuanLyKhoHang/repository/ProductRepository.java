@@ -28,6 +28,9 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @Query("SELECT p FROM Product p LEFT JOIN FETCH p.category WHERE p.active = true ORDER BY COALESCE(p.updatedAt, p.createdAt) DESC, p.id DESC")
     List<Product> findByActiveTrueWithCategory();
 
+    @Query("SELECT p FROM Product p LEFT JOIN FETCH p.category WHERE p.active = false ORDER BY COALESCE(p.updatedAt, p.createdAt) DESC, p.id DESC")
+    List<Product> findByActiveFalseWithCategory();
+
     @Query("SELECT p FROM Product p LEFT JOIN FETCH p.category WHERE p.category.id = :categoryId ORDER BY COALESCE(p.updatedAt, p.createdAt) DESC, p.id DESC")
     List<Product> findByCategoryIdWithCategory(@Param("categoryId") Long categoryId);
 
@@ -43,9 +46,13 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @Query("SELECT COUNT(p) FROM Product p WHERE p.stock <= :threshold AND p.active = true")
     long countByStockLessThanEqualAndActiveTrue(@Param("threshold") int threshold);
 
-    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true)
     @Query("UPDATE Product p SET p.stock = p.stock + :quantity WHERE p.id = :id")
     int increaseStock(@Param("id") Long id, @Param("quantity") int quantity);
+
+    @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true)
+    @Query("UPDATE Product p SET p.stock = p.stock - :quantity WHERE p.id = :id AND p.stock >= :quantity")
+    int decreaseStockIfSufficient(@Param("id") Long id, @Param("quantity") int quantity);
 
     /**
      * Kiểm tra một sản phẩm đã có phát sinh nhập kho, xuất kho hoặc quản lý serial/giao dịch nào chưa
@@ -85,6 +92,12 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
         return findByCategoryIdWithCategory(categoryId);
     }
     default List<Product> findByStatus(ProductStatus status) {
-        return (status == ProductStatus.DANG_BAN) ? findByActiveTrueWithCategory() : findAllWithCategory();
+        if (status == ProductStatus.DANG_BAN || status == ProductStatus.MOI) {
+            return findByActiveTrueWithCategory();
+        }
+        if (status == ProductStatus.NGUNG_BAN) {
+            return findByActiveFalseWithCategory();
+        }
+        return findAllWithCategory();
     }
 }

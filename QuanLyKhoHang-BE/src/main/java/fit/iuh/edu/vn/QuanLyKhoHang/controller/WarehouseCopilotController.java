@@ -61,7 +61,11 @@ public class WarehouseCopilotController {
     @Operation(summary = "Kiểm tra trạng thái hoạt động của Warehouse Copilot AI")
     @GetMapping("/status")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getStatus() {
-        boolean hasCustomKey = geminiApiKey != null && geminiApiKey.startsWith("AIzaSy");
+        boolean hasCustomKey = geminiApiKey != null
+                && !geminiApiKey.isBlank()
+                && !geminiApiKey.contains("DemoKey")
+                && !geminiApiKey.contains("YOUR_GEMINI_API_KEY")
+                && geminiApiKey.startsWith("AIzaSy");
         return ResponseEntity.ok(ApiResponse.ok(Map.of(
                 "agentName", "Warehouse Copilot",
                 "framework", "Spring AI (1.0.0-M4)",

@@ -39,6 +39,7 @@ public class SpringAiGeminiService {
         boolean hasValidGeminiKey = geminiApiKey != null
                 && !geminiApiKey.isBlank()
                 && !geminiApiKey.contains("DemoKey")
+                && !geminiApiKey.contains("YOUR_GEMINI_API_KEY")
                 && geminiApiKey.startsWith("AIzaSy");
 
         if (chatClient.isPresent() && hasValidGeminiKey) {
@@ -88,7 +89,7 @@ public class SpringAiGeminiService {
                 log.warn("Lỗi khi gọi Spring AI Gemini (sẽ tự động fallback sang Engine nội bộ): {}", e.getMessage());
             }
         } else {
-            log.info("Chưa phát hiện Gemini API Key hợp lệ ('{}'). Sử dụng Built-in Copilot Engine.", geminiApiKey);
+            log.info("Chưa phát hiện Gemini API Key hợp lệ (cần key Google AI Studio bắt đầu bằng AIzaSy...). Sử dụng Built-in Copilot Engine.");
         }
 
         // Fallback: Engine điều phối nội bộ tốc độ cao và ổn định 100%

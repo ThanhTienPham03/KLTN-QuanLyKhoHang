@@ -106,6 +106,11 @@ public class GoodsIssueService {
                         .map(s -> s.trim().toUpperCase())
                         .collect(Collectors.toList());
 
+                Set<String> uniqueSerials = new HashSet<>(cleanSerials);
+                if (uniqueSerials.size() != cleanSerials.size()) {
+                    throw new BadRequestException("Danh sách Serial/IMEI xuất kho có chứa mã bị trùng lặp!");
+                }
+
                 List<ProductSerial> serialEntities = productSerialRepository.findBySerialNumberIn(cleanSerials);
                 if (serialEntities.size() != cleanSerials.size()) {
                     throw new BadRequestException("Có số Serial/IMEI không tìm thấy trong hệ thống!");
@@ -165,13 +170,12 @@ public class GoodsIssueService {
                         "' (SKU: " + product.getProductCode() + ") đã NGỪNG BÁN, không thể hoàn tất xuất kho!");
             }
 
-            // Giảm số lượng tồn kho
-            if (product.getStock() < detail.getQuantity()) {
+            // Giảm số lượng tồn kho bằng atomic UPDATE có điều kiện stock >= quantity
+            int updatedRows = productRepository.decreaseStockIfSufficient(product.getId(), detail.getQuantity());
+            if (updatedRows == 0) {
                 throw new BadRequestException("Không thể duyệt phiếu: Sản phẩm '" + product.getProductName() +
                         "' không còn đủ tồn kho!");
             }
-            product.setStock(product.getStock() - detail.getQuantity());
-            productRepository.save(product);
 
             // Cập nhật trạng thái Serial sang EXPORTED
             for (ProductSerial ps : detail.getSerials()) {
@@ -248,8 +252,13 @@ public class GoodsIssueService {
     private String generateCode() {
         LocalDate today = LocalDate.now();
         String prefix = "PX-" + today.format(DateTimeFormatter.ofPattern("yyMMdd")) + "-";
-        long count = goodsIssueRepository.countByDate(today.atStartOfDay(), today.plusDays(1).atStartOfDay()) + 1;
-        return prefix + String.format("%04d", count);
+        long seq = goodsIssueRepository.countByDate(today.atStartOfDay(), today.plusDays(1).atStartOfDay()) + 1;
+        String candidate = prefix + String.format("%04d", seq);
+        while (goodsIssueRepository.existsByIssueCode(candidate)) {
+            seq++;
+            candidate = prefix + String.format("%04d", seq);
+        }
+        return candidate;
     }
 
     private GoodsIssueResponse mapToResponse(GoodsIssue issue) {

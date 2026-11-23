@@ -118,7 +118,7 @@ export default function NotificationBell({
             ? 'bg-blue-50 text-blue-600 ring-2 ring-blue-200'
             : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'
         }`}
-        title={count > 0 ? `Có ${count} chứng từ chờ duyệt` : 'Thông báo chứng từ'}
+        title={isOpen ? undefined : (count > 0 ? `Có ${count} chứng từ chờ duyệt` : 'Thông báo chứng từ')}
         aria-label="Thông báo chứng từ chờ duyệt"
       >
         <Bell className={`w-5 h-5 transition-transform ${count > 0 ? 'animate-[wiggle_1s_ease-in-out_infinite]' : ''}`} />

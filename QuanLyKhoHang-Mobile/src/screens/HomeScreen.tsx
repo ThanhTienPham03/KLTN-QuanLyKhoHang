@@ -16,10 +16,9 @@ import { getApiBaseUrl, setCustomApiUrl } from '../api/config';
 
 interface Props {
   onOpenUniversalQRScanner: () => void;
-  onOpenCopilot?: () => void;
 }
 
-export default function HomeScreen({ onOpenUniversalQRScanner, onOpenCopilot }: Props) {
+export default function HomeScreen({ onOpenUniversalQRScanner }: Props) {
   const [isConfigOpen, setIsConfigOpen] = useState(false);
   const [serverUrlInput, setServerUrlInput] = useState(getApiBaseUrl());
 
@@ -165,37 +164,6 @@ export default function HomeScreen({ onOpenUniversalQRScanner, onOpenCopilot }: 
             <View style={styles.heroButton}>
               <MaterialCommunityIcons name="camera-iris" size={22} color="#ffffff" />
               <Text style={styles.heroButtonText}>MỞ MÁY ẢNH QUÉT NGAY</Text>
-              <Ionicons name="arrow-forward" size={18} color="#ffffff" />
-            </View>
-          </TouchableOpacity>
-        </View>
-
-        {/* ================= HERO ACTION CARD 2: WAREHOUSE COPILOT (GIỌNG NÓI RẢNH TAY) ================= */}
-        <View style={[styles.heroSection, { paddingTop: 0 }]}>
-          <TouchableOpacity
-            style={[styles.heroCard, { backgroundColor: '#1e1b4b', borderColor: '#4f46e5' }]}
-            onPress={onOpenCopilot}
-            activeOpacity={0.88}
-          >
-            <View style={styles.heroHeader}>
-              <View style={[styles.heroBadge, { backgroundColor: 'rgba(99, 102, 241, 0.2)', borderColor: 'rgba(99, 102, 241, 0.4)' }]}>
-                <MaterialCommunityIcons name="microphone" size={14} color="#818cf8" />
-                <Text style={[styles.heroBadgeText, { color: '#a5b4fc' }]}>TRỢ LÝ ĐIỀU HÀNH KHO AI</Text>
-              </View>
-              <View style={[styles.readyIndicator, { backgroundColor: 'rgba(56, 189, 248, 0.15)', borderColor: 'rgba(56, 189, 248, 0.3)' }]}>
-                <View style={[styles.readyDot, { backgroundColor: '#38bdf8' }]} />
-                <Text style={[styles.readyText, { color: '#38bdf8' }]}>Giọng Nói Rảnh Tay</Text>
-              </View>
-            </View>
-
-            <Text style={styles.heroTitle}>Warehouse Copilot</Text>
-            <Text style={styles.heroDesc}>
-              Trợ lý AI Agent hỗ trợ Thủ kho bốc dỡ hàng: Chạm micro hỏi tồn kho, truy vết IMEI, cảnh báo sắp hết hàng và tự động tạo dự thảo phiếu xuất.
-            </Text>
-
-            <View style={[styles.heroButton, { backgroundColor: '#4338ca' }]}>
-              <MaterialCommunityIcons name="waveform" size={22} color="#ffffff" />
-              <Text style={styles.heroButtonText}>BẬT TRỢ LÝ GIỌNG NÓI</Text>
               <Ionicons name="arrow-forward" size={18} color="#ffffff" />
             </View>
           </TouchableOpacity>
@@ -351,13 +319,13 @@ export default function HomeScreen({ onOpenUniversalQRScanner, onOpenCopilot }: 
                 style={styles.textInput}
                 value={serverUrlInput}
                 onChangeText={setServerUrlInput}
-                placeholder="http://192.168.1.97:8080/api"
+                placeholder="http://192.168.32.100:8080/api"
                 placeholderTextColor="#94a3b8"
                 autoCapitalize="none"
                 autoCorrect={false}
               />
               <Text style={styles.inputHelper}>
-                Mặc định máy tính kết nối Wi-Fi tại địa chỉ: http://192.168.1.97:8080/api
+                Mặc định máy tính kết nối Wi-Fi tại địa chỉ: http://192.168.32.100:8080/api
               </Text>
             </View>
 
@@ -379,18 +347,6 @@ export default function HomeScreen({ onOpenUniversalQRScanner, onOpenCopilot }: 
           </View>
         </View>
       </Modal>
-
-      {/* FLOATING ACTION COPILOT BUTTON */}
-      <TouchableOpacity
-        style={styles.floatingCopilotBtn}
-        onPress={onOpenCopilot}
-        activeOpacity={0.85}
-      >
-        <MaterialCommunityIcons name="microphone" size={24} color="#ffffff" />
-        <View style={styles.floatingCopilotBadge}>
-          <Text style={styles.floatingCopilotBadgeText}>AI</Text>
-        </View>
-      </TouchableOpacity>
     </SafeAreaView>
   );
 }
@@ -903,39 +859,5 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 13,
     fontWeight: '700',
-  },
-  floatingCopilotBtn: {
-    position: 'absolute',
-    bottom: 24,
-    right: 20,
-    width: 58,
-    height: 58,
-    borderRadius: 29,
-    backgroundColor: '#4338ca',
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 8,
-    shadowColor: '#4338ca',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
-    shadowRadius: 8,
-    borderWidth: 2,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
-  },
-  floatingCopilotBadge: {
-    position: 'absolute',
-    top: -2,
-    right: -2,
-    backgroundColor: '#38bdf8',
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: '#0f172a',
-  },
-  floatingCopilotBadgeText: {
-    fontSize: 9,
-    fontWeight: '800',
-    color: '#0f172a',
   },
 });

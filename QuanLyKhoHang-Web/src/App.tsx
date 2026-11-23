@@ -21,7 +21,6 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronLeft,
-  Menu,
   CheckCircle2,
   AlertCircle,
   AlertTriangle,
@@ -449,24 +448,13 @@ export default function App() {
       <main className="flex-1 flex flex-col h-screen overflow-hidden">
 
         {/* Top Header */}
-        <header className="bg-white/90 backdrop-blur-md border-b border-slate-200/80 h-16 flex items-center justify-between px-6 lg:px-8 z-10 sticky top-0 shrink-0">
+        <header className="bg-white/90 backdrop-blur-md border-b border-slate-200/80 h-16 flex items-center justify-between px-6 lg:px-8 z-30 sticky top-0 shrink-0">
           <div className="flex items-center space-x-4">
-            <button
-              id="btn-toggle-sidebar"
-              onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-              className="p-2 rounded-xl text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors shrink-0 cursor-pointer"
-              title={isSidebarCollapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-
             {/* Breadcrumb Navigation */}
-            <div className="hidden sm:block">
-              <div className="flex items-center space-x-2 text-xs text-slate-600">
-                <span className="font-semibold">{currentPageInfo.category}</span>
-                <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
-                <span className="font-bold text-slate-800">{currentPageInfo.title}</span>
-              </div>
+            <div className="flex items-center space-x-2 text-xs text-slate-600">
+              <span className="font-semibold">{currentPageInfo.category}</span>
+              <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+              <span className="font-bold text-slate-800">{currentPageInfo.title}</span>
             </div>
           </div>
 

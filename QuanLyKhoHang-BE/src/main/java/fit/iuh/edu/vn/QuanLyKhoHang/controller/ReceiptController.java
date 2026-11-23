@@ -92,10 +92,11 @@ public class ReceiptController {
     @PreAuthorize("hasRole('QUAN_LY_KHO')")
     public ResponseEntity<ApiResponse<ReceiptResponse>> approveReceipt(
             @PathVariable String id,
+            @RequestParam(required = false) ReceiptType type,
             @RequestBody(required = false) ApprovalRequest req,
             @AuthenticationPrincipal Employee currentUser) {
         String note = (req != null) ? req.getNote() : null;
-        ReceiptResponse response = receiptService.approveReceiptByIdOrCode(id, null, note, currentUser);
+        ReceiptResponse response = receiptService.approveReceiptByIdOrCode(id, type, note, currentUser);
         return ResponseEntity.ok(ApiResponse.ok("Phê duyệt phiếu kho thành công", response));
     }
 
@@ -104,10 +105,11 @@ public class ReceiptController {
     @PreAuthorize("hasRole('QUAN_LY_KHO')")
     public ResponseEntity<ApiResponse<ReceiptResponse>> rejectReceipt(
             @PathVariable String id,
+            @RequestParam(required = false) ReceiptType type,
             @RequestBody(required = false) ApprovalRequest req,
             @AuthenticationPrincipal Employee currentUser) {
         String note = (req != null) ? req.getNote() : null;
-        ReceiptResponse response = receiptService.rejectReceiptByIdOrCode(id, null, note, currentUser);
+        ReceiptResponse response = receiptService.rejectReceiptByIdOrCode(id, type, note, currentUser);
         return ResponseEntity.ok(ApiResponse.ok("Từ chối phiếu kho thành công", response));
     }
 
@@ -116,8 +118,9 @@ public class ReceiptController {
     @PreAuthorize("hasRole('QUAN_LY_KHO')")
     public ResponseEntity<ApiResponse<Void>> deleteReceipt(
             @PathVariable String id,
+            @RequestParam(required = false) ReceiptType type,
             @AuthenticationPrincipal Employee currentUser) {
-        receiptService.deleteReceiptByIdOrCode(id, null, currentUser);
+        receiptService.deleteReceiptByIdOrCode(id, type, currentUser);
         return ResponseEntity.ok(ApiResponse.ok("Xóa phiếu thành công", null));
     }
 }
