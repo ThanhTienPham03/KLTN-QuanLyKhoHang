@@ -18,6 +18,7 @@ import {
   X,
   ScanBarcode,
   QrCode as QrIcon,
+  Search,
 } from 'lucide-react';
 import { Product, DeviceItem, Receipt, User, getProductTrackingMeta } from '../types';
 import PageBanner from '../components/PageBanner';
@@ -72,6 +73,7 @@ export default function ExportPage({
     products.find((p) => (Number(p.stock || p.currentStock) || 0) > 0)?.sku || products[0]?.sku || ''
   );
   const [imeiInput, setImeiInput] = useState('');
+  const [selectedImeisToExport, setSelectedImeisToExport] = useState<string[]>([]);
   const [quantityInput, setQuantityInput] = useState<number>(1);
   const [exportUnitPrice, setExportUnitPrice] = useState<number>(
     products[0]?.price || (products[0] as any)?.exportPrice || 0
@@ -113,6 +115,33 @@ export default function ExportPage({
     }
   }, [activeProducts, selectedSku]);
 
+  // Lắng nghe lệnh áp dụng dự thảo tự động từ Warehouse Copilot AI
+  useEffect(() => {
+    const handleApplyDraft = (e: any) => {
+      const draft = e.detail;
+      if (!draft) return;
+      if (draft.receiptCode) setReceiptCode(draft.receiptCode);
+      if (draft.recipient) setCustomerName(draft.recipient);
+      if (draft.note) setExportNote(draft.note);
+      if (draft.items && draft.items.length > 0) {
+        const formattedItems = draft.items.map((it: any) => ({
+          sku: it.sku,
+          name: it.productName,
+          category: it.categoryName || 'Thiết bị',
+          qty: it.requestedQty,
+          unitPrice: it.unitPrice || 0,
+          totalPrice: it.totalPrice || 0,
+          imeis: [],
+        }));
+        setPendingItems(formattedItems);
+      }
+      setIsCreateModalOpen(true);
+    };
+
+    window.addEventListener('techwms_apply_draft_issue', handleApplyDraft);
+    return () => window.removeEventListener('techwms_apply_draft_issue', handleApplyDraft);
+  }, []);
+
   const trackingMeta = useMemo(() => getProductTrackingMeta(selectedProduct), [selectedProduct]);
   const isSerialized = trackingMeta.isSerialized;
 
@@ -125,6 +154,21 @@ export default function ExportPage({
     }
     setQuantityInput(1);
     setImeiInput('');
+    setSelectedImeisToExport([]);
+  };
+
+  const toggleSelectImei = (imei: string) => {
+    setSelectedImeisToExport((prev) =>
+      prev.includes(imei) ? prev.filter((code) => code !== imei) : [...prev, imei]
+    );
+  };
+
+  const handleSelectAllAvailableImeis = () => {
+    if (selectedImeisToExport.length === availableInStockImeis.length && availableInStockImeis.length > 0) {
+      setSelectedImeisToExport([]);
+    } else {
+      setSelectedImeisToExport(availableInStockImeis.map((d) => d.imei));
+    }
   };
 
   // Tổng số lượng tồn kho của sản phẩm đang chọn
@@ -213,6 +257,9 @@ export default function ExportPage({
     setIsManualAddModalOpen(false);
   };
 
+  // Tìm kiếm phiếu xuất kho
+  const [ticketSearchTerm, setTicketSearchTerm] = useState<string>('');
+
   // Lọc danh sách các phiếu Xuất kho (#PXK) từ approvals
   const exportTickets = useMemo(() => {
     return approvals.filter(
@@ -225,14 +272,30 @@ export default function ExportPage({
     );
   }, [approvals]);
 
+  // Tìm kiếm phiếu xuất kho theo mã phiếu, nơi nhận / khách hàng, người tạo, kho xuất, hoặc sản phẩm
+  const filteredExportTickets = useMemo(() => {
+    if (!ticketSearchTerm.trim()) return exportTickets;
+    const term = ticketSearchTerm.toLowerCase().trim();
+    return exportTickets.filter((t) => {
+      const matchCode = String(t.code || t.id || '').toLowerCase().includes(term);
+      const matchDestination = String(t.supplierName || t.customerName || t.destination || '').toLowerCase().includes(term);
+      const matchWarehouse = String(t.warehouseLocation || '').toLowerCase().includes(term);
+      const matchCreator = String(t.creator || '').toLowerCase().includes(term);
+      const matchItems = (t.items || []).some((it) =>
+        String(it.productName || it.name || it.sku || '').toLowerCase().includes(term)
+      );
+      return matchCode || matchDestination || matchWarehouse || matchCreator || matchItems;
+    });
+  }, [exportTickets, ticketSearchTerm]);
+
   // Phân trang phiếu xuất kho (History)
   const [exportPage, setExportPage] = useState<number>(1);
   const [exportPageSize, setExportPageSize] = useState<number>(10);
-  const totalExportPages = Math.max(1, Math.ceil(exportTickets.length / exportPageSize));
+  const totalExportPages = Math.max(1, Math.ceil(filteredExportTickets.length / exportPageSize));
   const paginatedExportTickets = useMemo(() => {
     const start = (exportPage - 1) * exportPageSize;
-    return exportTickets.slice(start, start + exportPageSize);
-  }, [exportTickets, exportPage, exportPageSize]);
+    return filteredExportTickets.slice(start, start + exportPageSize);
+  }, [filteredExportTickets, exportPage, exportPageSize]);
 
   // Tổng số lượng thiết bị trong phiếu đang lập
   const totalQuantity = useMemo(() => {
@@ -256,7 +319,71 @@ export default function ExportPage({
     return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val);
   };
 
-  // Thêm mã IMEI vào phiếu xuất
+  // Thêm danh sách mã IMEI đã chọn vào phiếu xuất
+  const handleAddSelectedImeisToReceipt = (codesToAddParam?: string[]) => {
+    const codesToAdd = codesToAddParam || selectedImeisToExport;
+    if (!codesToAdd || codesToAdd.length === 0) {
+      if (showAlert) showAlert('Vui lòng chọn ít nhất 1 mã Serial / IMEI cần xuất!');
+      return;
+    }
+
+    if (!selectedProduct) {
+      if (showAlert) showAlert('Vui lòng chọn sản phẩm cần xuất!');
+      return;
+    }
+
+    if (selectedProduct.status === 'stopped' || (selectedProduct as any).rawStatus === 'NGUNG_BAN') {
+      if (showAlert) showAlert(`Sản phẩm "${selectedProduct.name}" đã ngừng bán, không thể xuất kho!`);
+      return;
+    }
+
+    // Lọc các mã chưa có trong phiếu
+    const allPickedImeis = pendingItems.flatMap((it) => it.imeis || []);
+    const validCodes = codesToAdd.filter((c) => !allPickedImeis.includes(c));
+
+    if (validCodes.length === 0) {
+      if (showAlert) showAlert('Tất cả các mã được chọn đã có trong phiếu xuất!');
+      return;
+    }
+
+    const price = Math.max(0, Number(exportUnitPrice) || 0);
+
+    setPendingItems((prev) => {
+      const existingIndex = prev.findIndex((item) => item.sku === selectedProduct.sku);
+      if (existingIndex >= 0) {
+        const updated = [...prev];
+        const newImeis = [...(updated[existingIndex].imeis || []), ...validCodes];
+        const newQty = newImeis.length;
+        updated[existingIndex] = {
+          ...updated[existingIndex],
+          imeis: newImeis,
+          qty: newQty,
+          unitPrice: price > 0 ? price : updated[existingIndex].unitPrice,
+          totalPrice: newQty * (price > 0 ? price : updated[existingIndex].unitPrice),
+        };
+        return updated;
+      }
+      return [
+        ...prev,
+        {
+          sku: selectedProduct.sku,
+          name: selectedProduct.name || (selectedProduct as any).productName,
+          category: selectedProduct.category,
+          qty: validCodes.length,
+          unitPrice: price,
+          totalPrice: validCodes.length * price,
+          imeis: validCodes,
+        },
+      ];
+    });
+
+    setSelectedImeisToExport([]);
+    if (showAlert) {
+      showAlert(`Đã thêm ${validCodes.length} mã vào phiếu xuất (${selectedProduct.name})!`);
+    }
+  };
+
+  // Thêm mã IMEI vào phiếu xuất (đơn lẻ)
   const handleAddImeiToReceipt = (targetImei?: string) => {
     const code = (targetImei || imeiInput).trim().toUpperCase().replace(/\s+/g, '');
     if (!code) {
@@ -735,16 +862,13 @@ export default function ExportPage({
                   {/* Lý do xuất kho */}
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">Lý do xuất kho</label>
-                    <select
+                    <input
+                      type="text"
                       value={exportReason}
                       onChange={(e) => setExportReason(e.target.value)}
-                      className="w-full bg-white border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-medium text-slate-800 outline-none focus:border-blue-500 cursor-pointer"
-                    >
-                      <option value="Xuất bán lẻ cho khách">Xuất bán lẻ cho khách</option>
-                      <option value="Xuất sỉ cho đại lý">Xuất sỉ cho đại lý</option>
-                      <option value="Điều chuyển nội bộ showroom">Điều chuyển nội bộ</option>
-                      <option value="Xuất bảo hành / Đổi trả">Xuất bảo hành / Đổi trả</option>
-                    </select>
+                      placeholder="VD: Xuất bán lẻ cho khách, Xuất sỉ đại lý..."
+                      className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                    />
                   </div>
 
                   {/* Nơi xuất hàng */}
@@ -788,7 +912,7 @@ export default function ExportPage({
                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-slate-100 pb-3">
                   <h3 className="font-bold text-slate-800 text-xs uppercase tracking-wider flex items-center space-x-2">
                     <Boxes className="w-4 h-4 text-blue-600" />
-                    <span>2. Sản phẩm cần xuất hàng {isSerialized ? `& Quét/Chọn ${trackingMeta.label}` : '(Quản lý theo số lượng)'}</span>
+                    <span>2. Sản phẩm cần xuất hàng {isSerialized ? `& Chọn ${trackingMeta.label}` : '(Quản lý theo số lượng)'}</span>
                   </h3>
                   <div className="flex items-center space-x-2">
                     <span className="text-xs text-slate-500">
@@ -881,58 +1005,68 @@ export default function ExportPage({
                         </div>
                       )}
 
-                      {/* HÀNG 2: Danh sách mã sẵn sàng xuất trong kho (Click chọn nhanh) */}
-                      <div>
-                        <div className="flex justify-between items-center mb-1.5">
-                          <label className="text-xs font-bold text-slate-700 flex items-center space-x-1.5">
-                            <ScanBarcode className="w-3.5 h-3.5 text-blue-600" />
-                            <span>{trackingMeta.label} sẵn sàng xuất trong kho ({availableInStockImeis.length} / {curStock} {trackingMeta.unitDefault}):</span>
+                      {/* HÀNG: CHỌN MÃ IMEI CẦN XUẤT */}
+                      <div className="space-y-2">
+                        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-1.5 text-xs">
+                          <label className="font-bold text-slate-700 flex items-center space-x-1.5">
+                            <ScanBarcode className="w-4 h-4 text-blue-600" />
+                            <span>
+                              Chọn {trackingMeta.label} cần xuất: ({availableInStockImeis.length} {trackingMeta.unitDefault} sẵn sàng trong kho)
+                            </span>
                           </label>
-                          <span className="text-[11px] text-blue-600 font-semibold">Nhấn mã để chọn xuất nhanh</span>
+                          <div className="flex items-center space-x-2 text-[11px]">
+                            {availableInStockImeis.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={handleSelectAllAvailableImeis}
+                                className="font-bold text-blue-600 hover:text-blue-700 hover:underline cursor-pointer"
+                              >
+                                {selectedImeisToExport.length === availableInStockImeis.length && availableInStockImeis.length > 0
+                                  ? 'Bỏ chọn tất cả'
+                                  : 'Chọn tất cả'}
+                              </button>
+                            )}
+                            <span className="text-slate-400">&bull; Click vào mã để tick chọn</span>
+                          </div>
                         </div>
 
-                        <div className="max-h-32 overflow-y-auto p-2 bg-white border border-slate-200 rounded-xl flex flex-wrap gap-1.5 shadow-2xs">
-                          {availableInStockImeis.map((dev) => (
-                            <button
-                              key={dev.imei}
-                              type="button"
-                              onClick={() => handleAddImeiToReceipt(dev.imei)}
-                              className="font-mono text-xs font-bold bg-slate-50 hover:bg-blue-600 hover:text-white text-blue-700 border border-blue-200 px-2.5 py-1 rounded-lg transition shadow-2xs flex items-center space-x-1 cursor-pointer active:scale-95"
-                              title={`Bấm để đưa ${trackingMeta.label} này vào phiếu xuất`}
-                            >
-                              <span>+ {dev.imei}</span>
-                            </button>
-                          ))}
+                        <div className="p-3 bg-white border border-slate-200 rounded-xl flex flex-wrap gap-2 max-h-48 overflow-y-auto shadow-2xs">
+                          {availableInStockImeis.map((dev) => {
+                            const isSelected = selectedImeisToExport.includes(dev.imei);
+                            return (
+                              <button
+                                key={dev.imei}
+                                type="button"
+                                onClick={() => toggleSelectImei(dev.imei)}
+                                className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition flex items-center space-x-2 cursor-pointer border select-none ${
+                                  isSelected
+                                    ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                                    : 'bg-slate-50 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border-slate-200 hover:border-blue-300'
+                                }`}
+                              >
+                                <span
+                                  className={`w-3.5 h-3.5 rounded flex items-center justify-center text-[10px] font-bold ${
+                                    isSelected ? 'bg-white text-blue-600' : 'border border-slate-300 bg-white'
+                                  }`}
+                                >
+                                  {isSelected ? '✓' : ''}
+                                </span>
+                                <span>{dev.imei}</span>
+                              </button>
+                            );
+                          })}
+
                           {availableInStockImeis.length === 0 && (
-                            <p className="text-xs text-slate-400 p-2 text-center w-full">
-                              Không còn mã khả dụng trong kho cho sản phẩm này.
+                            <p className="text-xs text-slate-400 p-3 text-center w-full">
+                              Tất cả mã IMEI của sản phẩm này đã được chọn hoặc không còn hàng khả dụng trong kho.
                             </p>
                           )}
                         </div>
                       </div>
 
-                      {/* HÀNG 3: Quét mã tay & Đơn giá & Nút thêm (Chỉ 1 dấu +) */}
-                      <form
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          handleAddImeiToReceipt();
-                        }}
-                        className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end pt-1"
-                      >
+                      {/* HÀNG: ĐƠN GIÁ & NÚT THÊM VÀO PHIẾU XUẤT */}
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end pt-1">
                         <div className="sm:col-span-6 space-y-1">
-                          <label className="block text-xs font-bold text-slate-700">
-                            {trackingMeta.placeholder.replace('...', ':')}
-                          </label>
-                          <input
-                            type="text"
-                            value={imeiInput}
-                            onChange={(e) => setImeiInput(e.target.value.replace(/\s+/g, ''))}
-                            placeholder={trackingMeta.placeholder}
-                            className="w-full h-10 bg-white border border-slate-300 rounded-xl px-3.5 text-xs font-mono font-bold text-blue-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 shadow-2xs"
-                          />
-                        </div>
-
-                        <div className="sm:col-span-3 space-y-1">
                           <label className="block text-xs font-bold text-slate-700">Đơn giá xuất (VNĐ)</label>
                           <div className="relative">
                             <input
@@ -949,16 +1083,22 @@ export default function ExportPage({
                           </div>
                         </div>
 
-                        <div className="sm:col-span-3">
+                        <div className="sm:col-span-6">
                           <button
-                            type="submit"
-                            className="w-full h-10 px-4 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-bold rounded-xl text-xs transition shadow-md shadow-blue-600/20 flex items-center justify-center space-x-1.5 cursor-pointer whitespace-nowrap"
+                            type="button"
+                            disabled={selectedImeisToExport.length === 0}
+                            onClick={() => handleAddSelectedImeisToReceipt()}
+                            className="w-full h-10 px-4 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold rounded-xl text-xs transition shadow-md shadow-blue-600/20 flex items-center justify-center space-x-2 cursor-pointer active:scale-95"
                           >
                             <Plus className="w-4 h-4" />
-                            <span>Thêm {trackingMeta.kind === 'PHONE' ? 'IMEI' : 'Serial'}</span>
+                            <span>
+                              {selectedImeisToExport.length > 0
+                                ? `+ Thêm vào phiếu (${selectedImeisToExport.length} ${trackingMeta.kind === 'PHONE' ? 'mã IMEI' : 'mã Serial'})`
+                                : `Vui lòng tick chọn mã ${trackingMeta.kind === 'PHONE' ? 'IMEI' : 'Serial'} ở trên`}
+                            </span>
                           </button>
                         </div>
-                      </form>
+                      </div>
                     </>
                   ) : (
                     /* NẾU LÀ TAI NGHE, CÁP SẠC, PHỤ KIỆN (QUẢN LÝ THEO SỐ LƯỢNG - KHÔNG CÓ IMEI) */
@@ -1192,33 +1332,73 @@ export default function ExportPage({
 
       {/* ===================== DANH SÁCH PHIẾU XUẤT KHO ===================== */}
       <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
-        <div className="flex justify-between items-center">
+        {/* Header tiêu đề và nút Tạo phiếu */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
           <div>
-            <h3 className="font-bold text-slate-800 text-base">Danh Sách Phiếu Xuất Kho</h3>
-
+            <div className="flex items-center space-x-3">
+              <h3 className="font-bold text-slate-800 text-base">Danh Sách Phiếu Xuất Kho</h3>
+              <span className="text-xs px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 font-semibold border border-blue-200">
+                {filteredExportTickets.length} phiếu
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 mt-1">
+              Quản lý danh sách phiếu xuất kho, trạng thái phê duyệt và tiến trình giao hàng/xuất chuyển.
+            </p>
           </div>
+
           <button
             onClick={() => {
               setReceiptCode(generateNewExportReceiptCode());
               setIsCreateModalOpen(true);
             }}
-            className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-sm flex items-center space-x-1.5 cursor-pointer active:scale-95"
+            className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-sm flex items-center justify-center space-x-1.5 cursor-pointer active:scale-95 shrink-0 self-start sm:self-auto"
           >
             <Plus className="w-4 h-4" />
             <span>Tạo phiếu xuất kho</span>
           </button>
         </div>
 
+        {/* Thanh tìm kiếm phiếu xuất */}
+        <div className="relative w-full">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={ticketSearchTerm}
+            onChange={(e) => {
+              setTicketSearchTerm(e.target.value);
+              setExportPage(1);
+            }}
+            placeholder="Tìm theo mã phiếu xuất, nơi nhận / đối tác, người tạo, kho xuất..."
+            className="w-full pl-10 pr-9 py-2.5 bg-slate-50 hover:bg-slate-100/70 focus:bg-white border border-slate-200 rounded-xl text-xs outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition"
+          />
+          {ticketSearchTerm && (
+            <button
+              type="button"
+              onClick={() => {
+                setTicketSearchTerm('');
+                setExportPage(1);
+              }}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
+              title="Xóa tìm kiếm"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm border-collapse">
             <thead className="bg-slate-50 text-slate-500 text-xs uppercase font-semibold">
               <tr>
-                <th className="p-3.5">Mã phiếu &amp; Ngày xuất</th>
+                <th className="p-3.5">Mã phiếu</th>
+                <th className="p-3.5">Ngày xuất</th>
                 <th className="p-3.5">Người tạo</th>
-                <th className="p-3.5">Khách hàng &amp; Nơi xuất</th>
-                <th className="p-3.5">Quy mô &amp; Tổng tiền</th>
-                <th className="p-3.5">Tiến trình quy trình</th>
-                <th className="p-3.5 text-right">Chi tiết</th>
+                <th className="p-3.5">Kho xuất</th>
+                <th className="p-3.5">Nơi nhận / Đơn vị nhận</th>
+                <th className="p-3.5 text-center">Số lượng</th>
+                <th className="p-3.5 text-right">Tổng tiền</th>
+                <th className="p-3.5 text-center">Trạng thái</th>
+                <th className="p-3.5 text-right">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
@@ -1238,33 +1418,35 @@ export default function ExportPage({
                 return (
                   <React.Fragment key={t.id}>
                     <tr className="hover:bg-slate-50/70 transition-colors">
-                      <td className="p-3.5">
-                        <p className="font-mono font-bold text-blue-700">{t.code || t.id}</p>
-                        <p className="text-[11px] text-slate-400 mt-0.5">
-                          {t.receiptDate ? `Ngày xuất: ${t.receiptDate}` : t.createdAt || 'Hôm nay'}
-                        </p>
+                      <td className="p-3.5 font-mono font-bold text-xs text-blue-700 whitespace-nowrap">
+                        {t.code || t.id}
                       </td>
-                      <td className="p-3.5 text-xs text-slate-700 font-medium">{t.creator}</td>
-                      <td className="p-3.5">
-                        <p className="text-xs font-bold text-slate-800">
-                          {t.customerName ||
-                            t.supplierName ||
-                            t.summary?.split('(')[1]?.replace(')', '') ||
-                            'Khách hàng lẻ'}
-                        </p>
-                        <p className="text-[11px] text-slate-500 mt-0.5">
-                          📍 {t.warehouseLocation || t.destination || 'Kho chính - Zone A'}
-                        </p>
+                      <td className="p-3.5 text-xs text-slate-600 whitespace-nowrap">
+                        {t.receiptDate || t.createdAt || 'Hôm nay'}
                       </td>
-                      <td className="p-3.5">
-                        <p className="text-xs font-bold text-slate-800">
-                          {t.items?.length || 1} sản phẩm &bull; {ticketTotalQty} chiếc
-                        </p>
-                        <p className="text-[11px] font-mono font-bold text-blue-700 mt-0.5">
-                          Tổng: {formatCurrency(ticketAmount)}
-                        </p>
+                      <td className="p-3.5 text-xs text-slate-700 font-medium whitespace-nowrap">
+                        {t.creator}
                       </td>
-                      <td className="p-3.5">
+                      <td className="p-3.5 text-xs text-slate-600">
+                        {t.warehouseLocation || t.destination || 'Kho chính - Zone A'}
+                      </td>
+                      <td className="p-3.5 text-xs font-semibold text-slate-800">
+                        {(t as any).recipient ||
+                          t.customerName ||
+                          t.supplierName ||
+                          t.summary?.split('(')[1]?.replace(')', '') ||
+                          'Đơn vị nhận'}
+                      </td>
+                      <td className="p-3.5 text-center whitespace-nowrap">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                          {ticketTotalQty} chiếc
+                        </span>
+                        <p className="text-[10px] text-slate-400 mt-0.5">{t.items?.length || 1} sản phẩm</p>
+                      </td>
+                      <td className="p-3.5 text-right font-mono font-bold text-xs text-blue-700 whitespace-nowrap">
+                        {formatCurrency(ticketAmount)}
+                      </td>
+                      <td className="p-3.5 text-center whitespace-nowrap">
                         <span
                           className={`inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-semibold ${t.status === 'Chờ duyệt số lượng' || t.status === 'Chờ duyệt'
                             ? 'bg-amber-50 text-amber-700 border border-amber-200'
@@ -1279,7 +1461,7 @@ export default function ExportPage({
                           {(t.status === 'Đã duyệt' || t.status === 'Đã xuất kho') && (
                             <>
                               <CheckCircle2 className="w-3.5 h-3.5 text-blue-600" />
-                              <span>✓ Đã xuất kho</span>
+                              <span>Đã xuất kho</span>
                             </>
                           )}
                           {t.status === 'Từ chối' && (
@@ -1290,7 +1472,7 @@ export default function ExportPage({
                           )}
                         </span>
                       </td>
-                      <td className="p-3.5 text-right space-x-2">
+                      <td className="p-3.5 text-right space-x-2 whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => setQrModalData({
@@ -1321,7 +1503,7 @@ export default function ExportPage({
                     {/* Vùng mở rộng xem chi tiết các mặt hàng trong phiếu xuất */}
                     {isExpanded && t.items && t.items.length > 0 && (
                       <tr className="bg-slate-50/80">
-                        <td colSpan={6} className="p-4 pl-10 border-b border-slate-200">
+                        <td colSpan={9} className="p-4 pl-10 border-b border-slate-200">
                           <div className="bg-white rounded-xl p-3.5 border border-slate-200 space-y-2.5">
                             <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2 border-b border-slate-100 pb-2 text-xs">
                               <p className="font-bold text-slate-700 flex items-center space-x-1.5">
@@ -1389,13 +1571,29 @@ export default function ExportPage({
                   </React.Fragment>
                 );
               })}
-              {exportTickets.length === 0 && (
+              {exportTickets.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="p-8 text-center text-slate-400 text-xs">
+                  <td colSpan={9} className="p-8 text-center text-slate-400 text-xs">
                     Chưa có phiếu xuất kho nào. Hãy bấm "Tạo phiếu xuất kho" để bắt đầu.
                   </td>
                 </tr>
-              )}
+              ) : filteredExportTickets.length === 0 ? (
+                <tr>
+                  <td colSpan={9} className="p-8 text-center text-slate-400 text-xs">
+                    Không tìm thấy phiếu xuất nào phù hợp với từ khóa "{ticketSearchTerm}".
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTicketSearchTerm('');
+                        setExportPage(1);
+                      }}
+                      className="ml-2 text-blue-600 hover:underline font-semibold cursor-pointer"
+                    >
+                      Xóa bộ lọc
+                    </button>
+                  </td>
+                </tr>
+              ) : null}
             </tbody>
           </table>
         </div>
@@ -1405,7 +1603,7 @@ export default function ExportPage({
           currentPage={exportPage}
           totalPages={totalExportPages}
           pageSize={exportPageSize}
-          totalItems={exportTickets.length}
+          totalItems={filteredExportTickets.length}
           onPageChange={setExportPage}
           onPageSizeChange={(newSize) => {
             setExportPageSize(newSize);

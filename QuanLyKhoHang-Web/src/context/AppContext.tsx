@@ -78,10 +78,23 @@ export default function AppProvider({ children }: AppProviderProps) {
 
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const showToast = useCallback((msg: string, type: ToastType = 'success') => {
+  const showToast = useCallback((msg: string, type?: ToastType) => {
     // Clear timeout cũ trước khi tạo toast mới — tránh memory leak và race condition
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    setToast({ msg, type });
+
+    let resolvedType = type;
+    if (!resolvedType) {
+      const lower = msg.toLowerCase();
+      if (lower.startsWith('lỗi') || lower.includes('thất bại') || lower.includes('đã tồn tại') || lower.includes('không thể')) {
+        resolvedType = 'error';
+      } else if (lower.startsWith('cảnh báo') || lower.includes('vui lòng') || lower.includes('chú ý')) {
+        resolvedType = 'warning';
+      } else {
+        resolvedType = 'success';
+      }
+    }
+
+    setToast({ msg, type: resolvedType });
     toastTimerRef.current = setTimeout(() => setToast(null), 4000);
   }, []);
 
@@ -198,13 +211,17 @@ export default function AppProvider({ children }: AppProviderProps) {
     } else if (r.status === 'TU_CHOI') {
       displayStatus = 'Từ chối';
     }
+    const detailsList = r.details || [];
+    const totalQty = r.totalQuantity || detailsList.reduce((s: number, d: any) => s + (Number(d.quantity || d.qty) || 1), 0);
+    const itemCount = detailsList.length;
+
     return {
       id: r.code || `#REC-${r.id}`,
       dbId: r.id,
       code: r.code,
       type: isImport ? 'Nhập kho' : 'Xuất kho',
       creator: r.createdByName || 'Nhân viên kho',
-      summary: `${r.totalQuantity || 0} chiếc (${r.supplierName || 'Kho trung tâm'})`,
+      summary: itemCount > 0 ? `${itemCount} mặt hàng • ${totalQty} chiếc` : `${totalQty} chiếc`,
       supplierName: r.supplierName,
       receiptDate: r.receiptDate,
       warehouseLocation: r.warehouseLocation || r.destination,
@@ -420,7 +437,6 @@ export default function AppProvider({ children }: AppProviderProps) {
   const approveReceipt = async (id: any, note?: any, type?: string) => {
     const res = await receiptApi.approve(id, note, type);
     await refreshData();
-    showToast('Đã phê duyệt phiếu kho!');
     return res;
   };
 
@@ -440,6 +456,12 @@ export default function AppProvider({ children }: AppProviderProps) {
 
   const lockMonth = async (year: any, month: any) => {
     const res = await monthLockApi.lock(year, month);
+    try {
+      const locks = await monthLockApi.getAll();
+      if (Array.isArray(locks)) {
+        setMonthLocks(locks);
+      }
+    } catch {}
     await refreshData();
     setIsMonthLocked(true);
     showToast(`Đã chốt sổ kho tháng ${month}/${year}`);
@@ -448,6 +470,12 @@ export default function AppProvider({ children }: AppProviderProps) {
 
   const unlockMonth = async (year: any, month: any) => {
     const res = await monthLockApi.unlock(year, month);
+    try {
+      const locks = await monthLockApi.getAll();
+      if (Array.isArray(locks)) {
+        setMonthLocks(locks);
+      }
+    } catch {}
     await refreshData();
     setIsMonthLocked(false);
     showToast(`Đã mở lại sổ kho tháng ${month}/${year}`);
@@ -470,6 +498,23 @@ export default function AppProvider({ children }: AppProviderProps) {
     await refreshData();
     showToast(`Đã tạo tài khoản: ${data.fullName}`);
     return res;
+  };
+
+  const updateUser = async (id: number | string, data: any) => {
+    const payload = {
+      ...data,
+      role: data.role ? (data.role === 'Quản lý kho' || data.role === 'QUAN_LY_KHO' ? 'QUAN_LY_KHO' : 'NHAN_VIEN_KHO') : undefined,
+    };
+    const res = await userApi.update(id, payload);
+    await refreshData();
+    showToast(`Đã cập nhật thông tin nhân viên: ${data.fullName || ''}`);
+    return res;
+  };
+
+  const deleteUser = async (id: number | string) => {
+    await userApi.delete(id);
+    await refreshData();
+    showToast('Đã xóa tài khoản nhân viên thành công');
   };
 
   // ─── Effects ──────────────────────────────────────────────────────
@@ -542,6 +587,8 @@ export default function AppProvider({ children }: AppProviderProps) {
         unlockMonth,
         toggleUserActive,
         createUser,
+        updateUser,
+        deleteUser,
       }}
     >
       {children}

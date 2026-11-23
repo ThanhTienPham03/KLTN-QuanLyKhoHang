@@ -20,6 +20,8 @@ export function useStaffHandlers({ showAlert }: UseStaffHandlersProps) {
   const {
     toggleUserActive,
     createUser,
+    updateUser,
+    deleteUser,
     login,
     isManager,
   } = useApp();
@@ -45,7 +47,38 @@ export function useStaffHandlers({ showAlert }: UseStaffHandlersProps) {
       });
       showAlert(`Đã tạo tài khoản nhân viên "${staffData.fullName}" thành công!`);
     } catch (err: any) {
-      showAlert(`Lỗi tạo nhân viên: ${err?.message || 'Có lỗi xảy ra'}`);
+      const errorMsg = err?.message || 'Có lỗi xảy ra khi tạo nhân viên';
+      showAlert(`Lỗi tạo nhân viên: ${errorMsg}`);
+      throw err;
+    }
+  };
+
+  const handleUpdateStaff = async (id: number | string, staffData: StaffDataInput) => {
+    try {
+      await updateUser(id, {
+        username: staffData.username,
+        password: staffData.password ? staffData.password.trim() : undefined,
+        fullName: staffData.fullName,
+        email: staffData.email,
+        role: staffData.role === 'Quản lý kho' ? 'QUAN_LY_KHO' : 'NHAN_VIEN_KHO',
+        active: staffData.active ?? true,
+      });
+      showAlert(`Đã cập nhật thông tin nhân viên "${staffData.fullName}" thành công!`);
+    } catch (err: any) {
+      const errorMsg = err?.message || 'Có lỗi xảy ra khi cập nhật nhân viên';
+      showAlert(`Lỗi cập nhật nhân viên: ${errorMsg}`);
+      throw err;
+    }
+  };
+
+  const handleDeleteStaff = async (id: number | string, name?: string) => {
+    try {
+      await deleteUser(id);
+      showAlert(`Đã xóa tài khoản nhân viên ${name ? `"${name}"` : ''} thành công!`);
+    } catch (err: any) {
+      const errorMsg = err?.message || 'Có lỗi xảy ra khi xóa tài khoản';
+      showAlert(`Lỗi xóa nhân viên: ${errorMsg}`);
+      throw err;
     }
   };
 
@@ -73,6 +106,8 @@ export function useStaffHandlers({ showAlert }: UseStaffHandlersProps) {
   return {
     toggleStaffStatus,
     handleCreateStaff,
+    handleUpdateStaff,
+    handleDeleteStaff,
     handleQuickToggleRole,
   };
 }

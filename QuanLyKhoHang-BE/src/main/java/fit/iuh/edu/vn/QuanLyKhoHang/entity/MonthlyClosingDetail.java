@@ -29,6 +29,7 @@ public class MonthlyClosingDetail {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "product_id", nullable = false)
+    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler", "category"})
     private Product product;
 
     @Column(name = "opening_quantity", nullable = false)

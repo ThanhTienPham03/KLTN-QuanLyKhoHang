@@ -50,6 +50,12 @@ public class MonthlyClosingController {
             @PathVariable Integer month,
             @RequestBody(required = false) Map<String, String> body,
             @AuthenticationPrincipal Employee currentUser) {
+        if (currentUser == null) {
+            org.springframework.security.core.Authentication auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+            if (auth != null && auth.getPrincipal() instanceof Employee) {
+                currentUser = (Employee) auth.getPrincipal();
+            }
+        }
         String note = (body != null) ? body.get("note") : null;
         MonthlyClosing closing = monthlyClosingService.closeMonth(year, month, note, currentUser);
         return ResponseEntity.ok(ApiResponse.success("Chốt sổ kỳ kho thành công", closing));
@@ -62,6 +68,12 @@ public class MonthlyClosingController {
             @PathVariable Integer year,
             @PathVariable Integer month,
             @AuthenticationPrincipal Employee currentUser) {
+        if (currentUser == null) {
+            org.springframework.security.core.Authentication auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+            if (auth != null && auth.getPrincipal() instanceof Employee) {
+                currentUser = (Employee) auth.getPrincipal();
+            }
+        }
         monthlyClosingService.unlockMonth(year, month, currentUser);
         return ResponseEntity.ok(ApiResponse.success("Mở khóa sổ kỳ kho thành công", null));
     }

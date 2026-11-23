@@ -5,7 +5,7 @@ import { ReceiptDetail, Supplier } from '../types';
 
 export interface UseReceiptHandlersProps {
   setActiveTab: (tab: string) => void;
-  showAlert: (msg: string) => void;
+  showAlert: (msg: string, type?: 'success' | 'error' | 'warning' | 'info') => void;
 }
 
 export interface ReceiptInfoInput {
@@ -129,7 +129,7 @@ export function useReceiptHandlers({ setActiveTab, showAlert }: UseReceiptHandle
       setActiveTab('approvals');
       return res;
     } catch (err: any) {
-      showAlert(`Lỗi tạo phiếu: ${err?.message || 'Lỗi máy chủ'}`);
+      showAlert(`Lỗi tạo phiếu: ${err?.message || 'Lỗi máy chủ'}`, 'error');
     }
   };
 
@@ -166,7 +166,7 @@ export function useReceiptHandlers({ setActiveTab, showAlert }: UseReceiptHandle
         setActiveTab('inventory');
         return;
       } catch (err: any) {
-        showAlert(`Lỗi khi nạp IMEI / Hoàn tất nhập kho: ${err?.message || 'Có lỗi xảy ra'}`);
+        showAlert(`Lỗi khi nạp IMEI / Hoàn tất nhập kho: ${err?.message || 'Có lỗi xảy ra'}`, 'error');
         return;
       }
     }
@@ -212,17 +212,17 @@ export function useReceiptHandlers({ setActiveTab, showAlert }: UseReceiptHandle
           showAlert(`Đã duyệt kế hoạch phiếu ${id}. Phiếu chuyển sang trạng thái "Chờ nạp IMEI" để nhân viên kho kiểm đếm.`);
           return;
         } catch (e: any) {
-          showAlert(`Lỗi duyệt phiếu nhập: ${e?.message || 'Có lỗi xảy ra'}`);
+          showAlert(`Lỗi duyệt phiếu nhập: ${e?.message || 'Có lỗi xảy ra'}`, 'error');
           return;
         }
       }
 
       if (ticket.status === 'Chờ nạp IMEI' || ticket.rawStatus === 'CHO_NHAP_IMEI') {
-        showAlert(`Phiếu ${id} đang chờ nhân viên kiểm đếm & nạp mã Serial/IMEI tại mục "Phiếu Nhập Kho" trước khi có thể hoàn tất.`);
+        showAlert(`Phiếu ${id} đang chờ nhân viên kiểm đếm & nạp mã Serial/IMEI tại mục "Phiếu Nhập Kho" trước khi có thể hoàn tất.`, 'warning');
         return;
       }
 
-      showAlert(`Phiếu ${id} đã được xử lý trước đó (${ticket.status}).`);
+      showAlert(`Phiếu ${id} đã được xử lý trước đó (${ticket.status}).`, 'info');
       return;
     }
 
@@ -231,13 +231,11 @@ export function useReceiptHandlers({ setActiveTab, showAlert }: UseReceiptHandle
       try {
         await approveReceipt(targetId, 'Quản lý duyệt xuất kho', 'XUAT_KHO');
       } catch (e: any) {
-        showAlert(`Lỗi duyệt phiếu xuất: ${e?.message || 'Có lỗi xảy ra'}`);
+        showAlert(`Lỗi duyệt phiếu xuất: ${e?.message || 'Có lỗi xảy ra'}`, 'error');
         return;
       }
 
-      const ticketItems = ticket.items || ticket.details || [];
-      const totalCount = ticketItems.reduce((s, it) => s + (Number(it.qty || it.quantity) || 1), 0);
-      showAlert(`Đã duyệt phiếu xuất ${id}: Tồn kho giảm -${totalCount} chiếc.`);
+      showAlert('Xuất kho thành công!');
       if (refreshData) await refreshData();
       return;
     }

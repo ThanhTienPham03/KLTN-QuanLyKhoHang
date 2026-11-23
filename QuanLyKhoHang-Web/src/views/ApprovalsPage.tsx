@@ -97,12 +97,15 @@ export default function ApprovalsPage({ approvals = [], onApproval, isManager = 
           <table className="w-full text-left text-sm border-collapse">
             <thead className="bg-slate-50 text-slate-500 text-xs uppercase font-semibold">
               <tr>
-                <th className="p-3.5">Mã phiếu &amp; Thời gian</th>
-                <th className="p-3.5">Loại &amp; Tác động</th>
-                <th className="p-3.5">Người tạo</th>
-                <th className="p-3.5">Quy mô hàng hóa</th>
-                <th className="p-3.5">Trạng thái</th>
-                <th className="p-3.5 text-right">Hành động phê duyệt</th>
+                <th className="p-3.5 whitespace-nowrap">Mã phiếu</th>
+                <th className="p-3.5 whitespace-nowrap">Thời gian</th>
+                <th className="p-3.5 whitespace-nowrap">Loại phiếu</th>
+                <th className="p-3.5 whitespace-nowrap">Người tạo</th>
+                <th className="p-3.5 whitespace-nowrap">Đối tác / NCC</th>
+                <th className="p-3.5 whitespace-nowrap text-center">Quy mô</th>
+                <th className="p-3.5 whitespace-nowrap text-right">Tổng tiền</th>
+                <th className="p-3.5 whitespace-nowrap text-center">Trạng thái</th>
+                <th className="p-3.5 whitespace-nowrap text-right">Hành động phê duyệt</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
@@ -113,12 +116,18 @@ export default function ApprovalsPage({ approvals = [], onApproval, isManager = 
                 const formatCurrency = (val: number) =>
                   new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val);
 
+                // Tính toán chính xác quy mô hàng hóa
+                const totalQty = items.length > 0
+                  ? items.reduce((s, it: any) => s + (Number(it.qty || it.quantity) || it.imeis?.length || 1), 0)
+                  : (item.totalQuantity || 0);
+                const itemCount = items.length;
+
                 return (
                   <React.Fragment key={String(item.id)}>
                     <tr className="hover:bg-slate-50/80 transition-colors">
-                      <td className="p-3.5">
-                        <div className="flex items-center space-x-2">
-                          <span className="font-mono font-bold text-blue-600">{item.code || String(item.id)}</span>
+                      <td className="p-3.5 font-mono font-bold text-xs text-blue-600 whitespace-nowrap">
+                        <div className="flex items-center space-x-1.5">
+                          <span>{item.code || String(item.id)}</span>
                           {items.length > 0 && (
                             <button
                               onClick={() => toggleExpand(item.id)}
@@ -129,11 +138,11 @@ export default function ApprovalsPage({ approvals = [], onApproval, isManager = 
                             </button>
                           )}
                         </div>
-                        <p className="text-[11px] text-slate-400 mt-0.5">
-                          {item.receiptDate ? `Ngày: ${item.receiptDate}` : item.createdAt || '24/10/2026'}
-                        </p>
                       </td>
-                      <td className="p-3.5">
+                      <td className="p-3.5 text-xs text-slate-600 whitespace-nowrap">
+                        {item.receiptDate ? item.receiptDate : item.createdAt || 'Hôm nay'}
+                      </td>
+                      <td className="p-3.5 whitespace-nowrap">
                         <span
                           className={`inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-bold border ${
                             isImport
@@ -144,109 +153,125 @@ export default function ApprovalsPage({ approvals = [], onApproval, isManager = 
                           {isImport ? (
                             <>
                               <ArrowUpRight className="w-3.5 h-3.5" />
-                              <span>Nhập kho (+ Tồn)</span>
+                              <span>Nhập kho</span>
                             </>
                           ) : (
                             <>
                               <ArrowDownRight className="w-3.5 h-3.5" />
-                              <span>Xuất kho (- Tồn)</span>
+                              <span>Xuất kho</span>
                             </>
                           )}
                         </span>
                       </td>
-                      <td className="p-3.5 text-xs text-slate-700 font-medium">{item.creator || item.createdByName}</td>
-                      <td className="p-3.5">
-                        <p className="font-semibold text-slate-800 text-xs">{item.summary || item.notes}</p>
-                        {item.totalAmount ? (
-                          <p className="text-[11px] font-mono font-bold text-emerald-700 mt-0.5">
-                            Tổng: {formatCurrency(item.totalAmount)}
-                          </p>
-                        ) : null}
-                        {items.length > 0 && (
-                          <button
-                            onClick={() => toggleExpand(item.id)}
-                            className="text-[11px] text-blue-600 hover:underline flex items-center space-x-1 mt-0.5 cursor-pointer"
-                          >
-                            <Eye className="w-3 h-3" />
-                            <span>
-                              {isExpanded
-                                ? 'Thu gọn'
-                                : `Xem chi tiết (${items.reduce((s, it: any) => s + (Number(it.qty || it.quantity) || it.imeis?.length || 1), 0)} chiếc)`}
-                            </span>
-                          </button>
-                        )}
+                      <td className="p-3.5 text-xs text-slate-700 font-medium whitespace-nowrap">{item.creator || item.createdByName}</td>
+                      <td className="p-3.5 text-xs font-semibold text-slate-800 whitespace-nowrap max-w-[220px] truncate" title={item.supplierName || (isImport ? 'Kho trung tâm' : 'Khách hàng / Showroom')}>
+                        {item.supplierName || (isImport ? 'Kho trung tâm' : 'Khách hàng / Showroom')}
                       </td>
-                      <td className="p-3.5">
+                      <td className="p-3.5 text-center whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => toggleExpand(item.id)}
+                          title="Bấm để xem danh sách chi tiết các mặt hàng"
+                          className="inline-flex items-center space-x-1 hover:bg-blue-50 text-slate-800 hover:text-blue-700 px-2 py-1 rounded-lg transition cursor-pointer"
+                        >
+                          {itemCount > 0 && (
+                            <span className="font-semibold text-xs">
+                              {itemCount} mặt hàng
+                            </span>
+                          )}
+                          {itemCount > 0 && <span className="text-slate-300">&bull;</span>}
+                          <span className="text-blue-700 font-mono font-extrabold text-xs">
+                            {totalQty} chiếc
+                          </span>
+                        </button>
+                      </td>
+                      <td className="p-3.5 text-right font-mono font-bold text-xs text-emerald-700 whitespace-nowrap">
+                        {formatCurrency(item.totalAmount || 0)}
+                      </td>
+                      <td className="p-3.5 text-center whitespace-nowrap">
                         <span
-                          className={`inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-semibold ${
-                            item.status === 'Chờ duyệt số lượng' || item.status === 'Chờ duyệt'
-                              ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                              : item.status === 'Chờ nạp IMEI'
-                              ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                          title={
+                            item.approvedBy
+                              ? `Phê duyệt bởi: ${item.approvedBy} (${item.approvedAt || 'vừa xong'})`
+                              : (item as any).stage1ApprovedBy
+                              ? `Duyệt số lượng bởi: ${(item as any).stage1ApprovedBy}`
+                              : undefined
+                          }
+                          className={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border whitespace-nowrap ${
+                            item.status === 'Chờ duyệt số lượng' || item.status === 'Chờ duyệt' || item.rawStatus === 'CHO_DUYET'
+                              ? 'bg-amber-50 text-amber-700 border-amber-200'
+                              : item.status === 'Chờ nạp IMEI' || item.rawStatus === 'CHO_NHAP_IMEI'
+                              ? 'bg-blue-50 text-blue-700 border-blue-200'
                               : item.status === 'Chờ duyệt IMEI'
-                              ? 'bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold'
-                              : item.status === 'Đã nhập kho' || item.status === 'Đã duyệt' || item.status === 'Đã xuất kho'
-                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold'
-                              : 'bg-rose-50 text-rose-700 border border-rose-200'
+                              ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                              : item.status === 'Đã nhập kho' || item.status === 'Đã duyệt' || item.status === 'Đã xuất kho' || item.rawStatus === 'DA_DUYET'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-rose-50 text-rose-700 border-rose-200'
                           }`}
                         >
-                          {(item.status === 'Chờ duyệt số lượng' || item.status === 'Chờ duyệt' || item.rawStatus === 'CHO_DUYET') && <span>⏳ 1. Chờ QL duyệt</span>}
-                          {(item.status === 'Chờ nạp IMEI' || item.rawStatus === 'CHO_NHAP_IMEI') && <span>📲 2. Chờ NV kiểm mã</span>}
+                          {(item.status === 'Chờ duyệt số lượng' || item.status === 'Chờ duyệt' || item.rawStatus === 'CHO_DUYET') && (
+                            <>
+                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                              <span>Chờ duyệt</span>
+                            </>
+                          )}
+                          {(item.status === 'Chờ nạp IMEI' || item.rawStatus === 'CHO_NHAP_IMEI') && (
+                            <>
+                              <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
+                              <span>Chờ nạp IMEI</span>
+                            </>
+                          )}
                           {(item.status === 'Đã nhập kho' || item.status === 'Đã duyệt' || item.status === 'Đã xuất kho' || item.rawStatus === 'DA_DUYET') && (
                             <>
-                              <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                               <span>{item.status === 'Đã xuất kho' || item.type === 'Xuất kho' ? 'Đã xuất kho' : 'Đã nhập kho'}</span>
                             </>
                           )}
                           {(item.status === 'Từ chối' || item.rawStatus === 'TU_CHOI') && (
                             <>
-                              <XCircle className="w-3 h-3 text-rose-600" />
+                              <XCircle className="w-3.5 h-3.5 text-rose-600" />
                               <span>Từ chối</span>
                             </>
                           )}
                         </span>
-                        {item.approvedBy && (
-                          <p className="text-[10px] text-slate-400 mt-0.5">
-                            Bởi: {item.approvedBy} ({item.approvedAt || 'vừa xong'})
-                          </p>
-                        )}
-                        {(item as any).stage1ApprovedBy && (item.status === 'Chờ nạp IMEI' || item.rawStatus === 'CHO_NHAP_IMEI') && (
-                          <p className="text-[10px] text-slate-400 mt-0.5">
-                            Duyệt bởi: {(item as any).stage1ApprovedBy}
-                          </p>
-                        )}
                       </td>
-                      <td className="p-3.5 text-right space-x-2">
+                      <td className="p-3.5 text-right whitespace-nowrap">
                         {isManager ? (
                           (item.status === 'Chờ duyệt số lượng' || item.status === 'Chờ duyệt' || item.rawStatus === 'CHO_DUYET') ? (
-                            <>
+                            <div className="inline-flex items-center justify-end space-x-2">
+                              {/* Nút Duyệt phiếu (Icon Check) */}
                               <button
+                                type="button"
                                 onClick={() => onApproval(item.id, 'Đã duyệt')}
                                 disabled={isMonthLocked}
                                 title={
                                   isMonthLocked
                                     ? 'Mở khóa sổ tháng để phê duyệt'
                                     : item.type === 'Xuất kho'
-                                    ? 'Duyệt phiếu xuất để xuất hàng & giảm tồn kho'
-                                    : 'Duyệt phiếu nhập để chuyển sang bước Nhân viên nhận hàng & kiểm mã Serial/IMEI'
+                                    ? 'Phê duyệt phiếu xuất kho'
+                                    : 'Phê duyệt phiếu nhập kho'
                                 }
-                                className={`px-3.5 py-1.5 text-white rounded-xl text-xs font-semibold shadow-md inline-flex items-center cursor-pointer transition-all ${
+                                className={`w-8 h-8 rounded-xl flex items-center justify-center transition-all cursor-pointer shadow-sm active:scale-95 ${
                                   isMonthLocked
-                                    ? 'bg-slate-300 text-slate-500 cursor-not-allowed shadow-none'
+                                    ? 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none'
                                     : item.type === 'Xuất kho'
-                                    ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20 active:scale-95'
-                                    : 'bg-blue-600 hover:bg-blue-700 shadow-blue-600/20 active:scale-95'
+                                    ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-600/30'
+                                    : 'bg-blue-600 hover:bg-blue-500 text-white shadow-blue-600/30'
                                 }`}
                               >
-                                <Check className="w-3.5 h-3.5 mr-1" /> {item.type === 'Xuất kho' ? 'Duyệt phiếu xuất' : 'Duyệt phiếu nhập'}
+                                <Check className="w-4 h-4 stroke-[2.5]" />
                               </button>
+
+                              {/* Nút Từ chối phiếu (Icon X) */}
                               <button
+                                type="button"
                                 onClick={() => onApproval(item.id, 'Từ chối')}
-                                className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-semibold inline-flex items-center cursor-pointer transition-all"
+                                title="Từ chối phiếu"
+                                className="w-8 h-8 rounded-xl flex items-center justify-center bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 hover:border-rose-600 transition-all cursor-pointer shadow-xs active:scale-95"
                               >
-                                <X className="w-3.5 h-3.5 mr-1" /> Từ chối
+                                <X className="w-4 h-4 stroke-[2.5]" />
                               </button>
-                            </>
+                            </div>
                           ) : (item.status === 'Chờ nạp IMEI' || item.rawStatus === 'CHO_NHAP_IMEI') ? (
                             <span className="text-xs text-blue-700 font-semibold bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-200">
                               Chờ NV kiểm hàng &amp; nạp mã
@@ -271,7 +296,7 @@ export default function ApprovalsPage({ approvals = [], onApproval, isManager = 
                     {/* Vùng mở rộng xem chi tiết các mặt hàng thuộc phiếu */}
                     {isExpanded && items.length > 0 && (
                       <tr className="bg-slate-50/70">
-                        <td colSpan={6} className="p-4 pl-10 border-b border-slate-200">
+                        <td colSpan={9} className="p-4 pl-10 border-b border-slate-200">
                           <div className="bg-white rounded-xl p-3.5 border border-slate-200 space-y-2.5">
                             <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2 border-b border-slate-100 pb-2 text-xs">
                               <p className="font-bold text-slate-700 flex items-center space-x-1.5">
@@ -323,7 +348,7 @@ export default function ApprovalsPage({ approvals = [], onApproval, isManager = 
               })}
               {approvals.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="p-8 text-center text-slate-400 text-xs">
+                  <td colSpan={9} className="p-8 text-center text-slate-400 text-xs">
                     Hiện chưa có phiếu nhập/xuất nào được tạo.
                   </td>
                 </tr>

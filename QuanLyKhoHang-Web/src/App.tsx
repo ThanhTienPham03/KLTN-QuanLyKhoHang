@@ -46,6 +46,8 @@ import LoginPage from './components/LoginPage';
 import DashboardTab from './components/DashboardTab';
 import ProductsTab from './components/ProductsTab';
 import SerialTraceModal from './components/SerialTraceModal';
+import WarehouseCopilot from './components/copilot/WarehouseCopilot';
+import NotificationBell from './components/NotificationBell';
 
 // Custom Hooks
 import { useReceiptHandlers } from './hooks/useReceiptHandlers';
@@ -190,6 +192,8 @@ export default function App() {
   const {
     toggleStaffStatus,
     handleCreateStaff,
+    handleUpdateStaff,
+    handleDeleteStaff,
     handleQuickToggleRole,
   } = useStaffHandlers({ showAlert: showToast });
 
@@ -483,65 +487,23 @@ export default function App() {
               </div>
             </div>
 
-            {/* Warehouse Online Status */}
-            <div className="hidden xl:flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold border border-emerald-200">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>Kho Trực Tuyến</span>
-            </div>
-
-            {/* Tra cứu nguồn gốc thiết bị IMEI (NCC) */}
+            {/* Tra cứu nguồn gốc thiết bị IMEI */}
             <button
               onClick={() => setIsTraceModalOpen(true)}
-              className="text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold px-3 py-1.5 rounded-xl border border-indigo-200 flex items-center space-x-1.5 transition-all shadow-xs cursor-pointer active:scale-95"
+              className="text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold px-3.5 py-2 rounded-xl border border-indigo-200 flex items-center space-x-2 transition-all shadow-xs cursor-pointer active:scale-95"
               title="Tra cứu nguồn gốc xuất xứ thiết bị qua mã IMEI/Serial"
             >
-              <ShieldCheck className="w-3.5 h-3.5 text-indigo-600" />
-              <span className="hidden sm:inline">Truy vết IMEI (NCC)</span>
+              <ShieldCheck className="w-4 h-4 text-indigo-600" />
+              <span>Truy vết IMEI</span>
             </button>
 
-            {/* Quick role toggle */}
-            <button
-              onClick={handleQuickToggleRole}
-              className="text-xs bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 font-semibold px-3 py-1.5 rounded-xl border border-slate-200 hover:border-blue-300 flex items-center space-x-1.5 transition-all shadow-xs cursor-pointer active:scale-95"
-              title="Chuyển nhanh giữa Quản lý kho và Nhân viên kho để kiểm tra phân quyền"
-            >
-              <ArrowLeftRight className="w-3.5 h-3.5 text-blue-600" />
-              <span className="hidden md:inline">Đổi quyền: <b>{isManager ? 'Sang NV' : 'Sang Quản lý'}</b></span>
-            </button>
-
-            {/* Notification Bell */}
-            <button
-              onClick={() => {
-                if (pendingApprovalsCount > 0) {
-                  setActiveTab('approvals');
-                  showToast(`Có ${pendingApprovalsCount} chứng từ đang chờ phê duyệt!`, 'info');
-                } else {
-                  showToast('Không có chứng từ tồn đọng.', 'info');
-                }
-              }}
-              className="relative p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
-              title="Thông báo chứng từ chờ duyệt"
-            >
-              <Bell className="w-4 h-4" />
-              {pendingApprovalsCount > 0 && (
-                <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-rose-500 rounded-full ring-2 ring-white animate-ping" />
-              )}
-              {pendingApprovalsCount > 0 && (
-                <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-rose-500 rounded-full ring-2 ring-white" />
-              )}
-            </button>
-
-            <div className="h-5 w-px bg-slate-200 hidden sm:block" />
-
-            {/* Current Role Badge */}
-            <span className={`hidden sm:flex text-xs font-semibold px-3 py-1.5 rounded-xl border items-center space-x-1.5 shadow-xs ${
-              isManager
-                ? 'bg-blue-50 text-blue-700 border-blue-200'
-                : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-            }`}>
-              <ShieldCheck className={`w-3.5 h-3.5 ${isManager ? 'text-blue-600' : 'text-emerald-600'}`} />
-              <span>{isManager ? 'Quản lý' : 'Nhân viên'}</span>
-            </span>
+            {/* Chuông thông báo chứng từ chờ duyệt với Dropdown tương tác */}
+            <NotificationBell
+              approvals={approvals}
+              onNavigate={setActiveTab}
+              onApproval={handleApproval}
+              isManager={isManager}
+            />
           </div>
         </header>
 
@@ -718,6 +680,8 @@ export default function App() {
                       staffList={staffList}
                       onToggleStaff={toggleStaffStatus}
                       onCreateStaff={handleCreateStaff}
+                      onUpdateStaff={handleUpdateStaff}
+                      onDeleteStaff={handleDeleteStaff}
                       showAlert={showToast}
                       isManager={isManager}
                       currentUser={currentUser}
@@ -752,6 +716,9 @@ export default function App() {
         isOpen={isTraceModalOpen}
         onClose={() => setIsTraceModalOpen(false)}
       />
+
+      {/* Warehouse Copilot AI Assistant */}
+      <WarehouseCopilot />
     </div>
   );
 }

@@ -45,6 +45,12 @@ public class MonthLockController {
             @RequestParam int year,
             @RequestParam int month,
             @AuthenticationPrincipal Employee currentUser) {
+        if (currentUser == null) {
+            org.springframework.security.core.Authentication auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+            if (auth != null && auth.getPrincipal() instanceof Employee) {
+                currentUser = (Employee) auth.getPrincipal();
+            }
+        }
         MonthlyClosing lock = monthLockService.lockMonth(year, month, currentUser);
         return ResponseEntity.ok(ApiResponse.ok("Chốt sổ kho kỳ tháng " + month + "/" + year + " thành công", lock));
     }
@@ -56,6 +62,12 @@ public class MonthLockController {
             @RequestParam int year,
             @RequestParam int month,
             @AuthenticationPrincipal Employee currentUser) {
+        if (currentUser == null) {
+            org.springframework.security.core.Authentication auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+            if (auth != null && auth.getPrincipal() instanceof Employee) {
+                currentUser = (Employee) auth.getPrincipal();
+            }
+        }
         monthLockService.unlockMonth(year, month, currentUser);
         return ResponseEntity.ok(ApiResponse.ok("Mở khóa sổ kho kỳ tháng " + month + "/" + year + " thành công", null));
     }

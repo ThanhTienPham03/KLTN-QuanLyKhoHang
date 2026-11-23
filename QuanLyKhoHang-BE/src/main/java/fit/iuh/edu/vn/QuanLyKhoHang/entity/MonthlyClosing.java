@@ -36,8 +36,8 @@ public class MonthlyClosing {
     @Column(name = "closing_year", nullable = false)
     private Integer closingYear;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "closed_by", nullable = false)
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "closed_by", nullable = true)
     @JsonIgnoreProperties({"hibernateLazyInitializer", "handler", "passwordHash", "authorities"})
     private Employee closedBy;
 
@@ -54,7 +54,19 @@ public class MonthlyClosing {
 
     @OneToMany(mappedBy = "monthlyClosing", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
+    @JsonIgnoreProperties({"monthlyClosing"})
     private List<MonthlyClosingDetail> details = new ArrayList<>();
+
+    public List<MonthlyClosingDetail> getDetails() {
+        if (!org.hibernate.Hibernate.isInitialized(details)) {
+            return java.util.Collections.emptyList();
+        }
+        return details;
+    }
+
+    public void setDetails(List<MonthlyClosingDetail> details) {
+        this.details = details;
+    }
 
     @PrePersist
     protected void onCreate() {
@@ -90,9 +102,13 @@ public class MonthlyClosing {
 
     @JsonProperty("lockedBy")
     public String getLockedByName() {
-        if (closedBy == null) return null;
-        return closedBy.getFullName() != null && !closedBy.getFullName().isEmpty()
-                ? closedBy.getFullName()
-                : closedBy.getUsername();
+        if (closedBy == null) return "Quản lý kho";
+        try {
+            return closedBy.getFullName() != null && !closedBy.getFullName().isEmpty()
+                    ? closedBy.getFullName()
+                    : closedBy.getUsername();
+        } catch (Exception e) {
+            return "Quản lý kho";
+        }
     }
 }

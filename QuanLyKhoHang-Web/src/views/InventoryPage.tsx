@@ -2,7 +2,6 @@ import React, { useState, useMemo } from 'react';
 import {
   Boxes,
   Search,
-  FileText,
   AlertTriangle,
   ScanBarcode,
   ArrowDownRight,
@@ -18,6 +17,7 @@ import { Product, DeviceItem, Receipt, User, getProductTrackingMeta } from '../t
 import { useApp } from '../context/AppContext';
 import { serialApi } from '../api/serialApi';
 import Pagination from '../components/Pagination';
+import ExportConfirmModal from '../components/common/ExportConfirmModal';
 
 interface InventoryPageProps {
   products?: Product[];
@@ -39,6 +39,7 @@ export default function InventoryPage({
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [stockStatusFilter, setStockStatusFilter] = useState<string>('ALL'); // ALL | OUT_OF_STOCK | LOW_STOCK | IN_STOCK
   const [sortBy, setSortBy] = useState<string>('STOCK_DESC'); // STOCK_DESC | STOCK_ASC | NAME_ASC
+  const [isExportModalOpen, setIsExportModalOpen] = useState<boolean>(false);
   const { devices: appDevices, setDevices } = useApp();
   const activeDevices = devices && devices.length > 0 ? devices : appDevices;
 
@@ -58,7 +59,7 @@ export default function InventoryPage({
 
         // Trạng thái tồn
         let statusKey = 'IN_STOCK';
-        let statusLabel = 'An toàn';
+        let statusLabel = 'Còn hàng';
         let statusColor = 'bg-emerald-50 text-emerald-700 border-emerald-200';
         if (stock === 0) {
           statusKey = 'OUT_OF_STOCK';
@@ -201,37 +202,17 @@ export default function InventoryPage({
           </div>
         </div>
 
-        {/* Cụm Nút Xuất File Báo Cáo & Thao Tác */}
+        {/* Cụm Nút Xuất File Báo Cáo */}
         <div className="flex flex-wrap items-center gap-2.5 self-start md:self-center">
           <button
             type="button"
-            onClick={handleExportCSV}
+            onClick={() => setIsExportModalOpen(true)}
             className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-semibold shadow-md shadow-emerald-600/20 transition-all flex items-center space-x-2 cursor-pointer active:scale-95"
             title="Tải bảng báo cáo tồn kho định dạng Excel / CSV"
           >
             <Download className="w-4 h-4" />
             <span>Xuất Báo Cáo Excel</span>
           </button>
-
-          <button
-            type="button"
-            onClick={() => showAlert && showAlert('Đã gửi lệnh in Báo cáo tồn kho ra máy in!')}
-            className="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold border border-slate-200 transition-all flex items-center space-x-1.5 cursor-pointer"
-          >
-            <FileText className="w-4 h-4 text-slate-500" />
-            <span>In báo cáo</span>
-          </button>
-
-          {goTo && (
-            <button
-              type="button"
-              onClick={() => goTo('import')}
-              className="px-3.5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold shadow-md shadow-blue-600/20 transition-all flex items-center space-x-1.5 cursor-pointer active:scale-95"
-            >
-              <ArrowDownRight className="w-4 h-4" />
-              <span>+ Nhập kho</span>
-            </button>
-          )}
         </div>
       </div>
 
@@ -263,12 +244,12 @@ export default function InventoryPage({
           onChange={(e) => setCategoryFilter(e.target.value)}
           className="border border-slate-200 rounded-xl px-3 py-2.5 text-xs bg-slate-50 text-slate-700 font-semibold outline-none focus:bg-white focus:border-indigo-500 cursor-pointer"
         >
-          <option value="ALL">📦 Tất cả danh mục</option>
-          <option value="Smartphone">📱 Smartphone</option>
-          <option value="Laptop / MacBook">💻 Laptop / MacBook</option>
-          <option value="Ổ cứng (SSD / HDD)">💾 Ổ cứng (SSD / HDD)</option>
-          <option value="Card màn hình (VGA)">🎮 Card VGA (GPU)</option>
-          <option value="Thiết bị khác (Smartwatch, Router...)">⌚ Thiết bị khác</option>
+          <option value="ALL">Tất cả danh mục</option>
+          <option value="Smartphone">Smartphone</option>
+          <option value="Laptop / MacBook">Laptop / MacBook</option>
+          <option value="Ổ cứng (SSD / HDD)">Ổ cứng (SSD / HDD)</option>
+          <option value="Card màn hình (VGA)">Card VGA (GPU)</option>
+          <option value="Thiết bị khác (Smartwatch, Router...)">Thiết bị khác</option>
         </select>
 
         {/* Lọc trạng thái tồn */}
@@ -277,10 +258,10 @@ export default function InventoryPage({
           onChange={(e) => setStockStatusFilter(e.target.value)}
           className="border border-slate-200 rounded-xl px-3 py-2.5 text-xs bg-slate-50 text-slate-700 font-semibold outline-none focus:bg-white focus:border-indigo-500 cursor-pointer"
         >
-          <option value="ALL">📊 Tất cả mức tồn</option>
-          <option value="IN_STOCK">🟢 Còn hàng an toàn (&gt; 10)</option>
-          <option value="LOW_STOCK">🟡 Cảnh báo sắp hết (&le; 10)</option>
-          <option value="OUT_OF_STOCK">🔴 Hết hàng (0 chiếc)</option>
+          <option value="ALL">Tất cả mức tồn</option>
+          <option value="IN_STOCK">Còn hàng (&gt; 10)</option>
+          <option value="LOW_STOCK">Cảnh báo sắp hết (&le; 10)</option>
+          <option value="OUT_OF_STOCK">Hết hàng (0 chiếc)</option>
         </select>
 
         {/* Sắp xếp */}
@@ -289,9 +270,9 @@ export default function InventoryPage({
           onChange={(e) => setSortBy(e.target.value)}
           className="border border-slate-200 rounded-xl px-3 py-2.5 text-xs bg-slate-50 text-slate-700 font-semibold outline-none focus:bg-white focus:border-indigo-500 cursor-pointer"
         >
-          <option value="STOCK_DESC">⬇ Tồn kho: Nhiều &rarr; Ít</option>
-          <option value="STOCK_ASC">⬆ Tồn kho: Ít &rarr; Nhiều</option>
-          <option value="NAME_ASC">🔤 Tên sản phẩm A &rarr; Z</option>
+          <option value="STOCK_DESC">Tồn kho: Nhiều &rarr; Ít</option>
+          <option value="STOCK_ASC">Tồn kho: Ít &rarr; Nhiều</option>
+          <option value="NAME_ASC">Tên sản phẩm A &rarr; Z</option>
         </select>
       </div>
 
@@ -527,6 +508,17 @@ export default function InventoryPage({
           </div>
         </div>
       )}
+      {/* Modal xác nhận xuất file Excel Báo cáo tồn kho */}
+      <ExportConfirmModal
+        isOpen={isExportModalOpen}
+        onClose={() => setIsExportModalOpen(false)}
+        onConfirm={handleExportCSV}
+        exportType="EXCEL"
+        title="Xác nhận tải Báo cáo tồn kho Excel"
+        fileName={`Bao_Cao_Ton_Kho_${new Date().toISOString().slice(0, 10)}.csv`}
+        recordCount={filteredReport.length}
+        description={`Hệ thống sẽ tổng hợp và kết xuất danh sách tồn kho của ${filteredReport.length} sản phẩm ra tệp bảng tính CSV/Excel (mã hóa UTF-8 BOM chuẩn tiếng Việt).`}
+      />
     </div>
   );
 }

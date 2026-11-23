@@ -2,6 +2,7 @@ package fit.iuh.edu.vn.QuanLyKhoHang.service;
 
 import fit.iuh.edu.vn.QuanLyKhoHang.entity.*;
 import fit.iuh.edu.vn.QuanLyKhoHang.enums.ClosingStatus;
+import fit.iuh.edu.vn.QuanLyKhoHang.enums.Role;
 import fit.iuh.edu.vn.QuanLyKhoHang.enums.TransactionType;
 import fit.iuh.edu.vn.QuanLyKhoHang.exception.BadRequestException;
 import fit.iuh.edu.vn.QuanLyKhoHang.repository.*;
@@ -18,13 +19,16 @@ public class MonthlyClosingService {
     private final MonthlyClosingRepository monthlyClosingRepository;
     private final ProductRepository productRepository;
     private final InventoryTransactionRepository inventoryTransactionRepository;
+    private final EmployeeRepository employeeRepository;
 
     public MonthlyClosingService(MonthlyClosingRepository monthlyClosingRepository,
-                                 ProductRepository productRepository,
-                                 InventoryTransactionRepository inventoryTransactionRepository) {
+            ProductRepository productRepository,
+            InventoryTransactionRepository inventoryTransactionRepository,
+            EmployeeRepository employeeRepository) {
         this.monthlyClosingRepository = monthlyClosingRepository;
         this.productRepository = productRepository;
         this.inventoryTransactionRepository = inventoryTransactionRepository;
+        this.employeeRepository = employeeRepository;
     }
 
     public List<MonthlyClosing> getAllClosings() {
@@ -45,13 +49,27 @@ public class MonthlyClosingService {
             throw new BadRequestException("Kỳ kho tháng " + month + "/" + year + " đã được chốt sổ trước đó!");
         }
 
+        // Tìm nhân viên chốt sổ an toàn từ DB (tránh detached entity hoặc null)
+        Employee actualClosedBy = null;
+        if (closedBy != null && closedBy.getId() != null) {
+            actualClosedBy = employeeRepository.findById(closedBy.getId()).orElse(null);
+        } else if (closedBy != null && closedBy.getEmployeeCode() != null) {
+            actualClosedBy = employeeRepository.findByEmployeeCode(closedBy.getEmployeeCode()).orElse(null);
+        }
+        if (actualClosedBy == null) {
+            actualClosedBy = employeeRepository.findByRole(Role.QUAN_LY_KHO)
+                    .stream().findFirst()
+                    .orElseGet(() -> employeeRepository.findAll().stream().findFirst().orElse(null));
+        }
+
         LocalDateTime startDate = LocalDateTime.of(year, month, 1, 0, 0, 0);
         LocalDateTime endDate = startDate.plusMonths(1);
 
         // Tìm kỳ chốt sổ tháng trước để lấy tồn đầu kỳ
         int prevMonth = (month == 1) ? 12 : month - 1;
         int prevYear = (month == 1) ? year - 1 : year;
-        Optional<MonthlyClosing> prevClosingOpt = monthlyClosingRepository.findByYearAndMonthWithDetails(prevYear, prevMonth);
+        Optional<MonthlyClosing> prevClosingOpt = monthlyClosingRepository.findByYearAndMonthWithDetails(prevYear,
+                prevMonth);
         Map<Long, Integer> prevOpeningMap = new HashMap<>();
         if (prevClosingOpt.isPresent()) {
             for (MonthlyClosingDetail prevDetail : prevClosingOpt.get().getDetails()) {
@@ -65,7 +83,7 @@ public class MonthlyClosingService {
                 .closingCode(closingCode)
                 .closingMonth(month)
                 .closingYear(year)
-                .closedBy(closedBy)
+                .closedBy(actualClosedBy)
                 .status(ClosingStatus.CLOSED)
                 .closedAt(LocalDateTime.now())
                 .note(note)
@@ -86,6 +104,10 @@ public class MonthlyClosingService {
             int totalIssued = (issued != null) ? Math.abs(issued) : 0;
 
             int closingQty = openingQty + totalReceived - totalIssued;
+            if (prevClosingOpt.isEmpty() && closingQty == 0 && product.getStock() != null && product.getStock() > 0) {
+                closingQty = product.getStock();
+            }
+
             BigDecimal unitPrice = product.getUnitPrice() != null ? product.getUnitPrice() : BigDecimal.ZERO;
             BigDecimal closingValue = unitPrice.multiply(BigDecimal.valueOf(closingQty));
 

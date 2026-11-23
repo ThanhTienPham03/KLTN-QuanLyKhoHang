@@ -154,8 +154,7 @@ export default function ProductsTab({ showAlert }: ProductsTabProps) {
               <th className="p-4">Tên sản phẩm</th>
               <th className="p-4">Nhóm hàng</th>
               <th className="p-4">Trạng thái</th>
-              <th className="p-4 text-right">Giá nhập</th>
-              <th className="p-4 text-right">Giá bán</th>
+              <th className="p-4 text-right">Giá</th>
               <th className="p-4 text-right">Thao tác</th>
             </tr>
           </thead>
@@ -188,18 +187,13 @@ export default function ProductsTab({ showAlert }: ProductsTabProps) {
                     </span>
                   </td>
                   <td className="p-4 text-right font-semibold">
-                    <div className="space-y-0.5">
-                      {formatPrice(p.importPrice || p.price)
-                        ? <span className="block text-slate-600 text-xs">Nhập: <span className="font-bold text-slate-800">{formatPrice(p.importPrice || p.price)}</span></span>
-                        : <span className="text-slate-400 text-xs italic">Chưa có giá nhập</span>
-                      }
-                      {p.salePrice != null && p.salePrice > 0
-                        ? <span className="block text-xs">Bán: <span className="font-bold text-emerald-700">{formatPrice(p.salePrice)}</span></span>
-                        : <span className="block text-slate-400 text-xs italic">Chưa có giá bán</span>
-                      }
-                    </div>
+                    {formatPrice(p.importPrice || p.price) ? (
+                      <span className="text-slate-800 text-xs font-bold">{formatPrice(p.importPrice || p.price)}</span>
+                    ) : (
+                      <span className="text-slate-400 text-xs italic">Chưa có</span>
+                    )}
                   </td>
-                  <td className="p-4 text-right space-x-2">
+                  <td className="p-4 text-right space-x-2 whitespace-nowrap">
                     <button
                       onClick={() => setQrModalData({
                         isOpen: true,
@@ -428,7 +422,7 @@ export default function ProductsTab({ showAlert }: ProductsTabProps) {
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Giá nhập (VNĐ)</label>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Giá dự kiến (VNĐ)</label>
                   <input
                     type="number"
                     min="0"
@@ -439,18 +433,6 @@ export default function ProductsTab({ showAlert }: ProductsTabProps) {
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 outline-none text-sm"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Giá bán (VNĐ)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="1000"
-                    value={(productForm as any).salePrice ?? ''}
-                    onChange={e => setProductForm({ ...productForm, salePrice: e.target.value } as any)}
-                    placeholder="VD: 29990000"
-                    className="w-full px-3 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50/40 focus:bg-white focus:border-emerald-500 outline-none text-sm"
-                  />
-                </div>
                 {editingProductSku && (
                   <div>
                     <label className="block text-xs font-semibold text-slate-600 mb-1">Trạng thái bán</label>
@@ -459,9 +441,9 @@ export default function ProductsTab({ showAlert }: ProductsTabProps) {
                       onChange={e => setProductForm({ ...productForm, status: e.target.value })}
                       className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 outline-none text-sm text-slate-700 font-medium cursor-pointer"
                     >
-                      <option value="MOI">✨ Mới</option>
-                      <option value="DANG_BAN">🟢 Đang bán</option>
-                      <option value="NGUNG_BAN">🔴 Ngừng bán</option>
+                      <option value="MOI">Mới</option>
+                      <option value="DANG_BAN">Đang bán</option>
+                      <option value="NGUNG_BAN">Ngừng bán</option>
                     </select>
                   </div>
                 )}

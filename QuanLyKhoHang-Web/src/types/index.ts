@@ -259,6 +259,8 @@ export interface AppContextType {
   unlockMonth: (year: any, month: any) => Promise<any>;
   toggleUserActive: (id: any) => Promise<any>;
   createUser: (data: any) => Promise<any>;
+  updateUser: (id: any, data: any) => Promise<any>;
+  deleteUser: (id: any) => Promise<any>;
 }
 
 export type TrackingKind = 'PHONE' | 'LAPTOP' | 'TABLET' | 'QUANTITY';
@@ -347,7 +349,7 @@ export function getProductTrackingMeta(product: any): TrackingMeta {
       isSerialized: true,
       label: 'Mã IMEI (15 số)',
       badgeText: 'Mã IMEI',
-      placeholder: 'Quét hoặc nhập mã IMEI 15 số...',
+      placeholder: 'Chọn mã IMEI 15 số...',
       unitDefault: 'máy',
     };
   }
@@ -366,7 +368,7 @@ export function getProductTrackingMeta(product: any): TrackingMeta {
       isSerialized: true,
       label: 'Mã Serial Number (S/N)',
       badgeText: 'Mã Serial',
-      placeholder: 'Quét hoặc nhập mã Serial thiết bị...',
+      placeholder: 'Chọn mã Serial thiết bị...',
       unitDefault: 'máy',
     };
   }

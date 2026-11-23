@@ -68,4 +68,13 @@ public class UserController {
         employeeService.toggleStatus(id);
         return ResponseEntity.ok(ApiResponse.ok("Cập nhật trạng thái người dùng thành công", null));
     }
+
+    @Operation(summary = "Xóa tài khoản người dùng")
+    @DeleteMapping("/{id}")
+    public ResponseEntity<ApiResponse<Void>> deleteUser(
+            @PathVariable Long id,
+            @AuthenticationPrincipal Employee currentUser) {
+        employeeService.deleteEmployee(id, currentUser);
+        return ResponseEntity.ok(ApiResponse.ok("Xóa người dùng thành công", null));
+    }
 }

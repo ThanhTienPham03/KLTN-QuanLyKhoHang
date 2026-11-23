@@ -21,4 +21,8 @@ export const userApi = {
   toggleActive: async (id: number | string): Promise<User> => {
     return api.patch<User>(`/users/${id}/toggle-active`);
   },
+
+  delete: async (id: number | string): Promise<void> => {
+    return api.delete(`/users/${id}`);
+  },
 };

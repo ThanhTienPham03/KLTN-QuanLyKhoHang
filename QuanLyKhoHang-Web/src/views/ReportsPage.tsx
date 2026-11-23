@@ -15,11 +15,11 @@ import {
   Filter,
   DollarSign,
   Download,
-  Printer,
   RefreshCw,
 } from 'lucide-react';
 import { Product, Receipt } from '../types';
 import PageBanner from '../components/PageBanner';
+import ExportConfirmModal from '../components/common/ExportConfirmModal';
 import { useApp } from '../context/AppContext';
 import { monthLockApi } from '../api/monthLockApi';
 
@@ -39,6 +39,15 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
   // State chọn Tháng và Năm
   const [selectedMonth, setSelectedMonth] = useState<number>(currentMonth);
   const [selectedYear, setSelectedYear] = useState<number>(currentYear);
+
+  // Modal xác nhận xuất file Excel / PDF
+  const [exportConfirmModal, setExportConfirmModal] = useState<{
+    isOpen: boolean;
+    type: 'EXCEL' | 'PDF';
+  }>({
+    isOpen: false,
+    type: 'EXCEL',
+  });
 
   // Bộ lọc tìm kiếm SKU/tên sản phẩm và danh mục
   const [searchTerm, setSearchTerm] = useState<string>('');
@@ -88,22 +97,110 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
     };
   }, [selectedYear, selectedMonth, isPeriodLocked]);
 
-  // Hàm trích xuất Date từ phiếu kho
+  // Hàm trích xuất Date từ phiếu kho chuẩn xác
   const getTicketDate = (ticket: any): Date | null => {
-    const dStr = ticket.receiptDate || ticket.createdAt || ticket.issueDate || ticket.approvedAt || ticket.date;
-    if (!dStr) return null;
-    if (typeof dStr === 'string' && dStr.includes('/')) {
-      const parts = dStr.split(/[\/\s:]+/);
-      if (parts.length >= 3) {
-        const day = parseInt(parts[0], 10);
-        const month = parseInt(parts[1], 10) - 1;
-        const year = parseInt(parts[2], 10);
+    if (!ticket) return null;
+
+    // 1. Kiểm tra các trường ngày trong object
+    const candidates = [
+      ticket.receiptDate,
+      ticket.issueDate,
+      ticket.createdAt,
+      ticket.approvedAt,
+      ticket.date,
+    ];
+
+    for (const dStr of candidates) {
+      if (!dStr) continue;
+      if (dStr instanceof Date && !isNaN(dStr.getTime())) return dStr;
+
+      const s = String(dStr).trim();
+
+      // Bắt định dạng ngày tháng kiểu Việt Nam: DD/MM/YYYY (ví dụ: "19:28:01 5/11/2026", "05/11/2026", "5/11/2026 19:28:01")
+      const dmyMatch = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+      if (dmyMatch) {
+        const day = parseInt(dmyMatch[1], 10);
+        const month = parseInt(dmyMatch[2], 10) - 1;
+        const year = parseInt(dmyMatch[3], 10);
         return new Date(year, month, day);
       }
+
+      // Bắt định dạng chuẩn ISO: YYYY-MM-DD (ví dụ: "2026-11-05", "2026-11-05T19:28:01")
+      const ymdMatch = s.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+      if (ymdMatch) {
+        const year = parseInt(ymdMatch[1], 10);
+        const month = parseInt(ymdMatch[2], 10) - 1;
+        const day = parseInt(ymdMatch[3], 10);
+        return new Date(year, month, day);
+      }
+
+      const d = new Date(s);
+      if (!isNaN(d.getTime())) return d;
     }
-    const d = new Date(dStr);
-    return isNaN(d.getTime()) ? null : d;
+
+    // 2. Dự phòng: Trích xuất từ mã phiếu PN-YYMMDD-XXXX hoặc PX-YYMMDD-XXXX
+    const code = String(ticket.code || ticket.id || '');
+    const codeMatch = code.match(/P[NX]-(\d{2})(\d{2})(\d{2})/i);
+    if (codeMatch) {
+      const year = 2000 + parseInt(codeMatch[1], 10);
+      const month = parseInt(codeMatch[2], 10) - 1;
+      const day = parseInt(codeMatch[3], 10);
+      return new Date(year, month, day);
+    }
+
+    return null;
   };
+
+  // Thống kê tổng số phiếu trong tháng được chọn
+  const { selectedMonthImportTicketsCount, selectedMonthExportTicketsCount, selectedMonthTicketsCount } = useMemo(() => {
+    const startOfSelectedMonth = new Date(selectedYear, selectedMonth - 1, 1, 0, 0, 0, 0);
+    const endOfSelectedMonth = new Date(selectedYear, selectedMonth, 0, 23, 59, 59, 999);
+
+    let importCount = 0;
+    let exportCount = 0;
+
+    approvals.forEach((ticket) => {
+      const statusStr = String(ticket.status || '');
+      const rawStatus = String(ticket.rawStatus || '');
+      const isApproved =
+        statusStr.includes('Đã duyệt') ||
+        statusStr.includes('Đã nhập kho') ||
+        statusStr.includes('Đã xuất kho') ||
+        statusStr.includes('DA_DUYET') ||
+        rawStatus === 'DA_DUYET';
+
+      if (!isApproved) return;
+
+      const ticketDate = getTicketDate(ticket);
+      if (!ticketDate) return;
+
+      const time = ticketDate.getTime();
+      if (time >= startOfSelectedMonth.getTime() && time <= endOfSelectedMonth.getTime()) {
+        const ticketCode = String(ticket.id || ticket.code || '');
+        const isImport =
+          ticket.type === 'Nhập kho' ||
+          ticket.type === 'NHAP_KHO' ||
+          ticket.receiptType === 'NHAP_KHO' ||
+          ticketCode.startsWith('PN') ||
+          ticketCode.startsWith('#PNK');
+        const isExport =
+          ticket.type === 'Xuất kho' ||
+          ticket.type === 'XUAT_KHO' ||
+          ticket.receiptType === 'XUAT_KHO' ||
+          ticketCode.startsWith('PX') ||
+          ticketCode.startsWith('#PXK');
+
+        if (isImport) importCount++;
+        else if (isExport) exportCount++;
+      }
+    });
+
+    return {
+      selectedMonthImportTicketsCount: importCount,
+      selectedMonthExportTicketsCount: exportCount,
+      selectedMonthTicketsCount: importCount + exportCount,
+    };
+  }, [approvals, selectedYear, selectedMonth]);
 
   // Tính toán số liệu báo cáo Nhập - Xuất - Tồn theo tháng và năm
   const allReportData = useMemo(() => {
@@ -145,16 +242,23 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
       const unitPrice = Number((prod as any).unitPrice || prod.importPrice || prod.price || 0);
 
       approvals.forEach((ticket) => {
+        const statusStr = String(ticket.status || '');
+        const rawStatus = String(ticket.rawStatus || '');
         const isApproved =
-          ticket.status === 'Đã duyệt' ||
-          ticket.status === 'Đã nhập kho' ||
-          ticket.status === 'Đã xuất kho' ||
-          ticket.status === 'DA_DUYET' ||
-          ticket.rawStatus === 'DA_DUYET';
+          statusStr.includes('Đã duyệt') ||
+          statusStr.includes('Đã nhập kho') ||
+          statusStr.includes('Đã xuất kho') ||
+          statusStr.includes('DA_DUYET') ||
+          rawStatus === 'DA_DUYET';
 
         const items = ticket.items || ticket.details || (ticket as any).receiptDetails || [];
         if (isApproved && items.length > 0) {
-          const itemInTicket = items.find((it: any) => (it.sku || it.productCode) === pSku);
+          const itemInTicket = items.find((it: any) => {
+            const iSku = String(it.sku || it.productSku || it.productCode || '').trim().toLowerCase();
+            const targetSku = String(pSku).trim().toLowerCase();
+            return iSku && iSku === targetSku;
+          });
+
           if (itemInTicket) {
             const count = Number(
               (itemInTicket as any).qty ||
@@ -162,21 +266,34 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
               (itemInTicket.imeis || (itemInTicket as any).imeiSerials)?.length ||
               1
             );
-            const isImport = ticket.type === 'Nhập kho' || ticket.type === 'NHAP_KHO' || ticket.receiptType === 'NHAP_KHO';
-            const isExport = ticket.type === 'Xuất kho' || ticket.type === 'XUAT_KHO' || ticket.receiptType === 'XUAT_KHO';
+            const ticketCode = String(ticket.id || ticket.code || '');
+            const isImport =
+              ticket.type === 'Nhập kho' ||
+              ticket.type === 'NHAP_KHO' ||
+              ticket.receiptType === 'NHAP_KHO' ||
+              ticketCode.startsWith('PN') ||
+              ticketCode.startsWith('#PNK');
+            const isExport =
+              ticket.type === 'Xuất kho' ||
+              ticket.type === 'XUAT_KHO' ||
+              ticket.receiptType === 'XUAT_KHO' ||
+              ticketCode.startsWith('PX') ||
+              ticketCode.startsWith('#PXK');
 
             const ticketDate = getTicketDate(ticket);
-            const ticketTime = ticketDate ? ticketDate.getTime() : now.getTime();
+            if (ticketDate) {
+              const ticketTime = ticketDate.getTime();
 
-            // Phát sinh trong tháng được chọn
-            if (ticketTime >= startOfSelectedMonth.getTime() && ticketTime <= endOfSelectedMonth.getTime()) {
-              if (isImport) importedQty += count;
-              else if (isExport) exportedQty += count;
-            }
-            // Phát sinh sau tháng được chọn (trong các tháng tương lai so với tháng được chọn)
-            else if (ticketTime > endOfSelectedMonth.getTime()) {
-              if (isImport) futureImports += count;
-              else if (isExport) futureExports += count;
+              // Phát sinh trong tháng được chọn
+              if (ticketTime >= startOfSelectedMonth.getTime() && ticketTime <= endOfSelectedMonth.getTime()) {
+                if (isImport) importedQty += count;
+                else if (isExport) exportedQty += count;
+              }
+              // Phát sinh sau tháng được chọn (trong các tháng tương lai so với tháng được chọn)
+              else if (ticketTime > endOfSelectedMonth.getTime()) {
+                if (isImport) futureImports += count;
+                else if (isExport) futureExports += count;
+              }
             }
           }
         }
@@ -324,6 +441,7 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
         icon={FileSpreadsheet}
         iconGradient="from-purple-600 via-indigo-600 to-blue-600"
         stats={[
+          { label: `Tổng phiếu (T${selectedMonth})`, value: `${selectedMonthTicketsCount} phiếu`, icon: FileText, color: 'indigo' },
           { label: `Tổng nhập (T${selectedMonth})`, value: `+${totalImported} máy`, icon: ArrowDownRight, color: 'emerald' },
           { label: `Tổng xuất (T${selectedMonth})`, value: `-${totalExported} máy`, icon: ArrowUpRight, color: 'amber' },
           { label: `Tồn cuối (T${selectedMonth})`, value: `${totalEndingStock} máy`, icon: Boxes, color: 'blue' },
@@ -331,7 +449,7 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
         actions={
           <div className="flex items-center space-x-2">
             <button
-              onClick={handleExportCSV}
+              onClick={() => setExportConfirmModal({ isOpen: true, type: 'EXCEL' })}
               className="bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 rounded-xl text-xs font-semibold shadow-md shadow-emerald-600/30 flex items-center space-x-1.5 transition cursor-pointer active:scale-95"
               title="Xuất file Excel CSV"
             >
@@ -339,7 +457,7 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
               <span>Xuất Excel</span>
             </button>
             <button
-              onClick={handleExportPDF}
+              onClick={() => setExportConfirmModal({ isOpen: true, type: 'PDF' })}
               className="bg-rose-600 hover:bg-rose-500 text-white px-3.5 py-2 rounded-xl text-xs font-semibold shadow-md shadow-rose-600/30 flex items-center space-x-1.5 transition cursor-pointer active:scale-95"
               title="Xuất file PDF"
             >
@@ -480,7 +598,7 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
             <div className="bg-emerald-50/60 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-900 flex items-center space-x-2">
               <Unlock className="w-4 h-4 text-emerald-600 shrink-0" />
               <span>
-                <b>Kỳ Tháng {selectedMonth}/{selectedYear} đang mở sổ:</b> Số liệu biến động NXT được tính toán tự động theo thời gian thực từ tất cả phiếu nhập/xuất kho đã được Quản lý duyệt trong tháng này.
+                <b>Kỳ Tháng {selectedMonth}/{selectedYear} đang mở sổ:</b> Ghi nhận <b>{selectedMonthTicketsCount} phiếu đã duyệt</b> ({selectedMonthImportTicketsCount} phiếu nhập • {selectedMonthExportTicketsCount} phiếu xuất). Số liệu biến động NXT được tính toán tự động theo thời gian thực từ tất cả phiếu nhập/xuất kho đã được Quản lý duyệt trong tháng này.
               </span>
             </div>
           )}
@@ -501,7 +619,9 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
               Tổng nhập duyệt (Tháng {selectedMonth})
             </span>
             <p className="text-xl font-black text-emerald-800 mt-1">+{totalImported} máy</p>
-            <span className="text-[10px] text-emerald-600 font-medium">Phiếu nhập kho đã duyệt</span>
+            <span className="text-[10px] text-emerald-600 font-medium">
+              {selectedMonthImportTicketsCount > 0 ? `${selectedMonthImportTicketsCount} phiếu nhập kho đã duyệt` : 'Chưa có phiếu nhập'}
+            </span>
           </div>
 
           <div className="bg-amber-50/70 border border-amber-200 p-4 rounded-xl">
@@ -509,7 +629,9 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
               Tổng xuất duyệt (Tháng {selectedMonth})
             </span>
             <p className="text-xl font-black text-amber-800 mt-1">-{totalExported} máy</p>
-            <span className="text-[10px] text-amber-600 font-medium">Phiếu xuất kho đã duyệt</span>
+            <span className="text-[10px] text-amber-600 font-medium">
+              {selectedMonthExportTicketsCount > 0 ? `${selectedMonthExportTicketsCount} phiếu xuất kho đã duyệt` : 'Chưa có phiếu xuất'}
+            </span>
           </div>
 
           <div className="bg-blue-50/70 border border-blue-200 p-4 rounded-xl">
@@ -651,21 +773,41 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
         </div>
 
         {/* Footer ghi chú công thức kế toán */}
-        <div className="mt-4 flex flex-col sm:flex-row items-start sm:items-center justify-between text-xs text-slate-500 gap-2">
-          <div>
-            * Công thức: <b>Tồn cuối kỳ = Tồn đầu kỳ + Nhập trong kỳ - Xuất trong kỳ</b> (Áp dụng cho kỳ báo cáo Tháng {selectedMonth}/{selectedYear}).
-          </div>
-          <div className="flex items-center space-x-2">
-            <button
-              onClick={handleExportPDF}
-              className="text-rose-600 hover:text-rose-700 font-bold flex items-center space-x-1 cursor-pointer"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              <span>In trang báo cáo</span>
-            </button>
-          </div>
+        <div className="mt-4 text-xs text-slate-500">
+          * Công thức: <b>Tồn cuối kỳ = Tồn đầu kỳ + Nhập trong kỳ - Xuất trong kỳ</b> (Áp dụng cho kỳ báo cáo Tháng {selectedMonth}/{selectedYear}).
         </div>
       </div>
+
+      {/* Modal xác nhận trước khi xuất file Excel hoặc PDF */}
+      <ExportConfirmModal
+        isOpen={exportConfirmModal.isOpen}
+        onClose={() => setExportConfirmModal((prev) => ({ ...prev, isOpen: false }))}
+        onConfirm={() => {
+          if (exportConfirmModal.type === 'EXCEL') {
+            handleExportCSV();
+          } else {
+            handleExportPDF();
+          }
+        }}
+        exportType={exportConfirmModal.type}
+        title={
+          exportConfirmModal.type === 'EXCEL'
+            ? 'Xác nhận tải báo cáo Excel / CSV'
+            : 'Xác nhận in / lưu báo cáo PDF'
+        }
+        fileName={
+          exportConfirmModal.type === 'EXCEL'
+            ? `Bao_Cao_NXT_Thang_${selectedMonth}_${selectedYear}.csv`
+            : `Bao_Cao_NXT_Thang_${selectedMonth}_${selectedYear}.pdf`
+        }
+        recordCount={filteredData.length}
+        period={`Tháng ${selectedMonth}/${selectedYear}`}
+        description={
+          exportConfirmModal.type === 'EXCEL'
+            ? `Hệ thống sẽ tổng hợp và kết xuất báo cáo Nhập - Xuất - Tồn của ${filteredData.length} mặt hàng trong kỳ Tháng ${selectedMonth}/${selectedYear} ra định dạng bảng tính CSV/Excel (UTF-8 BOM).`
+            : `Hệ thống sẽ mở giao diện in và chuẩn bị định dạng trang in để bạn kiểm tra trước khi in hoặc lưu thành file PDF.`
+        }
+      />
     </div>
   );
 }

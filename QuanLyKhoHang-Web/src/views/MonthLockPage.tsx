@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Lock,
   Unlock,
@@ -43,7 +43,35 @@ export default function MonthLockPage({
   onSwitchRole,
   onGoHome,
 }: MonthLockPageProps) {
-  const { monthLocks = [], lockMonth, unlockMonth, products = [] } = useApp();
+  const { monthLocks: contextLocks = [], lockMonth, unlockMonth, products = [], refreshData } = useApp();
+  const [localLocks, setLocalLocks] = useState<any[]>(contextLocks || []);
+  const [loadingLocks, setLoadingLocks] = useState<boolean>(false);
+
+  const fetchLocks = useCallback(async () => {
+    try {
+      setLoadingLocks(true);
+      const res = await monthLockApi.getAll();
+      if (Array.isArray(res)) {
+        setLocalLocks(res);
+      }
+    } catch (e) {
+      console.error('Failed to load month locks:', e);
+    } finally {
+      setLoadingLocks(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchLocks();
+  }, [fetchLocks]);
+
+  useEffect(() => {
+    if (contextLocks && contextLocks.length > 0) {
+      setLocalLocks(contextLocks);
+    }
+  }, [contextLocks]);
+
+  const monthLocks = localLocks.length > 0 ? localLocks : contextLocks;
 
   const now = new Date();
   const currentMonth = now.getMonth() + 1;
@@ -52,6 +80,23 @@ export default function MonthLockPage({
   // Selection tháng & năm do người dùng chọn
   const [selectedMonth, setSelectedMonth] = useState<number>(currentMonth);
   const [selectedYear, setSelectedYear] = useState<number>(currentYear);
+  const [customYearMode, setCustomYearMode] = useState<boolean>(false);
+
+  // Tạo danh sách năm linh hoạt: từ 2020 đến currentYear + 5, kèm tất cả các năm có trong DB
+  const availableYears = useMemo(() => {
+    const set = new Set<number>();
+    const startYear = Math.min(2020, currentYear - 5);
+    const endYear = Math.max(2030, currentYear + 5);
+    for (let y = startYear; y <= endYear; y++) {
+      set.add(y);
+    }
+    monthLocks.forEach((l: any) => {
+      const y = l.year ?? l.closingYear;
+      if (y) set.add(Number(y));
+    });
+    if (selectedYear) set.add(Number(selectedYear));
+    return Array.from(set).sort((a, b) => a - b);
+  }, [currentYear, monthLocks, selectedYear]);
 
   // Modal xác nhận thao tác (Khóa / Mở khóa)
   const [confirmModal, setConfirmModal] = useState<{
@@ -103,6 +148,13 @@ export default function MonthLockPage({
   // Thông tin kỳ đang được chọn qua Selection
   const isSelectedLocked = isPeriodLocked(selectedYear, selectedMonth);
   const isSelectedCurrent = selectedYear === currentYear && selectedMonth === currentMonth;
+  const isCurrentMonthLocked = isPeriodLocked(currentYear, currentMonth);
+
+  useEffect(() => {
+    if (setIsMonthLocked) {
+      setIsMonthLocked(isCurrentMonthLocked);
+    }
+  }, [isCurrentMonthLocked, setIsMonthLocked]);
   const selectedLockInfo = monthLocks.find((l: any) => {
     const y = l.year ?? l.closingYear;
     const m = l.month ?? l.closingMonth;
@@ -134,6 +186,7 @@ export default function MonthLockPage({
         await lockMonth(year, month);
         showAlert(`Đã khóa sổ kỳ tháng ${month}/${year} thành công! Số liệu đã được đóng băng.`, 'success');
       }
+      await fetchLocks();
       setConfirmModal(null);
     } catch (err: any) {
       showAlert(`Lỗi thao tác: ${err?.message || err}`, 'error');
@@ -210,7 +263,7 @@ export default function MonthLockPage({
         <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm relative overflow-hidden group hover:shadow-md transition">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Kỳ hiện tại</span>
-            <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${isMonthLocked ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'}`}>
+            <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${isCurrentMonthLocked ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'}`}>
               <Calendar className="w-4 h-4" />
             </div>
           </div>
@@ -218,9 +271,9 @@ export default function MonthLockPage({
             <h4 className="text-2xl font-black text-slate-800">Tháng {currentMonth}/{currentYear}</h4>
           </div>
           <div className="mt-2 flex items-center space-x-1.5">
-            <span className={`inline-block w-2 h-2 rounded-full ${isMonthLocked ? 'bg-amber-500 animate-pulse' : 'bg-emerald-500'}`} />
-            <span className={`text-xs font-bold ${isMonthLocked ? 'text-amber-700' : 'text-emerald-700'}`}>
-              {isMonthLocked ? 'ĐÃ KHÓA SỔ' : 'ĐANG MỞ SỔ'}
+            <span className={`inline-block w-2 h-2 rounded-full ${isCurrentMonthLocked ? 'bg-amber-500 animate-pulse' : 'bg-emerald-500'}`} />
+            <span className={`text-xs font-bold ${isCurrentMonthLocked ? 'text-amber-700' : 'text-emerald-700'}`}>
+              {isCurrentMonthLocked ? 'ĐÃ KHÓA SỔ' : 'ĐANG MỞ SỔ'}
             </span>
           </div>
         </div>
@@ -298,7 +351,7 @@ export default function MonthLockPage({
         </div>
 
         {/* Form Selection Tháng & Năm */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-xl">
           {/* Dropdown Chọn Tháng */}
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1.5">
@@ -310,15 +363,11 @@ export default function MonthLockPage({
                 onChange={(e) => setSelectedMonth(Number(e.target.value))}
                 className="w-full text-xs font-bold px-3.5 py-3 border border-slate-200 rounded-2xl bg-slate-50 hover:bg-white focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition cursor-pointer appearance-none pr-8 text-slate-800"
               >
-                {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => {
-                  const locked = isPeriodLocked(selectedYear, m);
-                  const isCur = selectedYear === currentYear && m === currentMonth;
-                  return (
-                    <option key={m} value={m}>
-                      Tháng {m} {isCur ? '★ (Hiện tại)' : ''} {locked ? '🔒 (Đã khóa)' : ''}
-                    </option>
-                  );
-                })}
+                {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
+                  <option key={m} value={m}>
+                    Tháng {m}
+                  </option>
+                ))}
               </select>
               <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-slate-400">
                 <Calendar className="w-4 h-4" />
@@ -326,56 +375,88 @@ export default function MonthLockPage({
             </div>
           </div>
 
-          {/* Dropdown Chọn Năm */}
+          {/* Bộ Chọn Năm Linh Hoạt */}
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">
-              Năm kế toán
-            </label>
-            <div className="relative">
-              <select
-                value={selectedYear}
-                onChange={(e) => setSelectedYear(Number(e.target.value))}
-                className="w-full text-xs font-bold px-3.5 py-3 border border-slate-200 rounded-2xl bg-slate-50 hover:bg-white focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition cursor-pointer appearance-none pr-8 text-slate-800"
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="block text-xs font-bold text-slate-700">
+                Năm kế toán
+              </label>
+              <button
+                type="button"
+                onClick={() => setCustomYearMode(!customYearMode)}
+                className="text-[11px] text-blue-600 hover:text-blue-800 font-semibold cursor-pointer underline"
               >
-                {[currentYear - 2, currentYear - 1, currentYear, currentYear + 1].map((y) => (
-                  <option key={y} value={y}>
-                    Năm {y} {y === currentYear ? '★ (Hiện tại)' : ''}
-                  </option>
-                ))}
-              </select>
-              <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-slate-400">
-                <Clock className="w-4 h-4" />
-              </div>
+                {customYearMode ? 'Chọn danh sách' : 'Tự nhập năm'}
+              </button>
             </div>
-          </div>
 
-          {/* Thông tin trạng thái kỳ được chọn */}
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">
-              Trạng thái kỳ: Tháng {selectedMonth}/{selectedYear}
-            </label>
-            <div className={`p-2.5 rounded-2xl border flex items-center justify-between ${
-              isSelectedLocked
-                ? 'bg-amber-50/70 border-amber-300 text-amber-900'
-                : 'bg-emerald-50/70 border-emerald-300 text-emerald-900'
-            }`}>
-              <div className="flex items-center space-x-2 pl-2">
-                <div className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${
-                  isSelectedLocked ? 'bg-amber-500 text-white' : 'bg-emerald-500 text-white'
-                }`}>
-                  {isSelectedLocked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
+            {customYearMode ? (
+              <div className="relative flex items-center">
+                <button
+                  type="button"
+                  onClick={() => setSelectedYear((y) => Math.max(2000, y - 1))}
+                  className="absolute left-1.5 w-7 h-7 rounded-xl bg-slate-200/70 hover:bg-slate-300 text-slate-700 font-bold flex items-center justify-center text-xs transition cursor-pointer"
+                  title="Năm trước"
+                >
+                  ◀
+                </button>
+                <input
+                  type="number"
+                  min={2000}
+                  max={2099}
+                  value={selectedYear}
+                  onChange={(e) => {
+                    const val = parseInt(e.target.value, 10);
+                    if (!isNaN(val)) setSelectedYear(val);
+                  }}
+                  className="w-full text-center text-xs font-bold py-3 px-9 border border-slate-200 rounded-2xl bg-slate-50 hover:bg-white focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition text-slate-800"
+                  placeholder="Nhập năm..."
+                />
+                <button
+                  type="button"
+                  onClick={() => setSelectedYear((y) => Math.min(2099, y + 1))}
+                  className="absolute right-1.5 w-7 h-7 rounded-xl bg-slate-200/70 hover:bg-slate-300 text-slate-700 font-bold flex items-center justify-center text-xs transition cursor-pointer"
+                  title="Năm sau"
+                >
+                  ▶
+                </button>
+              </div>
+            ) : (
+              <div className="relative flex items-center space-x-1.5">
+                <button
+                  type="button"
+                  onClick={() => setSelectedYear((y) => Math.max(2000, y - 1))}
+                  className="w-9 h-10.5 rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold flex items-center justify-center text-xs transition cursor-pointer shrink-0"
+                  title="Năm trước"
+                >
+                  ◀
+                </button>
+                <div className="relative flex-1">
+                  <select
+                    value={selectedYear}
+                    onChange={(e) => setSelectedYear(Number(e.target.value))}
+                    className="w-full text-xs font-bold px-3 py-3 border border-slate-200 rounded-2xl bg-slate-50 hover:bg-white focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition cursor-pointer appearance-none pr-7 text-slate-800"
+                  >
+                    {availableYears.map((y) => (
+                      <option key={y} value={y}>
+                        Năm {y}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-slate-400">
+                    <Clock className="w-3.5 h-3.5" />
+                  </div>
                 </div>
-                <span className="text-xs font-black uppercase tracking-wider">
-                  {isSelectedLocked ? 'ĐÃ KHÓA SỔ (ĐÓNG BĂNG)' : 'ĐANG MỞ SỔ (HOẠT ĐỘNG)'}
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedYear((y) => Math.min(2099, y + 1))}
+                  className="w-9 h-10.5 rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold flex items-center justify-center text-xs transition cursor-pointer shrink-0"
+                  title="Năm sau"
+                >
+                  ▶
+                </button>
               </div>
-
-              {isSelectedCurrent && (
-                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-blue-600 text-white uppercase shrink-0">
-                  Kỳ hiện tại
-                </span>
-              )}
-            </div>
+            )}
           </div>
         </div>
 

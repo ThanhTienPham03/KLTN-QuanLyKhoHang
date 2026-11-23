@@ -8,6 +8,7 @@ import fit.iuh.edu.vn.QuanLyKhoHang.enums.Role;
 import fit.iuh.edu.vn.QuanLyKhoHang.exception.BadRequestException;
 import fit.iuh.edu.vn.QuanLyKhoHang.exception.ResourceNotFoundException;
 import fit.iuh.edu.vn.QuanLyKhoHang.repository.EmployeeRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,12 +43,13 @@ public class EmployeeService {
     @Transactional
     public UserResponse createEmployee(UserRequest req) {
         String code = req.getUsername().trim();
-        if (employeeRepository.existsByEmployeeCode(code)) {
+        if (employeeRepository.existsByEmployeeCodeIgnoreCase(code)) {
             throw new BadRequestException("Mã nhân viên '" + code + "' đã tồn tại!");
         }
 
-        if (req.getEmail() != null && employeeRepository.existsByEmail(req.getEmail().trim())) {
-            throw new BadRequestException("Email '" + req.getEmail().trim() + "' đã được sử dụng!");
+        String rawEmail = req.getEmail() != null ? req.getEmail().trim() : "";
+        if (!rawEmail.isEmpty() && employeeRepository.existsByEmailIgnoreCase(rawEmail)) {
+            throw new BadRequestException("Email '" + rawEmail + "' đã tồn tại trong hệ thống! Không thể tạo tài khoản.");
         }
 
         String rawPassword = (req.getPassword() != null && !req.getPassword().trim().isEmpty())
@@ -56,7 +58,7 @@ public class EmployeeService {
         Employee employee = Employee.builder()
                 .employeeCode(code)
                 .fullName(req.getFullName().trim())
-                .email(req.getEmail().trim().toLowerCase())
+                .email(rawEmail.toLowerCase())
                 .passwordHash(passwordEncoder.encode(rawPassword))
                 .role(req.getRole() != null ? req.getRole() : Role.NHAN_VIEN_KHO)
                 .active(true)
@@ -71,17 +73,48 @@ public class EmployeeService {
         Employee employee = employeeRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy nhân viên với ID: " + id));
 
-        employee.setFullName(req.getFullName().trim());
+        if (req.getFullName() != null && !req.getFullName().trim().isEmpty()) {
+            employee.setFullName(req.getFullName().trim());
+        }
+
+        if (req.getEmail() != null && !req.getEmail().trim().isEmpty()) {
+            String newEmail = req.getEmail().trim().toLowerCase();
+            if (!newEmail.equalsIgnoreCase(employee.getEmail()) && employeeRepository.existsByEmailIgnoreCase(newEmail)) {
+                throw new BadRequestException("Email '" + newEmail + "' đã tồn tại trong hệ thống! Vui lòng chọn email khác.");
+            }
+            employee.setEmail(newEmail);
+        }
+
         if (req.getRole() != null) {
             employee.setRole(req.getRole());
         }
 
         if (req.getPassword() != null && !req.getPassword().trim().isEmpty()) {
-            employee.setPasswordHash(passwordEncoder.encode(req.getPassword()));
+            if (req.getPassword().trim().length() < 6) {
+                throw new BadRequestException("Mật khẩu mới phải có ít nhất 6 ký tự!");
+            }
+            employee.setPasswordHash(passwordEncoder.encode(req.getPassword().trim()));
         }
 
         Employee saved = employeeRepository.save(employee);
         return mapToResponse(saved);
+    }
+
+    @Transactional
+    public void deleteEmployee(Long id, Employee currentUser) {
+        Employee employee = employeeRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy nhân viên với ID: " + id));
+
+        if (currentUser != null && currentUser.getId() != null && currentUser.getId().equals(id)) {
+            throw new BadRequestException("Bạn không thể tự xóa tài khoản của chính mình!");
+        }
+
+        try {
+            employeeRepository.delete(employee);
+            employeeRepository.flush();
+        } catch (DataIntegrityViolationException ex) {
+            throw new BadRequestException("Không thể xóa tài khoản '" + employee.getFullName() + "' vì đã phát sinh dữ liệu phiếu nhập/xuất kho hoặc giao dịch! Bạn hãy chọn 'Khóa tài khoản' để lưu vết dữ liệu.");
+        }
     }
 
     @Transactional
