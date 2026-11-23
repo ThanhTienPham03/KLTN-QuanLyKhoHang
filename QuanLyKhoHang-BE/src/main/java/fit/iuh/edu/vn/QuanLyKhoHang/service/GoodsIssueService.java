@@ -229,15 +229,17 @@ public class GoodsIssueService {
 
         issue.setStatus(ReceiptStatus.TU_CHOI);
 
-        // Trả lại trạng thái IN_STOCK cho các Serial
+        // Trả lại trạng thái IN_STOCK cho các Serial — dùng saveAll() thay vì loop save()
+        List<ProductSerial> serialsToRestore = new ArrayList<>();
         for (GoodsIssueDetail detail : issue.getDetails()) {
             for (ProductSerial ps : detail.getSerials()) {
                 ps.setStatus(ImeiStatus.IN_STOCK);
                 ps.setIssueDetail(null);
-                productSerialRepository.save(ps);
+                serialsToRestore.add(ps);
             }
             detail.getSerials().clear();
         }
+        productSerialRepository.saveAll(serialsToRestore);
 
         GoodsIssue saved = goodsIssueRepository.save(issue);
         return mapToResponse(saved);

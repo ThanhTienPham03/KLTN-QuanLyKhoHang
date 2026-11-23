@@ -65,7 +65,7 @@ public class GoodsReceiptService {
         if (monthlyClosingService.isMonthClosed(now.getYear(), now.getMonthValue())) {
             throw new BadRequestException("Kỳ kho tháng " + now.getMonthValue() + "/" + now.getYear() + " đã bị KHÓA SỔ! Không thể lập phiếu nhập kho.");
         }
-        // 1. Tự động tìm hoặc tạo nhà cung cấp
+        // 1. Tìm nhà cung cấp theo ID hoặc tên — không tự tạo fallback
         Supplier supplier = null;
         if (req.getSupplierId() != null) {
             supplier = supplierRepository.findById(req.getSupplierId()).orElse(null);
@@ -77,16 +77,7 @@ public class GoodsReceiptService {
             }
         }
         if (supplier == null) {
-            supplier = supplierRepository.findAll().stream().findFirst().orElseGet(() -> {
-                Supplier def = Supplier.builder()
-                        .supplierCode("NCC-DEFAULT")
-                        .supplierName(req.getSupplierName() != null && !req.getSupplierName().trim().isEmpty() ? req.getSupplierName().trim() : "Nhà cung cấp tổng hợp")
-                        .phone("0900000000")
-                        .address("Việt Nam")
-                        .active(true)
-                        .build();
-                return supplierRepository.save(def);
-            });
+            throw new BadRequestException("Nhà cung cấp không hợp lệ. Vui lòng chọn nhà cung cấp từ danh sách có sẵn hoặc tạo mới trước khi lập phiếu nhập kho!");
         }
 
         // 2. Fallback nhân viên nếu null
@@ -328,11 +319,9 @@ public class GoodsReceiptService {
         for (GoodsReceiptDetail detail : receipt.getDetails()) {
             Product product = detail.getProduct();
 
-            // Tăng số lượng tồn kho (Atomic update qua repo để tránh race condition)
+            // Tăng số lượng tồn kho — dùng atomic UPDATE duy nhất để tránh race condition
+            // KHÔNG gọi productRepository.save(product) sau đây để tránh ghi đè giá trị cũ trong RAM
             productRepository.increaseStock(product.getId(), detail.getQuantity());
-            product.setStock(product.getStock() + detail.getQuantity());
-            product.setUpdatedAt(java.time.LocalDateTime.now());
-            productRepository.save(product);
 
             // Cập nhật trạng thái Serials sang IN_STOCK
             for (ProductSerial ps : detail.getSerials()) {
