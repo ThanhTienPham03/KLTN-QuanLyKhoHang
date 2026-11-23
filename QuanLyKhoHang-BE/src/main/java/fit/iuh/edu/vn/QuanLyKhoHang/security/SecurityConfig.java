@@ -1,4 +1,4 @@
-﻿package fit.iuh.edu.vn.QuanLyKhoHang.security;
+package fit.iuh.edu.vn.QuanLyKhoHang.security;
 
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;

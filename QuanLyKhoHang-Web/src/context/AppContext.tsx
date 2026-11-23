@@ -160,6 +160,7 @@ export default function AppProvider({ children }: AppProviderProps) {
       category: p.categoryName || 'Khác',
       categoryName: p.categoryName || 'Khác',
       importPrice: Number(p.importPrice) || 0,
+      salePrice: p.salePrice != null ? Number(p.salePrice) : undefined,
       price: Number(p.importPrice) || 0,
       status: displayStatus,
       rawStatus: p.status,

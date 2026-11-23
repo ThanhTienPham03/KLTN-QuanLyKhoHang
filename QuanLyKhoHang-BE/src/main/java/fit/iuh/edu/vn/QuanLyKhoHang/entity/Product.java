@@ -47,6 +47,10 @@ public class Product {
     @Builder.Default
     private BigDecimal unitPrice = BigDecimal.ZERO;
 
+    // Giá bán ra (sale_price) — tách biệt với giá nhập vào (unit_price)
+    @Column(name = "sale_price", precision = 15, scale = 2)
+    private BigDecimal salePrice;
+
     @Column(unique = true, length = 100)
     private String barcode;
 
@@ -111,6 +115,14 @@ public class Product {
 
     public void setImportPrice(BigDecimal importPrice) {
         this.unitPrice = importPrice;
+    }
+
+    public BigDecimal getSalePrice() {
+        return salePrice;
+    }
+
+    public void setSalePriceValue(BigDecimal salePrice) {
+        this.salePrice = salePrice;
     }
 
     public ProductStatus getStatus() {

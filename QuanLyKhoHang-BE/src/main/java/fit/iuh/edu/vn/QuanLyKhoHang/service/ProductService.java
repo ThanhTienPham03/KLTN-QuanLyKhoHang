@@ -122,6 +122,7 @@ public class ProductService {
                 .unit("Cái")
                 .stock(0)
                 .unitPrice(req.getImportPrice() != null ? req.getImportPrice() : java.math.BigDecimal.ZERO)
+                .salePrice(req.getSalePrice())
                 .barcode(cleanSku)
                 .active(req.getStatus() == null || req.getStatus() == ProductStatus.DANG_BAN || req.getStatus() == ProductStatus.MOI)
                 .description(req.getDescription())
@@ -157,6 +158,7 @@ public class ProductService {
         product.setCategory(category);
         product.setRequireImei(req.isRequireImei());
         product.setImportPrice(req.getImportPrice());
+        product.setSalePriceValue(req.getSalePrice());
         product.setStatus(req.getStatus());
         product.setDescription(req.getDescription());
 
@@ -209,6 +211,7 @@ public class ProductService {
                 .requireImei(p.isRequireImei())
                 .stock(p.getStock())
                 .importPrice(p.getImportPrice())
+                .salePrice(p.getSalePrice())
                 .status(p.getStatus())
                 .description(p.getDescription())
                 .createdAt(p.getCreatedAt())

@@ -46,6 +46,7 @@ export interface Product {
   unit?: string;
   minStockLevel?: number;
   importPrice?: number;
+  salePrice?: number;      // Giá bán ra — tách biệt với giá nhập
   price?: number;
   description?: string;
   status?: ProductStatus;

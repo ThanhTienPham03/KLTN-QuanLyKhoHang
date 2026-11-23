@@ -19,6 +19,8 @@ public class ProductResponse {
     private boolean requireImei;
     private Integer stock;
     private BigDecimal importPrice;
+    // Giá bán ra (tách biệt với giá nhập)
+    private BigDecimal salePrice;
     private ProductStatus status;
     private String description;
     private LocalDateTime createdAt;

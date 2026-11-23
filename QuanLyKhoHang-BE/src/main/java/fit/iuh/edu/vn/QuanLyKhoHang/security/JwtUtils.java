@@ -1,4 +1,4 @@
-﻿package fit.iuh.edu.vn.QuanLyKhoHang.security;
+package fit.iuh.edu.vn.QuanLyKhoHang.security;
 
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.Keys;

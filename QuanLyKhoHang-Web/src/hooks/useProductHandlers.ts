@@ -13,6 +13,7 @@ export interface ProductFormData {
   status: string;
   imeiRequired: boolean;
   price: number | string;
+  salePrice: number | string;
 }
 
 export interface DeleteConfirmModalState {
@@ -67,6 +68,7 @@ export function useProductHandlers({ showAlert }: UseProductHandlersProps) {
     status: 'MOI',
     imeiRequired: true,
     price: '',
+    salePrice: '',
   });
 
   const handleOpenAddProduct = () => {
@@ -78,6 +80,7 @@ export function useProductHandlers({ showAlert }: UseProductHandlersProps) {
       status: 'MOI',
       imeiRequired: true,
       price: '',
+      salePrice: '',
     });
     setProductFormError('');
     setIsProductModalOpen(true);
@@ -92,6 +95,7 @@ export function useProductHandlers({ showAlert }: UseProductHandlersProps) {
       status: p.rawStatus || (p.status === 'new' ? 'MOI' : p.status === 'active' ? 'DANG_BAN' : 'NGUNG_BAN'),
       imeiRequired: p.imeiRequired !== false,
       price: p.importPrice !== undefined ? p.importPrice : (p.price ?? ''),
+      salePrice: (p as any).salePrice !== undefined ? (p as any).salePrice : '',
     });
     setProductFormError('');
     setIsProductModalOpen(true);
@@ -115,6 +119,7 @@ export function useProductHandlers({ showAlert }: UseProductHandlersProps) {
     const catId = selectedCat?.id || 1;
 
     const importPrice = productForm.price !== '' ? Number(productForm.price) || 0 : 0;
+    const salePrice = productForm.salePrice !== '' ? Number(productForm.salePrice) || 0 : undefined;
 
     try {
       if (!editingProductSku) {
@@ -129,6 +134,7 @@ export function useProductHandlers({ showAlert }: UseProductHandlersProps) {
           categoryId: catId,
           requireImei: productForm.imeiRequired !== false,
           importPrice,
+          salePrice,
           status: 'MOI',
           description: cleanName,
         });
@@ -144,6 +150,7 @@ export function useProductHandlers({ showAlert }: UseProductHandlersProps) {
             status: 'new',
             rawStatus: 'MOI',
             importPrice,
+            salePrice,
             hasTransactions: false,
             canDelete: true,
           }, ...prev]);
@@ -166,6 +173,7 @@ export function useProductHandlers({ showAlert }: UseProductHandlersProps) {
           categoryId: catId,
           requireImei: productForm.imeiRequired !== false,
           importPrice,
+          salePrice,
           status: dbStatus || 'DANG_BAN',
           description: cleanName,
         });
@@ -175,7 +183,7 @@ export function useProductHandlers({ showAlert }: UseProductHandlersProps) {
         setProducts(prev =>
           prev.map(p =>
             (p.sku || p.productCode) === editingProductSku
-              ? { ...p, name: cleanName, category: productForm.category, status: displayStatus, rawStatus: dbStatus, imeiRequired: productForm.imeiRequired, importPrice }
+              ? { ...p, name: cleanName, category: productForm.category, status: displayStatus, rawStatus: dbStatus, imeiRequired: productForm.imeiRequired, importPrice, salePrice }
               : p
           )
         );

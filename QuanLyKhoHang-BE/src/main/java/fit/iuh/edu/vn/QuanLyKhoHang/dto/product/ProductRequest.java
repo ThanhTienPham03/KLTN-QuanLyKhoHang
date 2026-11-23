@@ -27,6 +27,9 @@ public class ProductRequest {
 
     private BigDecimal importPrice;
 
+    // Giá bán ra — không bắt buộc, mặc định null nếu chưa thiết lập
+    private BigDecimal salePrice;
+
     @Builder.Default
     private ProductStatus status = ProductStatus.MOI;
 
