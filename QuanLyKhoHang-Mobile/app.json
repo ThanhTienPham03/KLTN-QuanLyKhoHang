@@ -32,7 +32,8 @@
           "cameraPermission": "Cho phép ứng dụng sử dụng camera để quét mã QR kiện hàng và mã vạch Serial/IMEI thiết bị.",
           "barcodeScannerEnabled": true
         }
-      ]
+      ],
+      "expo-secure-store"
     ]
   }
 }

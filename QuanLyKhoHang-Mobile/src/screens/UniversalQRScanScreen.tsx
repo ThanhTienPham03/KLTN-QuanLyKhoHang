@@ -393,22 +393,6 @@ export default function UniversalQRScanScreen({ onBack }: Props) {
                 <MaterialCommunityIcons name="keyboard-outline" size={18} color="#ffffff" />
                 <Text style={styles.quickBtnText}>Nhập mã</Text>
               </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.quickBtn}
-                onPress={() => processCode('RECEIPT:PNK-202611-001')}
-              >
-                <MaterialCommunityIcons name="tray-arrow-down" size={18} color="#34d399" />
-                <Text style={styles.quickBtnText}>Demo Nhập</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.quickBtn}
-                onPress={() => processCode('ISSUE:PXK-202611-001')}
-              >
-                <MaterialCommunityIcons name="tray-arrow-up" size={18} color="#38bdf8" />
-                <Text style={styles.quickBtnText}>Demo Xuất</Text>
-              </TouchableOpacity>
             </View>
           </View>
         </View>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   StyleSheet,
   Text,
@@ -7,24 +7,74 @@ import {
   ScrollView,
   TextInput,
   Modal,
-  SafeAreaView,
   StatusBar,
   Platform,
+  RefreshControl,
+  ActivityIndicator,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { getApiBaseUrl, setCustomApiUrl } from '../api/config';
+import { receiptApi } from '../api/receiptApi';
+import { DashboardStats, User } from '../types';
 
 interface Props {
   onOpenUniversalQRScanner: () => void;
+  currentUser?: User | null;
+  onLogout?: () => void;
 }
 
-export default function HomeScreen({ onOpenUniversalQRScanner }: Props) {
+export default function HomeScreen({ onOpenUniversalQRScanner, currentUser, onLogout }: Props) {
   const [isConfigOpen, setIsConfigOpen] = useState(false);
   const [serverUrlInput, setServerUrlInput] = useState(getApiBaseUrl());
+  const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+
+  const fetchStats = useCallback(async () => {
+    try {
+      const data = await receiptApi.getDashboardStats();
+      if (data) {
+        setStats(data);
+      }
+    } catch (e) {
+      console.warn('Lỗi khi tải thống kê:', e);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchStats();
+  }, [fetchStats]);
+
+  const onRefresh = useCallback(async () => {
+    setIsRefreshing(true);
+    await fetchStats();
+    setIsRefreshing(false);
+  }, [fetchStats]);
+
+  const totalStock = stats?.totalStock ?? 0;
+  const totalProducts = stats?.totalProducts ?? 0;
+  const pendingCount = stats?.pendingApprovalCount ?? 0;
+  const lowStockCount = stats?.lowStockCount ?? 0;
+  const outOfStockCount = stats?.outOfStockCount ?? 0;
+  const totalInventoryValue = stats?.totalInventoryValue ?? 0;
+
+  const formattedInventoryValue = useMemo(() => {
+    if (totalInventoryValue >= 1_000_000_000) {
+      return `${(totalInventoryValue / 1_000_000_000).toFixed(2)} tỷ ₫`;
+    }
+    if (totalInventoryValue >= 1_000_000) {
+      return `${(totalInventoryValue / 1_000_000).toFixed(1)} tr ₫`;
+    }
+    return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(totalInventoryValue);
+  }, [totalInventoryValue]);
 
   const handleSaveServerUrl = () => {
     setCustomApiUrl(serverUrlInput);
     setIsConfigOpen(false);
+    fetchStats();
   };
 
   return (
@@ -48,34 +98,43 @@ export default function HomeScreen({ onOpenUniversalQRScanner }: Props) {
           </View>
         </View>
 
-        <TouchableOpacity
-          style={styles.settingsBtn}
-          onPress={() => setIsConfigOpen(true)}
-          activeOpacity={0.7}
-        >
-          <Ionicons name="settings-outline" size={20} color="#94a3b8" />
-        </TouchableOpacity>
+        <View style={styles.topNavRight}>
+          <TouchableOpacity
+            style={styles.settingsBtn}
+            onPress={() => setIsConfigOpen(true)}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="settings-outline" size={20} color="#94a3b8" />
+          </TouchableOpacity>
+
+          {!!onLogout && (
+            <TouchableOpacity
+              style={[styles.settingsBtn, { borderColor: 'rgba(239, 68, 68, 0.4)', backgroundColor: 'rgba(239, 68, 68, 0.12)' }]}
+              onPress={onLogout}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="log-out-outline" size={20} color="#f87171" />
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
 
       {/* ================= USER & SYSTEM STATUS STRIP (LIKE WEB TOPBAR) ================= */}
       <View style={styles.statusStrip}>
         <View style={styles.userRolePill}>
           <MaterialCommunityIcons name="account-circle" size={16} color="#38bdf8" />
-          <Text style={styles.userRoleText}>
-            Thủ kho: <Text style={styles.userRoleBold}>thanhtien173</Text> (Kho Trung Tâm)
+          <Text style={styles.userRoleText} numberOfLines={1}>
+            {currentUser?.role === 'QUAN_LY_KHO' ? 'Quản lý: ' : 'Thủ kho: '}
+            <Text style={styles.userRoleBold}>
+              {currentUser?.fullName || currentUser?.username || 'thanhtien173'}
+            </Text>
           </Text>
         </View>
 
-        <TouchableOpacity
-          style={styles.apiStatusBadge}
-          onPress={() => setIsConfigOpen(true)}
-          activeOpacity={0.7}
-        >
+        <View style={styles.systemStatusBadge}>
           <View style={styles.pulseDot} />
-          <Text style={styles.apiStatusText} numberOfLines={1}>
-            API: {getApiBaseUrl().replace('http://', '')}
-          </Text>
-        </TouchableOpacity>
+          <Text style={styles.systemStatusText}>Trực tuyến</Text>
+        </View>
       </View>
 
       {/* ================= MAIN SCROLLABLE CONTENT (LIGHT CANVAS #F8FAFC) ================= */}
@@ -83,54 +142,100 @@ export default function HomeScreen({ onOpenUniversalQRScanner }: Props) {
         style={styles.canvas}
         contentContainerStyle={styles.canvasContent}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={onRefresh}
+            colors={['#2563eb']}
+            tintColor="#2563eb"
+          />
+        }
       >
-        {/* ================= 4 METRIC STATS CARDS (EXACT MATCH WITH WEB DASHBOARD) ================= */}
+        {/* ================= 4 METRIC STATS CARDS (SYNCHRONIZED WITH WEB DASHBOARD) ================= */}
         <View style={styles.statsGrid}>
-          {/* Stat 1: Phiếu Nhập */}
+          {/* Card 1: Tổng Tồn Thiết Bị */}
           <View style={styles.statCard}>
-            <View style={[styles.statIconBox, { backgroundColor: '#ecfdf5' }]}>
-              <MaterialCommunityIcons name="tray-arrow-down" size={22} color="#059669" />
+            <View style={[styles.statIconBox, { backgroundColor: '#eff6ff' }]}>
+              <MaterialCommunityIcons name="cube-outline" size={22} color="#2563eb" />
             </View>
             <View style={styles.statContent}>
-              <Text style={styles.statNumber}>24</Text>
-              <Text style={styles.statLabel}>Phiếu Nhập</Text>
-              <Text style={[styles.statSub, { color: '#059669' }]}>Đã duyệt lưu kho</Text>
+              <Text style={styles.statNumber} numberOfLines={1} adjustsFontSizeToFit>
+                {totalStock.toLocaleString('vi-VN')}
+              </Text>
+              <Text style={styles.statLabel}>Tổng Tồn Thiết Bị</Text>
+              <Text style={[styles.statSub, { color: '#059669' }]} numberOfLines={1}>
+                {totalProducts} danh mục SKU
+              </Text>
             </View>
           </View>
 
-          {/* Stat 2: Phiếu Xuất */}
+          {/* Card 2: Chờ Phê Duyệt */}
           <View style={styles.statCard}>
-            <View style={[styles.statIconBox, { backgroundColor: '#f0f9ff' }]}>
-              <MaterialCommunityIcons name="tray-arrow-up" size={22} color="#0284c7" />
+            <View style={[styles.statIconBox, { backgroundColor: pendingCount > 0 ? '#fffbeb' : '#ecfdf5' }]}>
+              <MaterialCommunityIcons
+                name="clipboard-check-outline"
+                size={22}
+                color={pendingCount > 0 ? '#d97706' : '#059669'}
+              />
             </View>
             <View style={styles.statContent}>
-              <Text style={styles.statNumber}>18</Text>
-              <Text style={styles.statLabel}>Phiếu Xuất</Text>
-              <Text style={[styles.statSub, { color: '#0284c7' }]}>Đã giao đại lý</Text>
+              <Text style={styles.statNumber} numberOfLines={1}>
+                {pendingCount}
+              </Text>
+              <Text style={styles.statLabel}>Chờ Phê Duyệt</Text>
+              <Text
+                style={[styles.statSub, { color: pendingCount > 0 ? '#d97706' : '#059669' }]}
+                numberOfLines={1}
+              >
+                {pendingCount > 0 ? 'Cần QL duyệt' : 'Đã duyệt hết'}
+              </Text>
             </View>
           </View>
 
-          {/* Stat 3: Tồn Kho Sản Phẩm */}
+          {/* Card 3: Cảnh Báo Tồn Kho */}
           <View style={styles.statCard}>
-            <View style={[styles.statIconBox, { backgroundColor: '#faf5ff' }]}>
-              <MaterialCommunityIcons name="cube-outline" size={22} color="#7c3aed" />
+            <View
+              style={[
+                styles.statIconBox,
+                { backgroundColor: outOfStockCount > 0 || lowStockCount > 0 ? '#fff1f2' : '#f0fdf4' },
+              ]}
+            >
+              <MaterialCommunityIcons
+                name="alert-outline"
+                size={22}
+                color={outOfStockCount > 0 || lowStockCount > 0 ? '#e11d48' : '#059669'}
+              />
             </View>
             <View style={styles.statContent}>
-              <Text style={styles.statNumber}>1,420</Text>
-              <Text style={styles.statLabel}>Sản Phẩm</Text>
-              <Text style={[styles.statSub, { color: '#7c3aed' }]}>Theo dõi tồn kho</Text>
+              <Text style={styles.statNumber} numberOfLines={1}>
+                {outOfStockCount}
+              </Text>
+              <Text style={styles.statLabel}>Cảnh Báo Tồn Kho</Text>
+              <Text
+                style={[
+                  styles.statSub,
+                  { color: lowStockCount > 0 ? '#e11d48' : '#059669' },
+                ]}
+                numberOfLines={1}
+              >
+                {lowStockCount > 0 ? `${lowStockCount} SP dưới mức` : 'Tồn an toàn'}
+              </Text>
             </View>
           </View>
 
-          {/* Stat 4: Quản lý IMEI */}
+          {/* Card 4: Giá Trị Tồn Kho */}
           <View style={styles.statCard}>
-            <View style={[styles.statIconBox, { backgroundColor: '#fffbeb' }]}>
-              <MaterialCommunityIcons name="barcode-scan" size={22} color="#d97706" />
+            <View style={[styles.statIconBox, { backgroundColor: '#f5f3ff' }]}>
+              <MaterialCommunityIcons name="currency-usd" size={22} color="#7c3aed" />
             </View>
             <View style={styles.statContent}>
-              <Text style={styles.statNumber}>100%</Text>
-              <Text style={styles.statLabel}>Serial / IMEI</Text>
-              <Text style={[styles.statSub, { color: '#d97706' }]}>Vòng đời thiết bị</Text>
+              <Text style={styles.statNumber} numberOfLines={1} adjustsFontSizeToFit>
+                {formattedInventoryValue}
+              </Text>
+              <Text style={styles.statLabel}>Giá Trị Tồn Kho</Text>
+              <Text style={[styles.statSub, { color: '#7c3aed' }]} numberOfLines={1}>
+                Định giá vốn kho
+              </Text>
             </View>
           </View>
         </View>
@@ -319,13 +424,13 @@ export default function HomeScreen({ onOpenUniversalQRScanner }: Props) {
                 style={styles.textInput}
                 value={serverUrlInput}
                 onChangeText={setServerUrlInput}
-                placeholder="http://192.168.32.100:8080/api"
+                placeholder="http://192.168.1.97:8080/api"
                 placeholderTextColor="#94a3b8"
                 autoCapitalize="none"
                 autoCorrect={false}
               />
               <Text style={styles.inputHelper}>
-                Mặc định máy tính kết nối Wi-Fi tại địa chỉ: http://192.168.32.100:8080/api
+                Mặc định máy tính kết nối Wi-Fi tại địa chỉ: http://192.168.1.97:8080/api
               </Text>
             </View>
 
@@ -411,6 +516,11 @@ const styles = StyleSheet.create({
     color: '#94a3b8',
     marginTop: 2,
   },
+  topNavRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   settingsBtn: {
     width: 38,
     height: 38,
@@ -446,16 +556,16 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#38bdf8',
   },
-  apiStatusBadge: {
+  systemStatusBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: 'rgba(15, 23, 42, 0.6)',
+    backgroundColor: 'rgba(16, 185, 129, 0.12)',
     paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingVertical: 3.5,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: 'rgba(16, 185, 129, 0.25)',
   },
   pulseDot: {
     width: 6,
@@ -463,11 +573,10 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     backgroundColor: '#10b981',
   },
-  apiStatusText: {
+  systemStatusText: {
     fontSize: 10,
-    color: '#94a3b8',
-    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
-    fontWeight: '600',
+    color: '#34d399',
+    fontWeight: '700',
   },
   // Canvas (Body)
   canvas: {

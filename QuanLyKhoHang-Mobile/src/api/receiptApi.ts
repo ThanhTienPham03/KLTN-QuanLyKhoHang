@@ -1,5 +1,11 @@
 import { getApiBaseUrl } from './config';
-import { CreateReceiptDTO, DeliveryQRPayload, ImeiTraceResult } from '../types';
+import { CreateReceiptDTO, DeliveryQRPayload, ImeiTraceResult, DashboardStats } from '../types';
+import { authStorage } from './authStorage';
+
+async function getAuthHeaders(): Promise<Record<string, string>> {
+  const token = await authStorage.getToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
 
 export const receiptApi = {
   /**
@@ -127,6 +133,32 @@ export const receiptApi = {
     } catch (e: any) {
       clearTimeout(timer);
       throw e;
+    }
+  },
+
+  /**
+   * Lấy số liệu thống kê Dashboard đồng bộ với Web
+   */
+  async getDashboardStats(): Promise<DashboardStats | null> {
+    try {
+      // Ưu tiên endpoint /qr/dashboard-stats
+      const url = `${getApiBaseUrl()}/qr/dashboard-stats`;
+      const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+      if (res.ok) {
+        const json = await res.json();
+        return json.data || json;
+      }
+      // Dự phòng endpoint /reports/dashboard
+      const fallbackUrl = `${getApiBaseUrl()}/reports/dashboard`;
+      const fbRes = await fetch(fallbackUrl, { headers: { 'Accept': 'application/json' } });
+      if (fbRes.ok) {
+        const fbJson = await fbRes.json();
+        return fbJson.data || fbJson;
+      }
+      return null;
+    } catch (e) {
+      console.warn('Không thể nạp dashboard stats từ server:', e);
+      return null;
     }
   },
 };

@@ -41,6 +41,9 @@ public class ReportService {
     public DashboardStatsDTO getDashboardStats() {
         long totalProducts = productRepository.count();
         long lowStockCount = productRepository.countByStockLessThanEqualAndActiveTrue(10);
+        long totalStock = productRepository.sumTotalStock();
+        long outOfStockCount = productRepository.countOutOfStock();
+        BigDecimal totalInventoryValue = productRepository.sumTotalInventoryValue();
 
         // COUNT trực tiếp trong DB — không tải list entity về Java
         long pendingReceipts = goodsReceiptRepository.countByStatusIn(
@@ -59,7 +62,10 @@ public class ReportService {
 
         return DashboardStatsDTO.builder()
                 .totalProducts(totalProducts)
+                .totalStock(totalStock)
                 .lowStockCount(lowStockCount)
+                .outOfStockCount(outOfStockCount)
+                .totalInventoryValue(totalInventoryValue != null ? totalInventoryValue : BigDecimal.ZERO)
                 .pendingApprovalCount(pendingReceipts + pendingIssues)
                 .totalSuppliers(totalSuppliers)
                 .totalUsers(totalEmployees)

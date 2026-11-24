@@ -10,7 +10,10 @@ import java.math.BigDecimal;
 @Builder
 public class DashboardStatsDTO {
     private long totalProducts;
+    private long totalStock;
     private long lowStockCount;
+    private long outOfStockCount;
+    private BigDecimal totalInventoryValue;
     private long pendingApprovalCount;
     private long totalSuppliers;
     private long totalUsers;

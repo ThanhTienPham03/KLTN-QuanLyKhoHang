@@ -10,6 +10,8 @@ import fit.iuh.edu.vn.QuanLyKhoHang.dto.receipt.ReceiptResponse;
 import fit.iuh.edu.vn.QuanLyKhoHang.enums.ReceiptType;
 import fit.iuh.edu.vn.QuanLyKhoHang.exception.BadRequestException;
 import fit.iuh.edu.vn.QuanLyKhoHang.exception.ResourceNotFoundException;
+import fit.iuh.edu.vn.QuanLyKhoHang.dto.report.DashboardStatsDTO;
+import fit.iuh.edu.vn.QuanLyKhoHang.service.ReportService;
 import fit.iuh.edu.vn.QuanLyKhoHang.service.ProductSerialService;
 import fit.iuh.edu.vn.QuanLyKhoHang.service.ProductService;
 import fit.iuh.edu.vn.QuanLyKhoHang.service.ReceiptService;
@@ -32,7 +34,14 @@ public class QrController {
     private final ReceiptService receiptService;
     private final ProductService productService;
     private final ProductSerialService productSerialService;
+    private final ReportService reportService;
     private final ObjectMapper objectMapper;
+
+    @Operation(summary = "Lấy các chỉ số thống kê Dashboard đồng bộ cho Mobile app")
+    @GetMapping("/dashboard-stats")
+    public ResponseEntity<ApiResponse<DashboardStatsDTO>> getDashboardStats() {
+        return ResponseEntity.ok(ApiResponse.ok("Lấy dữ liệu thống kê dashboard thành công", reportService.getDashboardStats()));
+    }
 
     @Operation(summary = "Tra cứu thông tin chi tiết qua mã quét QR / Barcode",
                description = "Hỗ trợ tự động nhận diện: 1. Phiếu Nhập (PNK / RECEIPT:...), 2. Phiếu Xuất (PXK / ISSUE:...), 3. Sản Phẩm (PRODUCT:... / SKU / Barcode), 4. Serial/IMEI (SERIAL:...)")

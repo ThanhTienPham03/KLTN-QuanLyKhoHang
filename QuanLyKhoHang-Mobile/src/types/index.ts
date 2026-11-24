@@ -63,4 +63,37 @@ export interface QrLookupResult {
   availableSerials?: string[];
 }
 
+export interface DashboardStats {
+  totalProducts: number;
+  totalStock: number;
+  lowStockCount: number;
+  outOfStockCount: number;
+  totalInventoryValue: number;
+  pendingApprovalCount: number;
+  totalSuppliers?: number;
+  totalUsers?: number;
+  monthImportTotal?: number;
+  monthExportTotal?: number;
+  monthImportCount?: number;
+  monthExportCount?: number;
+}
+
+export interface User {
+  id: number;
+  username: string;
+  fullName: string;
+  email: string;
+  role: 'QUAN_LY_KHO' | 'NHAN_VIEN_KHO' | string;
+}
+
+export interface LoginResponse {
+  token: string;
+  type?: string;
+  id: number;
+  username: string;
+  fullName: string;
+  email: string;
+  role: 'QUAN_LY_KHO' | 'NHAN_VIEN_KHO' | string;
+}
+
 

@@ -46,6 +46,15 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @Query("SELECT COUNT(p) FROM Product p WHERE p.stock <= :threshold AND p.active = true")
     long countByStockLessThanEqualAndActiveTrue(@Param("threshold") int threshold);
 
+    @Query("SELECT COALESCE(SUM(p.stock), 0) FROM Product p")
+    Long sumTotalStock();
+
+    @Query("SELECT COUNT(p) FROM Product p WHERE p.stock <= 0")
+    Long countOutOfStock();
+
+    @Query("SELECT COALESCE(SUM(p.stock * p.unitPrice), 0) FROM Product p")
+    java.math.BigDecimal sumTotalInventoryValue();
+
     @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true)
     @Query("UPDATE Product p SET p.stock = p.stock + :quantity WHERE p.id = :id")
     int increaseStock(@Param("id") Long id, @Param("quantity") int quantity);
