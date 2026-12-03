@@ -22,5 +22,6 @@ public class AuditLogResponse {
     private Integer quantityChange;
     private List<String> serials;
     private String description;
+    private String ipAddress;
     private LocalDateTime createdAt;
 }

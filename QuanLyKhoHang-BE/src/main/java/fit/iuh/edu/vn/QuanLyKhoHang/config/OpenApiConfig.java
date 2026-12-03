@@ -23,7 +23,7 @@ public class OpenApiConfig {
         return new OpenAPI()
                 .info(new Info()
                         .title("TechWMS Pro - Hệ Thống Quản Lý Kho Hàng Thông Minh API")
-                        .description("### Đề tài Khóa Luận Tốt Nghiệp: Quản lý Kho Hàng Điện tử & Thiết bị Công nghệ\n\n"
+                        .description("### Đề tài Khóa Luận Tốt Nghiệp: Hệ Thống Quản Lý Kho Hàng Thông Minh API\n\n"
                                 + "Hệ thống hỗ trợ quản lý định danh Serial/IMEI, luồng phê duyệt chứng từ xuất nhập 2 bước, theo dõi thẻ kho và chốt sổ kế toán.\n\n"
                                 + "- **Khoa**: Công nghệ Thông tin\n"
                                 + "- **Trường**: Đại học Công nghiệp TP.HCM (IUH)\n"

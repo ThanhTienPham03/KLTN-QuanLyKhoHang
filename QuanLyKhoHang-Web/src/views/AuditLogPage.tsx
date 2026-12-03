@@ -16,6 +16,8 @@ import {
   Calendar,
   User,
   Hash,
+  LogIn,
+  Globe,
 } from 'lucide-react';
 import { AuditLog } from '../types';
 import PageBanner from '../components/PageBanner';
@@ -27,7 +29,7 @@ interface AuditLogPageProps {
 
 export default function AuditLogPage({ auditLogs, showAlert }: AuditLogPageProps) {
   const [searchTerm, setSearchTerm] = useState('');
-  const [filterAction, setFilterAction] = useState<'ALL' | 'NHAP_KHO' | 'XUAT_KHO' | 'DIEU_CHINH'>('ALL');
+  const [filterAction, setFilterAction] = useState<'ALL' | 'NHAP_KHO' | 'XUAT_KHO' | 'DANG_NHAP' | 'DIEU_CHINH'>('ALL');
   const [expandedLogIds, setExpandedLogIds] = useState<Set<number | string>>(new Set());
   const [visibleCount, setVisibleCount] = useState(25);
 
@@ -47,6 +49,7 @@ export default function AuditLogPage({ auditLogs, showAlert }: AuditLogPageProps
   const stats = useMemo(() => {
     let receiptCount = 0;
     let issueCount = 0;
+    let loginCount = 0;
     let otherCount = 0;
 
     auditLogs.forEach((l) => {
@@ -55,12 +58,14 @@ export default function AuditLogPage({ auditLogs, showAlert }: AuditLogPageProps
         receiptCount++;
       } else if (act.includes('XUAT') || act.includes('ISSUE')) {
         issueCount++;
+      } else if (act.includes('DANG_NHAP') || act.includes('LOGIN')) {
+        loginCount++;
       } else {
         otherCount++;
       }
     });
 
-    return { total: auditLogs.length, receiptCount, issueCount, otherCount };
+    return { total: auditLogs.length, receiptCount, issueCount, loginCount, otherCount };
   }, [auditLogs]);
 
   // Bộ lọc dữ liệu
@@ -70,6 +75,7 @@ export default function AuditLogPage({ auditLogs, showAlert }: AuditLogPageProps
       const act = (log.action || '').toUpperCase();
       if (filterAction === 'NHAP_KHO' && !act.includes('NHAP') && !act.includes('RECEIPT')) return false;
       if (filterAction === 'XUAT_KHO' && !act.includes('XUAT') && !act.includes('ISSUE')) return false;
+      if (filterAction === 'DANG_NHAP' && !act.includes('DANG_NHAP') && !act.includes('LOGIN')) return false;
       if (filterAction === 'DIEU_CHINH' && !act.includes('DIEU') && !act.includes('ADJUST') && !act.includes('BIEN_DONG')) return false;
 
       // Tìm kiếm từ khóa
@@ -81,9 +87,10 @@ export default function AuditLogPage({ auditLogs, showAlert }: AuditLogPageProps
       const matchRef = (log.referenceCode || '').toLowerCase().includes(term);
       const matchProd = (log.productName || '').toLowerCase().includes(term);
       const matchSku = (log.sku || '').toLowerCase().includes(term);
+      const matchIp = (log.ipAddress || '').toLowerCase().includes(term);
       const matchSerial = Array.isArray(log.serials) && log.serials.some((s) => s.toLowerCase().includes(term));
 
-      return matchUser || matchDesc || matchRef || matchProd || matchSku || matchSerial;
+      return matchUser || matchDesc || matchRef || matchProd || matchSku || matchIp || matchSerial;
     });
   }, [auditLogs, filterAction, searchTerm]);
 
@@ -119,6 +126,15 @@ export default function AuditLogPage({ auditLogs, showAlert }: AuditLogPageProps
         iconColor: 'text-indigo-600',
       };
     }
+    if (act.includes('DANG_NHAP') || act.includes('LOGIN')) {
+      return {
+        label: 'ĐĂNG NHẬP',
+        borderColor: 'border-l-sky-500',
+        badgeBg: 'bg-sky-50 text-sky-700 border-sky-200',
+        icon: LogIn,
+        iconColor: 'text-sky-600',
+      };
+    }
     return {
       label: 'BIẾN ĐỘNG',
       borderColor: 'border-l-amber-500',
@@ -141,7 +157,7 @@ export default function AuditLogPage({ auditLogs, showAlert }: AuditLogPageProps
           { label: 'Tổng sự kiện', value: `${stats.total} thao tác`, icon: History, color: 'indigo' },
           { label: 'Nhập kho', value: `${stats.receiptCount} lần`, icon: ArrowDownLeft, color: 'emerald' },
           { label: 'Xuất kho', value: `${stats.issueCount} lần`, icon: ArrowUpRight, color: 'blue' },
-          { label: 'Khử trùng lặp', value: 'Đã gom nhóm tự động', icon: Sparkles, color: 'purple' },
+          { label: 'Đăng nhập', value: `${stats.loginCount} lượt`, icon: LogIn, color: 'sky' },
         ]}
       />
 
@@ -155,7 +171,7 @@ export default function AuditLogPage({ auditLogs, showAlert }: AuditLogPageProps
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Tìm theo mã phiếu, sản phẩm, SKU, số serial, người thao tác..."
+              placeholder="Tìm theo mã phiếu, sản phẩm, SKU, số serial, IP, người thao tác..."
               className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
             />
             {searchTerm && (
@@ -199,6 +215,16 @@ export default function AuditLogPage({ auditLogs, showAlert }: AuditLogPageProps
               }`}
             >
               Xuất kho ({stats.issueCount})
+            </button>
+            <button
+              onClick={() => setFilterAction('DANG_NHAP')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
+                filterAction === 'DANG_NHAP'
+                  ? 'bg-sky-600 text-white shadow-sm'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              Đăng nhập ({stats.loginCount})
             </button>
             {stats.otherCount > 0 && (
               <button
@@ -268,6 +294,13 @@ export default function AuditLogPage({ auditLogs, showAlert }: AuditLogPageProps
                         <User className="w-3 h-3 text-slate-400" />
                         {log.user || log.performedBy || 'Hệ thống'}
                       </span>
+
+                      {log.ipAddress && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-mono bg-slate-100 text-slate-600 border border-slate-200">
+                          <Globe className="w-2.5 h-2.5 text-slate-400" />
+                          IP: {log.ipAddress}
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-1 text-[11px] font-mono text-slate-500">

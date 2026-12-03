@@ -62,15 +62,11 @@ export default function Sidebar({ onLogout }: SidebarProps) {
       {/* Logo */}
       <div style={{ padding: '22px 20px 18px', borderBottom: '1px solid rgba(148,163,184,.07)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div style={{
-            width: 40, height: 40, borderRadius: 12,
-            background: 'linear-gradient(135deg,#6366f1,#8b5cf6)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            boxShadow: '0 4px 15px rgba(99,102,241,.4)',
-            flexShrink: 0,
-          }}>
-            <Boxes size={20} color="#fff" />
-          </div>
+          <img
+            src="/logo.png"
+            alt="Smart Warehouse Logo"
+            style={{ width: 42, height: 42, objectFit: 'contain', flexShrink: 0 }}
+          />
           <div>
             <div style={{ fontWeight: 700, fontSize: 15, color: '#f1f5f9', letterSpacing: '-0.2px' }}>TechWMS Pro</div>
             <div style={{ fontSize: 11, color: '#475569', marginTop: 1 }}>Quản lý kho công nghệ</div>

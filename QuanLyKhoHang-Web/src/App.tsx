@@ -239,9 +239,11 @@ export default function App() {
             {!isSidebarCollapsed ? (
               <>
                 <Link to="/dashboard" className="flex items-center space-x-3 text-white font-bold text-lg overflow-hidden group">
-                  <div className="w-10 h-10 bg-gradient-to-tr from-blue-600 via-indigo-600 to-blue-500 rounded-xl flex items-center justify-center shadow-lg shadow-blue-500/25 ring-1 ring-blue-400/30 shrink-0 group-hover:scale-105 transition-transform">
-                    <Boxes className="w-5 h-5 text-white" />
-                  </div>
+                  <img
+                    src="/logo.png"
+                    alt="Smart Warehouse Logo"
+                    className="w-11 h-11 object-contain shrink-0 drop-shadow-md group-hover:scale-105 transition-transform"
+                  />
                   <div className="truncate">
                     <div className="flex items-center space-x-1.5">
                       <span className="leading-tight font-extrabold tracking-tight text-white">TechWMS</span>
@@ -263,10 +265,14 @@ export default function App() {
               <button
                 id="btn-expand-sidebar"
                 onClick={() => setIsSidebarCollapsed(false)}
-                className="w-10 h-10 bg-gradient-to-tr from-blue-600 to-indigo-600 rounded-xl flex items-center justify-center shadow-lg shadow-blue-500/25 text-white hover:opacity-90 transition-all group relative cursor-pointer"
+                className="w-10 h-10 flex items-center justify-center hover:opacity-90 transition-all group relative cursor-pointer"
                 title="Mở rộng menu"
               >
-                <Boxes className="w-5 h-5" />
+                <img
+                  src="/logo.png"
+                  alt="Smart Warehouse Logo"
+                  className="w-10 h-10 object-contain drop-shadow-md"
+                />
                 <span className="absolute -bottom-1 -right-1 bg-slate-900 text-slate-300 rounded-full p-0.5 border border-slate-700">
                   <ChevronRight className="w-3 h-3" />
                 </span>

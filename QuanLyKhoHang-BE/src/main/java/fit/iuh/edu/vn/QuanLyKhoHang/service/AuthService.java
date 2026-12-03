@@ -15,13 +15,22 @@ public class AuthService {
 
     private final AuthenticationManager authenticationManager;
     private final JwtUtils jwtUtils;
+    private final SystemAuditLogService systemAuditLogService;
 
-    public AuthService(AuthenticationManager authenticationManager, JwtUtils jwtUtils) {
+    public AuthService(
+            AuthenticationManager authenticationManager,
+            JwtUtils jwtUtils,
+            SystemAuditLogService systemAuditLogService) {
         this.authenticationManager = authenticationManager;
         this.jwtUtils = jwtUtils;
+        this.systemAuditLogService = systemAuditLogService;
     }
 
     public LoginResponse login(LoginRequest request) {
+        return login(request, null, null);
+    }
+
+    public LoginResponse login(LoginRequest request, String ipAddress, String userAgent) {
         String identifier = request.getUsername().trim();
         Authentication authentication = authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(identifier, request.getPassword())
@@ -33,6 +42,7 @@ public class AuthService {
         }
 
         String token = jwtUtils.generateToken(employee);
+        systemAuditLogService.recordLogin(employee, ipAddress, userAgent);
 
         return LoginResponse.builder()
                 .token(token)

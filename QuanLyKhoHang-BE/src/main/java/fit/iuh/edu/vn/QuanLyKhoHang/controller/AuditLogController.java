@@ -3,10 +3,13 @@ package fit.iuh.edu.vn.QuanLyKhoHang.controller;
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.audit.AuditLogResponse;
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.common.ApiResponse;
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.user.UserResponse;
+import fit.iuh.edu.vn.QuanLyKhoHang.entity.Employee;
 import fit.iuh.edu.vn.QuanLyKhoHang.entity.InventoryTransaction;
 import fit.iuh.edu.vn.QuanLyKhoHang.entity.Product;
+import fit.iuh.edu.vn.QuanLyKhoHang.entity.SystemAuditLog;
 import fit.iuh.edu.vn.QuanLyKhoHang.enums.TransactionType;
 import fit.iuh.edu.vn.QuanLyKhoHang.service.InventoryTransactionService;
+import fit.iuh.edu.vn.QuanLyKhoHang.service.SystemAuditLogService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.ResponseEntity;
@@ -27,16 +30,21 @@ import java.util.*;
 public class AuditLogController {
 
     private final InventoryTransactionService inventoryTransactionService;
+    private final SystemAuditLogService systemAuditLogService;
 
-    public AuditLogController(InventoryTransactionService inventoryTransactionService) {
+    public AuditLogController(
+            InventoryTransactionService inventoryTransactionService,
+            SystemAuditLogService systemAuditLogService) {
         this.inventoryTransactionService = inventoryTransactionService;
+        this.systemAuditLogService = systemAuditLogService;
     }
 
-    @Operation(summary = "Lấy toàn bộ nhật ký thao tác biến động kho (Quản lý kho)")
+    @Operation(summary = "Lấy toàn bộ nhật ký thao tác biến động kho và đăng nhập (Quản lý kho)")
     @GetMapping
     public ResponseEntity<ApiResponse<List<AuditLogResponse>>> getAllAuditLogs() {
         List<InventoryTransaction> transactions = inventoryTransactionService.getAllTransactions();
-        List<AuditLogResponse> logs = aggregateTransactions(transactions);
+        List<SystemAuditLog> systemLogs = systemAuditLogService.getAllLogs();
+        List<AuditLogResponse> logs = mergeAndSortLogs(aggregateTransactions(transactions), systemLogs);
         return ResponseEntity.ok(ApiResponse.ok(logs));
     }
 
@@ -46,8 +54,53 @@ public class AuditLogController {
         List<InventoryTransaction> transactions = inventoryTransactionService.getAllTransactions().stream()
                 .filter(t -> t.getEmployee() != null && t.getEmployee().getId().equals(userId))
                 .toList();
-        List<AuditLogResponse> logs = aggregateTransactions(transactions);
+        List<SystemAuditLog> systemLogs = systemAuditLogService.getLogsByUser(userId);
+        List<AuditLogResponse> logs = mergeAndSortLogs(aggregateTransactions(transactions), systemLogs);
         return ResponseEntity.ok(ApiResponse.ok(logs));
+    }
+
+    private List<AuditLogResponse> mergeAndSortLogs(
+            List<AuditLogResponse> transactionLogs,
+            List<SystemAuditLog> systemLogs) {
+        List<AuditLogResponse> merged = new ArrayList<>();
+        if (transactionLogs != null) {
+            merged.addAll(transactionLogs);
+        }
+        if (systemLogs != null) {
+            for (SystemAuditLog s : systemLogs) {
+                merged.add(mapSystemLogToResponse(s));
+            }
+        }
+        merged.sort(Comparator.comparing(
+                AuditLogResponse::getCreatedAt,
+                Comparator.nullsLast(Comparator.reverseOrder())
+        ));
+        return merged;
+    }
+
+    private AuditLogResponse mapSystemLogToResponse(SystemAuditLog s) {
+        Employee emp = s.getEmployee();
+        UserResponse userResp = null;
+        if (emp != null) {
+            userResp = UserResponse.builder()
+                    .id(emp.getId())
+                    .username(emp.getEmployeeCode() != null ? emp.getEmployeeCode() : emp.getEmail())
+                    .fullName(emp.getFullName())
+                    .email(emp.getEmail())
+                    .role(emp.getRole())
+                    .active(emp.isActive())
+                    .build();
+        }
+        return AuditLogResponse.builder()
+                .id(s.getId())
+                .user(userResp)
+                .action(s.getAction())
+                .entityType(s.getEntityType())
+                .entityId(emp != null ? emp.getId() : s.getId())
+                .description(s.getDescription())
+                .ipAddress(s.getIpAddress())
+                .createdAt(s.getCreatedAt())
+                .build();
     }
 
     /**

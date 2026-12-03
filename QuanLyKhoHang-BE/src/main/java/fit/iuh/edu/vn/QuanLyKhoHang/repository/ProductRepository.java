@@ -55,11 +55,11 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @Query("SELECT COALESCE(SUM(p.stock * p.unitPrice), 0) FROM Product p")
     java.math.BigDecimal sumTotalInventoryValue();
 
-    @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true)
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
     @Query("UPDATE Product p SET p.stock = p.stock + :quantity WHERE p.id = :id")
     int increaseStock(@Param("id") Long id, @Param("quantity") int quantity);
 
-    @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true)
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
     @Query("UPDATE Product p SET p.stock = p.stock - :quantity WHERE p.id = :id AND p.stock >= :quantity")
     int decreaseStockIfSufficient(@Param("id") Long id, @Param("quantity") int quantity);
 

@@ -42,15 +42,59 @@ export interface CreateReceiptDTO {
   items: ReceiptItemDTO[];
 }
 
-export interface ImeiTraceResult {
-  serialNumber: string;
-  sku: string;
-  productName: string;
-  supplierName?: string;
-  receiptCode?: string;
-  status: 'IN_STOCK' | 'SOLD' | 'DEFECTIVE' | 'TRANSIT';
-  importedAt?: string;
+export interface SerialTraceHistoryItem {
+  transactionType: string;
+  transactionDate: string;
+  employeeName?: string;
+  referenceCode?: string;
+  quantityChange?: number;
 }
+
+export interface SerialTraceResponse {
+  serialId?: number;
+  serialNumber: string;
+  barcode?: string;
+  status: 'PENDING_IN' | 'IN_STOCK' | 'PENDING_OUT' | 'EXPORTED' | 'ISSUED' | 'MAINTENANCE' | 'DEFECTIVE' | string;
+  createdAt?: string;
+
+  // Product Info
+  productId?: number;
+  productCode?: string;
+  productName: string;
+  categoryName?: string;
+  unitPrice?: number;
+
+  // Supplier Info
+  supplierId?: number;
+  supplierCode?: string;
+  supplierName?: string;
+  supplierPhone?: string;
+  supplierEmail?: string;
+  supplierAddress?: string;
+
+  // Goods Receipt Info
+  receiptId?: number;
+  receiptCode?: string;
+  receiptDate?: string;
+  receiptCreatedBy?: string;
+  receiptConfirmedBy?: string;
+  importUnitCost?: number;
+  receiptNote?: string;
+
+  // Goods Issue Info
+  issueId?: number;
+  issueCode?: string;
+  issueDate?: string;
+  recipient?: string;
+  issueCreatedBy?: string;
+  issueConfirmedBy?: string;
+  issueNote?: string;
+
+  // History timeline
+  history?: SerialTraceHistoryItem[];
+}
+
+export type ImeiTraceResult = SerialTraceResponse;
 
 export interface QrLookupResult {
   targetType: 'RECEIPT' | 'ISSUE' | 'PRODUCT' | 'SERIAL' | string;

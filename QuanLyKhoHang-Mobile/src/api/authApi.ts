@@ -8,18 +8,31 @@ export const authApi = {
    */
   async login(username: string, password: string): Promise<LoginResponse> {
     const url = `${getApiBaseUrl()}/auth/login`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
 
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-      },
-      body: JSON.stringify({
-        username: username.trim(),
-        password,
-      }),
-    });
+    let res: Response;
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: JSON.stringify({
+          username: username.trim(),
+          password,
+        }),
+        signal: controller.signal,
+      });
+    } catch (err: any) {
+      if (err?.name === 'AbortError') {
+        throw new Error(`Kết nối quá thời gian tới ${url}. Kiểm tra Backend đang chạy và địa chỉ IP máy chủ.`);
+      }
+      throw new Error(`Không thể kết nối máy chủ (${url}). Kiểm tra Backend đang chạy và cấu hình IP.`);
+    } finally {
+      clearTimeout(timer);
+    }
 
     if (!res.ok) {
       let errorMsg = 'Tên đăng nhập hoặc mật khẩu không chính xác';

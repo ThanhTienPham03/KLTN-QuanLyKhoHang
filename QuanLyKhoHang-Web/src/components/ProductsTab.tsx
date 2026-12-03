@@ -6,6 +6,7 @@ import { Product } from '../types';
 import PageBanner from './PageBanner';
 import Pagination from './Pagination';
 import QRCodeModal from './common/QRCodeModal';
+import { CurrencyInput } from './common/CurrencyInput';
 
 interface ProductsTabProps {
   showAlert: (msg: string) => void;
@@ -146,100 +147,109 @@ export default function ProductsTab({ showAlert }: ProductsTabProps) {
       </div>
 
       {/* Bảng sản phẩm */}
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-        <table className="w-full text-left text-sm border-collapse">
-          <thead className="bg-slate-50 text-slate-500 uppercase text-xs font-semibold">
-            <tr>
-              <th className="p-4">Mã</th>
-              <th className="p-4">Tên sản phẩm</th>
-              <th className="p-4">Nhóm hàng</th>
-              <th className="p-4">Trạng thái</th>
-              <th className="p-4 text-right">Giá</th>
-              <th className="p-4 text-right">Thao tác</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-200 text-slate-700">
-            {paginatedProducts.map(p => {
-              const badge = getStatusBadge(p);
-              const toggle = getToggleLabel(p);
-              const isStopped = p.status === 'stopped' || p.rawStatus === 'NGUNG_BAN';
-              const pSku = p.sku || p.productCode || '';
+      <div className="bg-white rounded-2xl shadow-sm border border-slate-300 overflow-hidden">
+        <div className="overflow-x-auto border-b border-slate-300">
+          <table className="w-full text-left text-sm border-collapse">
+            <thead className="bg-slate-100/80 text-blue-700 uppercase text-xs font-bold border-b border-slate-300">
+              <tr>
+                <th className="px-4 py-3.5 w-12 text-center">STT</th>
+                <th className="px-4 py-3.5">Mã</th>
+                <th className="px-4 py-3.5">Tên sản phẩm</th>
+                <th className="px-4 py-3.5">Nhóm hàng</th>
+                <th className="px-4 py-3.5">Trạng thái</th>
+                <th className="px-4 py-3.5 text-right">Giá</th>
+                <th className="px-4 py-3.5 text-right">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-300 text-slate-700 text-xs">
+              {paginatedProducts.map((p, idx) => {
+                const badge = getStatusBadge(p);
+                const toggle = getToggleLabel(p);
+                const isStopped = p.status === 'stopped' || p.rawStatus === 'NGUNG_BAN';
+                const pSku = p.sku || p.productCode || '';
 
-              return (
-                <tr key={pSku} className="hover:bg-slate-50/80 transition-colors">
-                  <td className={`p-4 font-mono font-bold text-xs ${
-                    p.status === 'new' ? 'text-indigo-600'
-                    : p.status === 'active' ? 'text-blue-600'
-                    : 'text-slate-400'
-                  }`}>{pSku}</td>
-                  <td className={`p-4 font-semibold ${isStopped ? 'text-slate-400 line-through' : 'text-slate-800'}`}>
-                    {p.name || p.productName}
-                  </td>
-                  <td className="p-4">
-                    <span className="px-2.5 py-1 bg-slate-100 text-slate-700 rounded-lg text-xs font-medium border border-slate-200">
-                      {p.category || p.categoryName}
-                    </span>
-                  </td>
-                  <td className="p-4">
-                    <span className={`inline-flex items-center gap-1.5 border px-3 py-1 rounded-full text-xs font-semibold ${badge.cls}`}>
-                      <span className={`w-1.5 h-1.5 rounded-full ${badge.dot}`} />
-                      {badge.label}
-                    </span>
-                  </td>
-                  <td className="p-4 text-right font-semibold">
-                    {formatPrice(p.importPrice || p.price) ? (
-                      <span className="text-slate-800 text-xs font-bold">{formatPrice(p.importPrice || p.price)}</span>
-                    ) : (
-                      <span className="text-slate-400 text-xs italic">Chưa có</span>
-                    )}
-                  </td>
-                  <td className="p-4 text-right space-x-2 whitespace-nowrap">
-                    <button
-                      onClick={() => setQrModalData({
-                        isOpen: true,
-                        title: p.name,
-                        subtitle: `SKU: ${pSku} • Tồn kho: ${p.stock ?? 0} cái`,
-                        value: `PRODUCT:${pSku}`,
-                        badgeText: 'TEM MÃ QR SẢN PHẨM',
-                        badgeColor: 'purple',
-                      })}
-                      title="Xem & In tem mã QR sản phẩm để quét bằng Mobile"
-                      className="p-2 bg-purple-50 hover:bg-purple-100 text-purple-700 rounded-lg transition-colors inline-flex items-center cursor-pointer border border-purple-200"
-                    >
-                      <QrIcon className="w-3.5 h-3.5" />
-                    </button>
-                    {isManager ? (
-                      <>
-                        <button
-                          onClick={() => handleOpenEditProduct(p)}
-                          title="Chỉnh sửa sản phẩm"
-                          className="p-2 bg-slate-100 hover:bg-blue-50 text-blue-600 rounded-lg transition-colors inline-flex items-center cursor-pointer"
-                        >
-                          <Pen className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          onClick={() => toggleProductStatus(pSku)}
-                          className={`px-3 py-1.5 rounded-lg font-medium text-xs cursor-pointer transition-colors ${toggle.cls}`}
-                        >
-                          {toggle.label}
-                        </button>
-                      </>
-                    ) : (
-                      <span className="text-slate-400 text-xs italic">Chỉ xem</span>
-                    )}
+                return (
+                  <tr
+                    key={pSku}
+                    className={`${idx % 2 === 1 ? 'bg-blue-100/70' : 'bg-white'} hover:bg-blue-200/50 transition-colors`}
+                  >
+                    <td className="px-4 py-3.5 text-center text-slate-400 font-mono font-medium">
+                      {(productPage - 1) * productPageSize + idx + 1}
+                    </td>
+                    <td className={`px-4 py-3.5 font-mono font-bold text-sm whitespace-nowrap ${
+                      p.status === 'new' ? 'text-indigo-600'
+                      : p.status === 'active' ? 'text-blue-600'
+                      : 'text-slate-400'
+                    }`}>{pSku}</td>
+                    <td className={`px-4 py-3.5 font-semibold ${isStopped ? 'text-slate-400 line-through' : 'text-slate-800'}`}>
+                      {p.name || p.productName}
+                    </td>
+                    <td className="px-4 py-3.5 whitespace-nowrap">
+                      <span className="px-2.5 py-1 bg-slate-100 text-slate-700 rounded-lg text-xs font-medium border border-slate-200">
+                        {p.category || p.categoryName}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5 whitespace-nowrap">
+                      <span className={`inline-flex items-center gap-1.5 border px-3 py-1 rounded-full text-xs font-semibold ${badge.cls}`}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${badge.dot}`} />
+                        {badge.label}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5 text-right font-semibold whitespace-nowrap">
+                      {formatPrice(p.importPrice || p.price) ? (
+                        <span className="text-slate-800 text-sm font-bold font-mono">{formatPrice(p.importPrice || p.price)}</span>
+                      ) : (
+                        <span className="text-slate-400 text-xs italic">Chưa có</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3.5 text-right space-x-2 whitespace-nowrap">
+                      <button
+                        onClick={() => setQrModalData({
+                          isOpen: true,
+                          title: p.name,
+                          subtitle: `SKU: ${pSku} • Tồn kho: ${p.stock ?? 0} cái`,
+                          value: `PRODUCT:${pSku}`,
+                          badgeText: 'TEM MÃ QR SẢN PHẨM',
+                          badgeColor: 'purple',
+                        })}
+                        title="Xem & In tem mã QR sản phẩm để quét bằng Mobile"
+                        className="p-2 bg-purple-50 hover:bg-purple-100 text-purple-700 rounded-lg transition-colors inline-flex items-center cursor-pointer border border-purple-200"
+                      >
+                        <QrIcon className="w-3.5 h-3.5" />
+                      </button>
+                      {isManager ? (
+                        <>
+                          <button
+                            onClick={() => handleOpenEditProduct(p)}
+                            title="Chỉnh sửa sản phẩm"
+                            className="p-2 bg-slate-100 hover:bg-blue-50 text-blue-600 rounded-lg transition-colors inline-flex items-center cursor-pointer"
+                          >
+                            <Pen className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => toggleProductStatus(pSku)}
+                            className={`px-3 py-1.5 rounded-lg font-medium text-xs cursor-pointer transition-colors ${toggle.cls}`}
+                          >
+                            {toggle.label}
+                          </button>
+                        </>
+                      ) : (
+                        <span className="text-slate-400 text-xs italic">Chỉ xem</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+              {filteredProducts.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="p-8 text-center text-slate-400 text-xs">
+                    Không tìm thấy sản phẩm nào phù hợp.
                   </td>
                 </tr>
-              );
-            })}
-            {filteredProducts.length === 0 && (
-              <tr>
-                <td colSpan={6} className="p-8 text-center text-slate-400 text-xs">
-                  Không tìm thấy sản phẩm nào phù hợp.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+              )}
+            </tbody>
+          </table>
+        </div>
 
         {/* Thanh Phân Trang */}
         <Pagination
@@ -423,14 +433,12 @@ export default function ProductsTab({ showAlert }: ProductsTabProps) {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">Giá dự kiến (VNĐ)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="1000"
+                  <CurrencyInput
                     value={productForm.price}
-                    onChange={e => setProductForm({ ...productForm, price: e.target.value })}
-                    placeholder="VD: 25000000"
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 outline-none text-sm"
+                    allowEmpty
+                    onValueChange={(raw) => setProductForm({ ...productForm, price: raw })}
+                    placeholder="VD: 25.000.000"
+                    className="w-full px-3 py-2.5 pr-8 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 outline-none text-sm font-mono font-semibold text-slate-800"
                   />
                 </div>
                 {editingProductSku && (

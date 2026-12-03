@@ -1,11 +1,14 @@
 {
   "expo": {
-    "name": "Smart Warehouse",
+    "name": "TechWMS Pro",
     "slug": "quanlykhohang-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
+    "icon": "./assets/logo.png",
     "userInterfaceStyle": "dark",
     "splash": {
+      "image": "./assets/logo.png",
+      "resizeMode": "contain",
       "backgroundColor": "#0f172a"
     },
     "assetBundlePatterns": [
@@ -19,6 +22,7 @@
     },
     "android": {
       "adaptiveIcon": {
+        "foregroundImage": "./assets/logo.png",
         "backgroundColor": "#0f172a"
       },
       "permissions": [

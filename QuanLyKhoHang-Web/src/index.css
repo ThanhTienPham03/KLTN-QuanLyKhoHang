@@ -6,8 +6,20 @@
   body {
     @apply antialiased bg-slate-50 text-slate-800 selection:bg-blue-500 selection:text-white;
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-    letter-spacing: -0.01em;
+    font-size: 0.8125rem;
+    letter-spacing: 0;
   }
+}
+
+/* Nâng nhẹ các cỡ chữ nhỏ cố định để hiển thị rành mạch hơn */
+.text-\[10px\] {
+  font-size: 11px;
+  line-height: 1rem;
+}
+
+.text-\[11px\] {
+  font-size: 12px;
+  line-height: 1.125rem;
 }
 
 /* Custom Scrollbar - Sleek & Modern */

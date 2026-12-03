@@ -198,6 +198,15 @@ export default function AppProvider({ children }: AppProviderProps) {
     address: s.address || '',
   });
 
+  const cleanRecipientLabel = (value?: string | null): string | undefined => {
+    if (!value) return undefined;
+    const cleaned = value
+      .split(/\s*-\s*Lý do:/i)[0]
+      .replace(/^Xuất kho cho\s+/i, '')
+      .trim();
+    return cleaned || undefined;
+  };
+
   /**
    * Chuẩn hóa receipt → approval item dùng trong UI.
    */
@@ -214,6 +223,9 @@ export default function AppProvider({ children }: AppProviderProps) {
     const detailsList = r.details || [];
     const totalQty = r.totalQuantity || detailsList.reduce((s: number, d: any) => s + (Number(d.quantity || d.qty) || 1), 0);
     const itemCount = detailsList.length;
+    const resolvedRecipient = !isImport
+      ? cleanRecipientLabel(r.recipient || r.customerName || r.supplierName)
+      : undefined;
 
     return {
       id: r.code || `#REC-${r.id}`,
@@ -222,7 +234,10 @@ export default function AppProvider({ children }: AppProviderProps) {
       type: isImport ? 'Nhập kho' : 'Xuất kho',
       creator: r.createdByName || 'Nhân viên kho',
       summary: itemCount > 0 ? `${itemCount} mặt hàng • ${totalQty} chiếc` : `${totalQty} chiếc`,
-      supplierName: r.supplierName,
+      supplierName: isImport ? r.supplierName : (resolvedRecipient || r.supplierName),
+      recipient: resolvedRecipient,
+      customerName: resolvedRecipient,
+      notes: r.note,
       receiptDate: r.receiptDate,
       warehouseLocation: r.warehouseLocation || r.destination,
       totalAmount: r.totalAmount,
@@ -271,14 +286,17 @@ export default function AppProvider({ children }: AppProviderProps) {
       }
     }
     return {
-      id: l.id,
+      id: l.entityType === 'AUTH' ? `auth-${l.id}` : l.id,
       user: l.user?.fullName || l.user?.username || 'Hệ thống',
       time: formattedTime,
       action: l.action || 'BIEN_DONG',
       description: l.description || l.action || 'Thao tác hệ thống',
+      entityName: l.entityType,
+      entityId: l.entityId,
       performedBy: l.user?.fullName || l.user?.username || 'Hệ thống',
       performedAt: l.createdAt,
       details: l.description,
+      ipAddress: l.ipAddress,
       referenceCode: l.referenceCode,
       productName: l.productName,
       sku: l.sku,

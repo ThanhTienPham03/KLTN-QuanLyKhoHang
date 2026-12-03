@@ -9,8 +9,8 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  StatusBar,
   Modal,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
@@ -65,7 +65,6 @@ export default function LoginScreen({ onLoginSuccess }: Props) {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="light-content" />
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -77,17 +76,19 @@ export default function LoginScreen({ onLoginSuccess }: Props) {
         >
           {/* Header Brand */}
           <View style={styles.header}>
-            <View style={styles.brandIconBox}>
-              <MaterialCommunityIcons name="warehouse" size={32} color="#34d399" />
-            </View>
+            <Image
+              source={require('../../assets/logo.png')}
+              style={styles.brandLogoImage}
+              resizeMode="contain"
+            />
             <View style={styles.brandTitleRow}>
-              <Text style={styles.brandTitle}>Smart Warehouse</Text>
+              <Text style={styles.brandTitle}>TechWMS</Text>
               <View style={styles.mobileBadge}>
-                <Text style={styles.mobileBadgeText}>MOBILE</Text>
+                <Text style={styles.mobileBadgeText}>PRO</Text>
               </View>
             </View>
             <Text style={styles.brandSubtitle}>
-              Hệ Thống Quản Lý Kho Hàng Thông Minh TechWMS
+              Hệ Thống Quản Lý Kho Hàng Điện Tử &amp; Công Nghệ
             </Text>
           </View>
 
@@ -182,7 +183,10 @@ export default function LoginScreen({ onLoginSuccess }: Props) {
           {/* Server Config Button */}
           <TouchableOpacity
             style={styles.configBtn}
-            onPress={() => setIsConfigOpen(true)}
+            onPress={() => {
+              setServerUrlInput(getApiBaseUrl());
+              setIsConfigOpen(true);
+            }}
             activeOpacity={0.7}
           >
             <Ionicons name="server-outline" size={15} color="#94a3b8" />
@@ -269,16 +273,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 28,
   },
-  brandIconBox: {
-    width: 64,
-    height: 64,
-    borderRadius: 18,
-    backgroundColor: 'rgba(52, 211, 153, 0.15)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1.5,
-    borderColor: 'rgba(52, 211, 153, 0.35)',
-    marginBottom: 14,
+  brandLogoImage: {
+    width: 96,
+    height: 96,
+    marginBottom: 10,
   },
   brandTitleRow: {
     flexDirection: 'row',

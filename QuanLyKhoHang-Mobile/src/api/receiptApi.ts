@@ -1,5 +1,5 @@
 import { getApiBaseUrl } from './config';
-import { CreateReceiptDTO, DeliveryQRPayload, ImeiTraceResult, DashboardStats } from '../types';
+import { DeliveryQRPayload, SerialTraceResponse, DashboardStats } from '../types';
 import { authStorage } from './authStorage';
 
 async function getAuthHeaders(): Promise<Record<string, string>> {
@@ -32,9 +32,10 @@ export const receiptApi = {
       })),
     };
 
+    const authHeaders = await getAuthHeaders();
     const res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...authHeaders },
       body: JSON.stringify(body),
     });
 
@@ -52,7 +53,8 @@ export const receiptApi = {
   async getPendingImeiReceipts(): Promise<any[]> {
     try {
       const url = `${getApiBaseUrl()}/receipts`;
-      const res = await fetch(url);
+      const authHeaders = await getAuthHeaders();
+      const res = await fetch(url, { headers: { ...authHeaders } });
       if (!res.ok) return [];
       const data = await res.json();
       return Array.isArray(data)
@@ -71,9 +73,10 @@ export const receiptApi = {
     serialBatches: Array<{ sku: string; serials: string[] }>
   ): Promise<any> {
     const url = `${getApiBaseUrl()}/serials/import-batch`;
+    const authHeaders = await getAuthHeaders();
     const res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...authHeaders },
       body: JSON.stringify({
         receiptCode,
         batches: serialBatches,
@@ -91,11 +94,64 @@ export const receiptApi = {
   /**
    * Tra cứu nguồn gốc vòng đời của 1 mã Serial/IMEI
    */
-  async traceSerial(serialNumber: string): Promise<ImeiTraceResult | null> {
-    const url = `${getApiBaseUrl()}/serials/trace/${encodeURIComponent(serialNumber.trim().toUpperCase())}`;
-    const res = await fetch(url);
-    if (!res.ok) return null;
-    return await res.json();
+  async traceSerial(serialNumber: string): Promise<SerialTraceResponse> {
+    const raw = serialNumber.trim();
+    const cleaned = raw.includes(':') && /^(SERIAL|IMEI):/i.test(raw)
+      ? raw.substring(raw.indexOf(':') + 1).trim()
+      : raw;
+
+    if (!cleaned) {
+      throw new Error('Vui lòng nhập mã IMEI hoặc Serial cần truy vết');
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+
+    try {
+      const url = `${getApiBaseUrl()}/product-serials/trace/${encodeURIComponent(cleaned)}`;
+      const authHeaders = await getAuthHeaders();
+      const res = await fetch(url, {
+        headers: { Accept: 'application/json', ...authHeaders },
+        signal: controller.signal,
+      });
+
+      if (res.status === 401 || res.status === 403) {
+        // Fallback sang endpoint /qr/lookup (permitAll) nếu token hết hạn
+        const qrRes = await fetch(
+          `${getApiBaseUrl()}/qr/lookup?code=${encodeURIComponent(`SERIAL:${cleaned}`)}`,
+          { headers: { Accept: 'application/json' }, signal: controller.signal }
+        );
+        if (qrRes.ok) {
+          const qrJson = await qrRes.json();
+          const payload = qrJson.data || qrJson;
+          if (payload?.details) {
+            return payload.details as SerialTraceResponse;
+          }
+        }
+      }
+
+      if (!res.ok) {
+        let msg = `Không tìm thấy mã Serial/IMEI "${cleaned}" trong hệ thống kho`;
+        try {
+          const errJson = await res.json();
+          if (errJson?.message) msg = errJson.message;
+        } catch {
+          const errText = await res.text();
+          if (errText) msg = errText;
+        }
+        throw new Error(msg);
+      }
+
+      const json = await res.json();
+      return (json.data || json) as SerialTraceResponse;
+    } catch (err: any) {
+      if (err?.name === 'AbortError') {
+        throw new Error('Kết nối tới máy chủ quá thời gian chờ. Vui lòng kiểm tra lại IP server.');
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
   },
 
   /**

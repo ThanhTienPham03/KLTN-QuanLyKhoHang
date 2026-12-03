@@ -477,7 +477,7 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
                 <Calendar className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-base sm:text-lg font-black text-slate-800">
+                <h3 className="text-base sm:text-lg font-black text-blue-700">
                   Chọn Kỳ Báo Cáo Kế Toán
                 </h3>
                 <p className="text-xs text-slate-500">
@@ -683,62 +683,69 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
         </div>
 
         {/* Bảng Dữ Liệu Báo Cáo NXT Tháng */}
-        <div className="overflow-x-auto mt-4 rounded-xl border border-slate-200">
+        <div className="overflow-x-auto mt-4 rounded-xl border border-slate-300">
           <table className="w-full text-left text-sm border-collapse">
-            <thead className="bg-slate-50 text-slate-700 uppercase text-[11px] font-black tracking-wider">
+            <thead className="bg-slate-100/80 text-blue-700 uppercase text-xs font-bold tracking-wider">
               <tr>
-                <th className="p-3.5 border-b border-r border-slate-200">Mã SKU</th>
-                <th className="p-3.5 border-b border-r border-slate-200">Tên sản phẩm</th>
-                <th className="p-3.5 border-b border-r border-slate-200">Danh mục</th>
-                <th className="p-3.5 border-b border-r border-slate-200 text-center bg-slate-100/60">
+                <th className="px-4 py-3.5 w-12 text-center border-b border-r border-slate-300">STT</th>
+                <th className="px-4 py-3.5 border-b border-r border-slate-300">Mã SKU</th>
+                <th className="px-4 py-3.5 border-b border-r border-slate-300">Tên sản phẩm</th>
+                <th className="px-4 py-3.5 border-b border-r border-slate-300">Danh mục</th>
+                <th className="px-4 py-3.5 border-b border-r border-slate-300 text-center bg-slate-100/60">
                   Tồn đầu kỳ (T{selectedMonth})
                 </th>
-                <th className="p-3.5 border-b border-r border-slate-200 text-center text-emerald-700 bg-emerald-50/40">
+                <th className="px-4 py-3.5 border-b border-r border-slate-300 text-center text-emerald-700 bg-emerald-50/40">
                   Nhập trong kỳ
                 </th>
-                <th className="p-3.5 border-b border-r border-slate-200 text-center text-amber-700 bg-amber-50/40">
+                <th className="px-4 py-3.5 border-b border-r border-slate-300 text-center text-amber-700 bg-amber-50/40">
                   Xuất trong kỳ
                 </th>
-                <th className="p-3.5 border-b border-r border-slate-200 text-center text-blue-700 bg-blue-50/60">
+                <th className="px-4 py-3.5 border-b border-r border-slate-300 text-center text-blue-700 bg-blue-50/60">
                   Tồn cuối kỳ (T{selectedMonth})
                 </th>
-                <th className="p-3.5 border-b border-slate-200 text-right">Giá trị tồn (VNĐ)</th>
+                <th className="px-4 py-3.5 border-b border-slate-300 text-right">Giá trị tồn (VNĐ)</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 text-xs">
+            <tbody className="divide-y divide-slate-300 text-xs">
               {filteredData.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="p-8 text-center text-slate-400">
+                  <td colSpan={9} className="p-8 text-center text-slate-400">
                     Không tìm thấy sản phẩm nào phù hợp với bộ lọc trong Tháng {selectedMonth}/{selectedYear}.
                   </td>
                 </tr>
               ) : (
-                filteredData.map((row) => (
-                  <tr key={row.sku} className="hover:bg-slate-50/80 transition">
-                    <td className="p-3 border-r border-slate-200 font-mono font-bold text-blue-600">
+                filteredData.map((row, idx) => (
+                  <tr
+                    key={row.sku}
+                    className={`${idx % 2 === 1 ? 'bg-blue-100/70' : 'bg-white'} hover:bg-blue-200/50 transition`}
+                  >
+                    <td className="px-4 py-3.5 border-r border-slate-300 text-center text-slate-400 font-mono font-medium">
+                      {idx + 1}
+                    </td>
+                    <td className="px-4 py-3.5 border-r border-slate-300 font-mono font-bold text-sm text-blue-600 whitespace-nowrap">
                       {row.sku}
                     </td>
-                    <td className="p-3 border-r border-slate-200 font-semibold text-slate-800">
+                    <td className="px-4 py-3.5 border-r border-slate-300 font-semibold text-slate-800">
                       {row.name}
                     </td>
-                    <td className="p-3 border-r border-slate-200 text-slate-500 font-medium">
-                      <span className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md text-[11px]">
+                    <td className="px-4 py-3.5 border-r border-slate-300 text-slate-500 font-medium whitespace-nowrap">
+                      <span className="bg-slate-100 text-slate-700 px-2.5 py-1 rounded-md text-xs">
                         {row.category || 'Mặc định'}
                       </span>
                     </td>
-                    <td className="p-3 border-r border-slate-200 text-center font-mono font-semibold text-slate-600 bg-slate-50/30">
+                    <td className="px-4 py-3.5 border-r border-slate-300 text-center font-mono font-semibold text-slate-600 bg-slate-50/30">
                       {row.beginningStock}
                     </td>
-                    <td className="p-3 border-r border-slate-200 text-center font-mono font-black text-emerald-600 bg-emerald-50/20">
+                    <td className="px-4 py-3.5 border-r border-slate-300 text-center font-mono font-black text-emerald-600 bg-emerald-50/20">
                       {row.importedQty > 0 ? `+${row.importedQty}` : '0'}
                     </td>
-                    <td className="p-3 border-r border-slate-200 text-center font-mono font-black text-amber-600 bg-amber-50/20">
+                    <td className="px-4 py-3.5 border-r border-slate-300 text-center font-mono font-black text-amber-600 bg-amber-50/20">
                       {row.exportedQty > 0 ? `-${row.exportedQty}` : '0'}
                     </td>
-                    <td className="p-3 border-r border-slate-200 text-center font-mono font-black text-blue-700 bg-blue-50/40 text-sm">
+                    <td className="px-4 py-3.5 border-r border-slate-300 text-center font-mono font-black text-blue-700 bg-blue-50/40 text-sm">
                       {row.endingStock}
                     </td>
-                    <td className="p-3 text-right font-mono font-semibold text-slate-700">
+                    <td className="px-4 py-3.5 text-right font-mono font-semibold text-slate-700 whitespace-nowrap">
                       {formatVND(row.totalValue)}
                     </td>
                   </tr>
@@ -748,7 +755,7 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
             {filteredData.length > 0 && (
               <tfoot className="bg-slate-100/80 text-xs font-black text-slate-800">
                 <tr>
-                  <td colSpan={3} className="p-3.5 border-t border-r border-slate-200 text-right uppercase">
+                  <td colSpan={4} className="p-3.5 border-t border-r border-slate-200 text-right uppercase">
                     Tổng cộng toàn kho (Tháng {selectedMonth}/{selectedYear}):
                   </td>
                   <td className="p-3.5 border-t border-r border-slate-200 text-center font-mono">

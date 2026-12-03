@@ -8,21 +8,23 @@ import {
   ScrollView,
   Alert,
   ActivityIndicator,
-  SafeAreaView,
   TextInput,
   Platform,
   Vibration,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { receiptApi } from '../api/receiptApi';
 import { QrLookupResult } from '../types';
+import SerialTraceResultView from '../components/SerialTraceResultView';
 
 interface Props {
   onBack: () => void;
+  onOpenSerialTrace?: (serial: string) => void;
 }
 
-export default function UniversalQRScanScreen({ onBack }: Props) {
+export default function UniversalQRScanScreen({ onBack, onOpenSerialTrace }: Props) {
   const [permission, requestPermission] = useCameraPermissions();
   const [torch, setTorch] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -209,6 +211,25 @@ export default function UniversalQRScanScreen({ onBack }: Props) {
       };
     }
 
+    if (upper.startsWith('SERIAL') || upper.startsWith('IMEI')) {
+      return {
+        targetType: 'SERIAL',
+        rawCode: raw,
+        code: target || raw,
+        title: `Serial/IMEI: ${target || raw}`,
+        subtitle: 'Không thể kết nối máy chủ Backend để truy xuất dữ liệu thực tế',
+        status: 'IN_STOCK',
+        details: {
+          serialNumber: target || raw,
+          status: 'IN_STOCK',
+          productName: 'Không thể kết nối Backend',
+          productCode: target || raw,
+          supplierName: 'Vui lòng kiểm tra IP server trong Cài đặt',
+          history: [],
+        },
+      };
+    }
+
     if (upper.startsWith('PRODUCT') || upper.startsWith('SP') || upper.startsWith('IP') || upper.startsWith('MAC') || upper.startsWith('SAM')) {
       return {
         targetType: 'PRODUCT',
@@ -294,39 +315,38 @@ export default function UniversalQRScanScreen({ onBack }: Props) {
     }
   };
 
-  if (!permission) {
-    return (
-      <View style={styles.centerContainer}>
-        <ActivityIndicator size="large" color="#10b981" />
-        <Text style={styles.loadingText}>Đang khởi tạo máy ảnh...</Text>
-      </View>
-    );
-  }
-
-  if (!permission.granted) {
-    return (
-      <SafeAreaView style={styles.permissionContainer}>
-        <MaterialCommunityIcons name="camera-off" size={64} color="#ef4444" />
-        <Text style={styles.permTitle}>Yêu cầu quyền truy cập Camera</Text>
-        <Text style={styles.permDesc}>
-          Hệ thống cần quyền sử dụng máy ảnh để quét mã QR trên Phiếu nhập, Phiếu xuất và tem Sản phẩm.
-        </Text>
-        <TouchableOpacity style={styles.permButton} onPress={requestPermission}>
-          <Text style={styles.permButtonText}>Cấp Quyền Camera</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.permBackBtn} onPress={onBack}>
-          <Text style={styles.permBackText}>Quay lại trang chủ</Text>
-        </TouchableOpacity>
-      </SafeAreaView>
-    );
-  }
-
   const badge = getBadgeConfig(lookupResult?.targetType);
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* ================= CAMERA VIEW ================= */}
-      <View style={styles.cameraWrapper}>
+      {!permission ? (
+        <View style={styles.centerContainer}>
+          <ActivityIndicator size="large" color="#10b981" />
+          <Text style={styles.loadingText}>Đang khởi tạo máy ảnh...</Text>
+        </View>
+      ) : !permission.granted ? (
+        <View style={styles.permissionContainer}>
+          <MaterialCommunityIcons name="camera-off" size={64} color="#ef4444" />
+          <Text style={styles.permTitle}>Yêu cầu quyền truy cập Camera</Text>
+          <Text style={styles.permDesc}>
+            Hệ thống cần quyền sử dụng máy ảnh để quét mã QR trên Phiếu nhập, Phiếu xuất và tem Sản phẩm.
+          </Text>
+          <TouchableOpacity style={styles.permButton} onPress={requestPermission}>
+            <Text style={styles.permButtonText}>Cấp Quyền Camera</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.permButton, { backgroundColor: '#2563eb', marginTop: 12 }]}
+            onPress={() => setShowManualModal(true)}
+          >
+            <Text style={styles.permButtonText}>Nhập Mã Thủ Công</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.permBackBtn} onPress={onBack}>
+            <Text style={styles.permBackText}>Quay lại trang chủ</Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        /* ================= CAMERA VIEW ================= */
+        <View style={styles.cameraWrapper}>
         <CameraView
           style={StyleSheet.absoluteFill}
           facing="back"
@@ -397,16 +417,17 @@ export default function UniversalQRScanScreen({ onBack }: Props) {
           </View>
         </View>
 
-        {/* Loading Overlay */}
-        {isLoading && (
-          <View style={styles.loadingOverlay}>
-            <View style={styles.loadingCard}>
-              <ActivityIndicator size="large" color="#10b981" />
-              <Text style={styles.loadingCardText}>Đang tra cứu dữ liệu...</Text>
+          {/* Loading Overlay */}
+          {isLoading && (
+            <View style={styles.loadingOverlay}>
+              <View style={styles.loadingCard}>
+                <ActivityIndicator size="large" color="#10b981" />
+                <Text style={styles.loadingCardText}>Đang tra cứu dữ liệu...</Text>
+              </View>
             </View>
-          </View>
-        )}
-      </View>
+          )}
+        </View>
+      )}
 
       {/* ================= MODAL HIỂN THỊ CHI TIẾT SAU KHI QUÉT ================= */}
       <Modal visible={!!lookupResult} animationType="slide" transparent>
@@ -530,14 +551,27 @@ export default function UniversalQRScanScreen({ onBack }: Props) {
                           </TouchableOpacity>
                         )}
 
-                        {/* Danh sách mã IMEI/Serial */}
+                        {/* Danh sách mã IMEI/Serial (bấm để truy vết nguồn gốc) */}
                         {isExpanded && imeis.length > 0 && (
                           <View style={styles.imeiListWrapper}>
                             {imeis.map((imei: string, iIdx: number) => (
-                              <View key={iIdx} style={styles.imeiPill}>
+                              <TouchableOpacity
+                                key={iIdx}
+                                style={styles.imeiPill}
+                                onPress={() => {
+                                  if (onOpenSerialTrace) {
+                                    handleScanAgain();
+                                    onOpenSerialTrace(imei);
+                                  } else {
+                                    processCode(`SERIAL:${imei}`);
+                                  }
+                                }}
+                                activeOpacity={0.75}
+                              >
                                 <Text style={styles.imeiIndex}>#{iIdx + 1}</Text>
                                 <Text style={styles.imeiCode}>{imei}</Text>
-                              </View>
+                                <Ionicons name="search" size={11} color="#2563eb" />
+                              </TouchableOpacity>
                             ))}
                           </View>
                         )}
@@ -582,18 +616,31 @@ export default function UniversalQRScanScreen({ onBack }: Props) {
                     </View>
                   )}
 
-                  {/* Dải Serial sẵn sàng trong kho */}
+                  {/* Dải Serial sẵn sàng trong kho (bấm để truy vết) */}
                   {lookupResult.availableSerials && lookupResult.availableSerials.length > 0 && (
                     <View style={{ marginTop: 16 }}>
                       <Text style={styles.sectionTitle}>
-                        SERIAL/IMEI TRONG KHO ({lookupResult.availableSerials.length} mã)
+                        SERIAL/IMEI TRONG KHO ({lookupResult.availableSerials.length} mã • bấm để truy vết)
                       </Text>
                       <View style={styles.imeiListWrapper}>
                         {lookupResult.availableSerials.map((s, idx) => (
-                          <View key={idx} style={styles.imeiPill}>
+                          <TouchableOpacity
+                            key={idx}
+                            style={styles.imeiPill}
+                            onPress={() => {
+                              if (onOpenSerialTrace) {
+                                handleScanAgain();
+                                onOpenSerialTrace(s);
+                              } else {
+                                processCode(`SERIAL:${s}`);
+                              }
+                            }}
+                            activeOpacity={0.75}
+                          >
                             <Text style={styles.imeiIndex}>#{idx + 1}</Text>
                             <Text style={styles.imeiCode}>{s}</Text>
-                          </View>
+                            <Ionicons name="search" size={11} color="#2563eb" />
+                          </TouchableOpacity>
                         ))}
                       </View>
                     </View>
@@ -602,33 +649,8 @@ export default function UniversalQRScanScreen({ onBack }: Props) {
               )}
 
               {/* ===== TRUY VẾT SERIAL/IMEI ===== */}
-              {lookupResult?.targetType === 'SERIAL' && (
-                <View>
-                  <View style={styles.infoRow}>
-                    <Text style={styles.infoLabel}>Thiết bị:</Text>
-                    <Text style={styles.infoValue}>{lookupResult.details?.productName}</Text>
-                  </View>
-                  <View style={styles.infoRow}>
-                    <Text style={styles.infoLabel}>Nhà cung cấp:</Text>
-                    <Text style={styles.infoValue}>{lookupResult.details?.supplierName || 'Kho trung tâm'}</Text>
-                  </View>
-                  {lookupResult.details?.receiptCode && (
-                    <View style={styles.infoRow}>
-                      <Text style={styles.infoLabel}>Phiếu nhập gốc:</Text>
-                      <Text style={[styles.infoValue, { color: '#10b981', fontWeight: 'bold' }]}>
-                        {lookupResult.details.receiptCode}
-                      </Text>
-                    </View>
-                  )}
-                  {lookupResult.details?.issueCode && (
-                    <View style={styles.infoRow}>
-                      <Text style={styles.infoLabel}>Phiếu xuất đi:</Text>
-                      <Text style={[styles.infoValue, { color: '#38bdf8', fontWeight: 'bold' }]}>
-                        {lookupResult.details.issueCode}
-                      </Text>
-                    </View>
-                  )}
-                </View>
+              {lookupResult?.targetType === 'SERIAL' && lookupResult.details && (
+                <SerialTraceResultView data={lookupResult.details} />
               )}
             </ScrollView>
 

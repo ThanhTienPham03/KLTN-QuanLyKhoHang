@@ -269,23 +269,30 @@ export default function StaffPage({
       />
 
       <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
-
-        <table className="w-full text-left text-sm border-collapse">
-          <thead className="bg-slate-50 text-slate-500 uppercase text-xs">
-            <tr>
-              <th className="p-3">Nhân viên</th>
-              <th className="p-3">Tài khoản & Email</th>
-              <th className="p-3">Vai trò (Cấp quyền)</th>
-              <th className="p-3">Trạng thái</th>
-              <th className="p-3 text-right">Thao tác</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-200">
-            {staffList.map((st) => (
-              <tr key={String(st.id)} className="hover:bg-slate-50/70 transition-colors">
-                <td className="p-3">
+        <div className="overflow-x-auto rounded-xl border border-slate-300">
+          <table className="w-full text-left text-sm border-collapse">
+            <thead className="bg-slate-100/80 text-blue-700 uppercase text-xs font-bold border-b border-slate-300">
+              <tr>
+                <th className="px-4 py-3.5 w-12 text-center">STT</th>
+                <th className="px-4 py-3.5">Nhân viên</th>
+                <th className="px-4 py-3.5">Tài khoản &amp; Email</th>
+                <th className="px-4 py-3.5">Vai trò (Cấp quyền)</th>
+                <th className="px-4 py-3.5">Trạng thái</th>
+                <th className="px-4 py-3.5 text-right">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-300 text-xs">
+            {staffList.map((st, idx) => (
+              <tr
+                key={String(st.id)}
+                className={`${idx % 2 === 1 ? 'bg-blue-100/70' : 'bg-white'} hover:bg-blue-200/50 transition-colors`}
+              >
+                <td className="px-4 py-3.5 text-center text-slate-400 font-mono font-medium">
+                  {idx + 1}
+                </td>
+                <td className="px-4 py-3.5">
                   <div className="flex items-center space-x-2.5">
-                    <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs ${
+                    <div className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${
                       st.role === 'Quản lý kho'
                         ? 'bg-blue-100 text-blue-700'
                         : 'bg-emerald-100 text-emerald-700'
@@ -293,16 +300,16 @@ export default function StaffPage({
                       {st.initials || 'NV'}
                     </div>
                     <div>
-                      <p className="font-semibold text-slate-800">{st.name || st.fullName}</p>
+                      <p className="font-semibold text-slate-800 text-sm">{st.name || st.fullName}</p>
                       <p className="text-[11px] text-slate-400 font-mono">ID: #{st.id}</p>
                     </div>
                   </div>
                 </td>
-                <td className="p-3">
+                <td className="px-4 py-3.5">
                   <p className="text-xs font-semibold text-slate-700">{st.username}</p>
                   <p className="text-xs text-slate-400">{st.email}</p>
                 </td>
-                <td className="p-3">
+                <td className="px-4 py-3.5 whitespace-nowrap">
                   <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold border ${
                     st.role === 'Quản lý kho'
                       ? 'border-blue-200 bg-blue-50 text-blue-700'
@@ -311,7 +318,7 @@ export default function StaffPage({
                     {st.role}
                   </span>
                 </td>
-                <td className="p-3">
+                <td className="px-4 py-3.5 whitespace-nowrap">
                   {st.active ? (
                     <span className="bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-full text-xs font-semibold border border-emerald-200">
                       ● Hoạt động
@@ -322,13 +329,13 @@ export default function StaffPage({
                     </span>
                   )}
                 </td>
-                <td className="p-3 text-right">
+                <td className="px-4 py-3.5 text-right whitespace-nowrap">
                   <div className="flex items-center justify-end space-x-1.5">
                     {/* Nút Sửa thông tin & đổi mật khẩu */}
                     <button
                       onClick={() => handleOpenEditModal(st)}
                       title="Sửa thông tin & Đổi mật khẩu"
-                      className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:text-blue-600 hover:border-blue-300 hover:bg-blue-50 transition cursor-pointer flex items-center space-x-1 text-xs font-semibold"
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:text-blue-600 hover:border-blue-300 hover:bg-blue-50 transition cursor-pointer flex items-center space-x-1 text-xs font-semibold"
                     >
                       <Pencil className="w-3.5 h-3.5" />
                       <span className="hidden sm:inline">Sửa</span>
@@ -355,7 +362,7 @@ export default function StaffPage({
                       onClick={() => setDeletingStaff(st)}
                       disabled={st.id === currentUser?.id}
                       title={st.id === currentUser?.id ? 'Không thể tự xóa tài khoản của chính mình' : 'Xóa tài khoản'}
-                      className={`p-1.5 rounded-lg border transition cursor-pointer flex items-center space-x-1 text-xs font-semibold ${
+                      className={`px-2.5 py-1.5 rounded-lg border transition cursor-pointer flex items-center space-x-1 text-xs font-semibold ${
                         st.id === currentUser?.id
                           ? 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed'
                           : 'border-slate-200 text-slate-500 hover:text-rose-600 hover:border-rose-300 hover:bg-rose-50'
@@ -370,13 +377,14 @@ export default function StaffPage({
             ))}
             {staffList.length === 0 && (
               <tr>
-                <td colSpan={5} className="p-8 text-center text-slate-400 text-xs">
+                <td colSpan={6} className="p-8 text-center text-slate-400 text-xs">
                   Không có nhân viên nào trong cơ sở dữ liệu.
                 </td>
               </tr>
             )}
           </tbody>
         </table>
+        </div>
       </div>
 
       {/* Modal Thêm nhân viên mới */}

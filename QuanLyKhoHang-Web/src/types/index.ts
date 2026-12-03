@@ -110,6 +110,7 @@ export interface Receipt {
   supplierId?: number | string;
   supplierName?: string;
   customerName?: string;
+  recipient?: string;
   supplier?: Supplier;
   warehouseLocation?: string;
   destination?: string;

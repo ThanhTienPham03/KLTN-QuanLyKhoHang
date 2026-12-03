@@ -12,6 +12,8 @@ import {
   RotateCcw,
   Hash,
   Filter,
+  Pencil,
+  Trash2,
 } from 'lucide-react';
 import { Supplier } from '../types';
 import PageBanner from '../components/PageBanner';
@@ -36,8 +38,6 @@ export default function SuppliersPage({
 }: SuppliersPageProps) {
   // State tìm kiếm & lọc
   const [searchKeyword, setSearchKeyword] = useState<string>('');
-  const [searchPhone, setSearchPhone] = useState<string>('');
-  const [searchAddress, setSearchAddress] = useState<string>('');
 
   // State mở Form Modal Thêm Nhà Cung Cấp
   const [isAddModalOpen, setIsAddModalOpen] = useState<boolean>(false);
@@ -54,8 +54,11 @@ export default function SuppliersPage({
   const [editingId, setEditingId] = useState<number | string | null>(null);
   const [editForm, setEditForm] = useState({ name: '', phone: '', address: '' });
 
-  // Lọc danh sách theo các điều kiện tìm kiếm
+  // Lọc danh sách theo điều kiện tìm kiếm
   const filteredSuppliers = useMemo(() => {
+    const kw = searchKeyword.trim().toLowerCase();
+    if (!kw) return suppliers;
+
     return suppliers.filter((sup) => {
       const sName = (sup.name || sup.supplierName || '').toLowerCase();
       const sCode = (sup.code || sup.supplierCode || '').toLowerCase();
@@ -63,26 +66,20 @@ export default function SuppliersPage({
       const sPhone = (sup.phone || '').toLowerCase();
       const sAddress = (sup.address || '').toLowerCase();
 
-      const kw = searchKeyword.trim().toLowerCase();
-      const ph = searchPhone.trim().toLowerCase();
-      const addr = searchAddress.trim().toLowerCase();
-
-      const matchKw = !kw || sName.includes(kw) || sCode.includes(kw) || sEmail.includes(kw);
-      const matchPhone = !ph || sPhone.includes(ph);
-      const matchAddress = !addr || sAddress.includes(addr);
-
-      return matchKw && matchPhone && matchAddress;
+      return (
+        sName.includes(kw) ||
+        sCode.includes(kw) ||
+        sEmail.includes(kw) ||
+        sPhone.includes(kw) ||
+        sAddress.includes(kw)
+      );
     });
-  }, [suppliers, searchKeyword, searchPhone, searchAddress]);
+  }, [suppliers, searchKeyword]);
 
-  const hasActiveFilter = Boolean(
-    searchKeyword.trim() || searchPhone.trim() || searchAddress.trim()
-  );
+  const hasActiveFilter = Boolean(searchKeyword.trim());
 
   const handleResetFilters = () => {
     setSearchKeyword('');
-    setSearchPhone('');
-    setSearchAddress('');
   };
 
   const handleOpenAddModal = () => {
@@ -217,7 +214,7 @@ export default function SuppliersPage({
           <div className="flex items-center space-x-2">
             <Building2 className="w-5 h-5 text-blue-600" />
             <div>
-              <h2 className="text-xl font-bold text-slate-800">Quản lý Nhà Cung Cấp</h2>
+              <h2 className="text-xl font-bold text-blue-700">Quản lý Nhà Cung Cấp</h2>
               <p className="text-xs text-slate-500">
                 Tìm kiếm, tra cứu và quản lý thông tin các đối tác cung cấp thiết bị
               </p>
@@ -233,67 +230,22 @@ export default function SuppliersPage({
           </button>
         </div>
 
-        {/* Thanh tìm kiếm & lọc NCC */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6 bg-slate-50 p-4 rounded-xl border border-slate-200">
-          {/* Ô tìm kiếm theo Tên hoặc Mã NCC */}
+        {/* Thanh tìm kiếm NCC */}
+        <div className="mb-6 bg-slate-50 p-4 rounded-xl border border-slate-200">
           <div className="relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchKeyword}
               onChange={(e) => setSearchKeyword(e.target.value)}
-              placeholder="Tìm theo tên hoặc mã NCC..."
-              className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-8 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/20 transition"
+              placeholder="Tìm theo tên, mã NCC, số điện thoại, email hoặc địa chỉ..."
+              className="w-full bg-white border border-slate-200 rounded-xl pl-10 pr-9 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/20 transition"
             />
             {searchKeyword && (
               <button
                 type="button"
                 onClick={() => setSearchKeyword('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 rounded-full"
-                title="Xóa tìm kiếm"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-
-          {/* Ô tìm kiếm theo Số điện thoại */}
-          <div className="relative">
-            <PhoneCall className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={searchPhone}
-              onChange={(e) => setSearchPhone(e.target.value)}
-              placeholder="Tìm theo số điện thoại..."
-              className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-8 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/20 transition font-mono"
-            />
-            {searchPhone && (
-              <button
-                type="button"
-                onClick={() => setSearchPhone('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 rounded-full"
-                title="Xóa tìm kiếm"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-
-          {/* Ô tìm kiếm theo Địa chỉ */}
-          <div className="relative">
-            <MapPin className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={searchAddress}
-              onChange={(e) => setSearchAddress(e.target.value)}
-              placeholder="Tìm theo địa chỉ trụ sở / kho..."
-              className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-8 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/20 transition"
-            />
-            {searchAddress && (
-              <button
-                type="button"
-                onClick={() => setSearchAddress('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 rounded-full"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 rounded-full cursor-pointer"
                 title="Xóa tìm kiếm"
               >
                 <X className="w-3.5 h-3.5" />
@@ -323,102 +275,119 @@ export default function SuppliersPage({
         </div>
 
         {/* Bảng danh sách nhà cung cấp */}
-        <div className="overflow-x-auto rounded-xl border border-slate-200">
+        <div className="overflow-x-auto rounded-xl border border-slate-300">
           <table className="w-full text-left text-sm border-collapse">
-            <thead className="bg-slate-50 text-slate-500 text-xs uppercase">
+            <thead className="bg-slate-100/80 text-blue-700 text-xs uppercase font-bold">
               <tr>
-                <th className="p-3 border-b border-slate-200">Mã NCC</th>
-                <th className="p-3 border-b border-slate-200">Tên Nhà cung cấp</th>
-                <th className="p-3 border-b border-slate-200">Số điện thoại</th>
-                <th className="p-3 border-b border-slate-200">Địa chỉ</th>
-                <th className="p-3 border-b border-slate-200 text-right">Thao tác</th>
+                <th className="px-4 py-3.5 w-12 text-center border-b border-slate-300">STT</th>
+                <th className="px-4 py-3.5 border-b border-slate-300">Mã NCC</th>
+                <th className="px-4 py-3.5 border-b border-slate-300">Tên Nhà cung cấp</th>
+                <th className="px-4 py-3.5 border-b border-slate-300">Số điện thoại</th>
+                <th className="px-4 py-3.5 border-b border-slate-300">Địa chỉ</th>
+                <th className="px-4 py-3.5 border-b border-slate-300 text-right">Thao tác</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 text-xs">
-              {filteredSuppliers.map((sup) => {
+            <tbody className="divide-y divide-slate-300 text-xs">
+              {filteredSuppliers.map((sup, idx) => {
                 const isEditing = editingId === sup.id;
                 return (
-                  <tr key={String(sup.id)} className="hover:bg-slate-50/80 transition-colors">
-                    <td className="p-3 font-mono font-semibold text-blue-600 whitespace-nowrap">
+                  <tr
+                    key={String(sup.id)}
+                    className={`${idx % 2 === 1 ? 'bg-blue-100/70' : 'bg-white'} hover:bg-blue-200/50 transition-colors`}
+                  >
+                    <td className="px-4 py-3.5 text-center text-slate-400 font-mono font-medium">
+                      {idx + 1}
+                    </td>
+                    <td className="px-4 py-3.5 font-mono font-bold text-sm text-blue-600 whitespace-nowrap">
                       {sup.code || sup.supplierCode || String(sup.id)}
                     </td>
 
-                    <td className="p-3 font-semibold text-slate-800">
+                    <td className="px-4 py-3.5 font-semibold text-slate-800">
                       {isEditing ? (
                         <input
                           type="text"
                           value={editForm.name}
                           onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                          className="w-full bg-white border border-blue-400 rounded-lg px-2 py-1 text-xs outline-none"
+                          className="w-full bg-white border border-blue-400 rounded-lg px-2.5 py-1.5 text-xs outline-none"
                         />
                       ) : (
                         <div>
                           <div>{sup.name || sup.supplierName}</div>
                           {sup.email && (
-                            <div className="text-[11px] text-slate-400 font-normal">{sup.email}</div>
+                            <div className="text-[11px] text-slate-400 font-normal mt-0.5">{sup.email}</div>
                           )}
                         </div>
                       )}
                     </td>
 
-                    <td className="p-3 text-slate-600 whitespace-nowrap">
+                    <td className="px-4 py-3.5 text-slate-600 whitespace-nowrap">
                       {isEditing ? (
                         <input
                           type="text"
                           value={editForm.phone}
                           onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
-                          className="w-full bg-white border border-blue-400 rounded-lg px-2 py-1 text-xs outline-none font-mono"
+                          className="w-full bg-white border border-blue-400 rounded-lg px-2.5 py-1.5 text-xs outline-none font-mono"
                         />
                       ) : (
                         sup.phone || '--'
                       )}
                     </td>
 
-                    <td className="p-3 text-slate-600">
+                    <td className="px-4 py-3.5 text-slate-600">
                       {isEditing ? (
                         <input
                           type="text"
                           value={editForm.address}
                           onChange={(e) => setEditForm({ ...editForm, address: e.target.value })}
-                          className="w-full bg-white border border-blue-400 rounded-lg px-2 py-1 text-xs outline-none"
+                          className="w-full bg-white border border-blue-400 rounded-lg px-2.5 py-1.5 text-xs outline-none"
                         />
                       ) : (
                         sup.address || '--'
                       )}
                     </td>
 
-                    <td className="p-3 text-right space-x-2 whitespace-nowrap">
-                      {isEditing ? (
-                        <>
-                          <button
-                            onClick={() => handleSaveEdit(sup)}
-                            className="inline-flex items-center text-emerald-600 hover:text-emerald-700 font-semibold text-xs cursor-pointer"
-                          >
-                            <Check className="w-3.5 h-3.5 mr-1" /> Lưu
-                          </button>
-                          <button
-                            onClick={handleCancelEdit}
-                            className="inline-flex items-center text-slate-500 hover:text-slate-700 font-semibold text-xs cursor-pointer"
-                          >
-                            <X className="w-3.5 h-3.5 mr-1" /> Hủy
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          <button
-                            onClick={() => handleStartEdit(sup)}
-                            className="text-blue-600 hover:underline font-medium text-xs cursor-pointer"
-                          >
-                            Sửa
-                          </button>
-                          <button
-                            onClick={() => handleDelete(sup)}
-                            className="text-rose-600 hover:underline font-medium text-xs cursor-pointer"
-                          >
-                            Xóa
-                          </button>
-                        </>
-                      )}
+                    <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center justify-end space-x-1.5">
+                        {isEditing ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleSaveEdit(sup)}
+                              title="Lưu thay đổi"
+                              className="p-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border border-emerald-200 rounded-lg transition-colors inline-flex items-center cursor-pointer"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleCancelEdit}
+                              title="Hủy chỉnh sửa"
+                              className="p-2 bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200 rounded-lg transition-colors inline-flex items-center cursor-pointer"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleStartEdit(sup)}
+                              title="Sửa nhà cung cấp"
+                              className="p-2 bg-blue-50 hover:bg-blue-100 text-blue-600 border border-blue-200 rounded-lg transition-colors inline-flex items-center cursor-pointer"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(sup)}
+                              title="Xóa nhà cung cấp"
+                              className="p-2 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 rounded-lg transition-colors inline-flex items-center cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -426,7 +395,7 @@ export default function SuppliersPage({
 
               {filteredSuppliers.length === 0 && suppliers.length > 0 && (
                 <tr>
-                  <td colSpan={5} className="p-8 text-center text-slate-500 text-xs">
+                  <td colSpan={6} className="p-8 text-center text-slate-500 text-xs">
                     <p className="font-medium text-slate-600 mb-1">
                       Không tìm thấy nhà cung cấp nào khớp với điều kiện tìm kiếm.
                     </p>
@@ -443,7 +412,7 @@ export default function SuppliersPage({
 
               {suppliers.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="p-8 text-center text-slate-400 text-xs">
+                  <td colSpan={6} className="p-8 text-center text-slate-400 text-xs">
                     Hiện chưa có nhà cung cấp nào trong cơ sở dữ liệu.
                   </td>
                 </tr>

@@ -9,6 +9,7 @@ import {
 import { Product, Supplier, Receipt, User, getProductTrackingMeta } from '../types';
 import SerialTraceModal from '../components/SerialTraceModal';
 import QRCodeModal from '../components/common/QRCodeModal';
+import { CurrencyInput } from '../components/common/CurrencyInput';
 import PageBanner from '../components/PageBanner';
 import Pagination from '../components/Pagination';
 
@@ -18,7 +19,7 @@ interface ImportPageProps {
   approvals?: Receipt[];
   devices?: any[];
   onSaveReceipt?: (receiptInfo: any) => Promise<void> | void;
-  onSubmitTicketImeis?: (ticketId: string | number, updatedItems: any[]) => Promise<void> | void;
+  onSubmitTicketImeis?: (ticketId: string | number, updatedItems: any[]) => Promise<boolean | void> | void;
   showAlert?: (msg: string) => void;
   isMonthLocked?: boolean;
   goTo?: (tab: string) => void;
@@ -62,7 +63,6 @@ export default function ImportPage({
   const [importUnitPrice, setImportUnitPrice] = useState<number>(
     products[0]?.importPrice || products[0]?.price || 0
   );
-  const [importNote, setImportNote] = useState('');
 
   // Danh sách mặt hàng trong phiếu đang lập: [{ sku, name, category, qty, unitPrice, totalPrice, supplier, imeis: [] }]
   const [pendingItems, setPendingItems] = useState<any[]>([]);
@@ -298,13 +298,11 @@ export default function ImportPage({
         warehouseLocation: warehouseLocation.trim(),
         destination: warehouseLocation.trim(),
         supplierName: selectedSupplier,
-        note: importNote,
         items: pendingItems,
         totalAmount: totalReceiptAmount
       });
 
       setPendingItems([]);
-      setImportNote('');
       setReceiptCode(generateNewReceiptCode());
       setIsCreateModalOpen(false);
       setSubTab('history');
@@ -342,33 +340,58 @@ export default function ImportPage({
     return currentImeiTicket?.items || [];
   }, [activeImeiTicketId, ticketItemsMap, currentImeiTicket]);
 
+  // Tập hợp toàn bộ mã IMEI/Serial đã tồn tại trong kho (chuẩn hóa chữ hoa)
+  const buildWarehouseSerialSet = () => {
+    return new Set(
+      (devices || [])
+        .map((d: any) => String(d?.imei || d?.serialNumber || '').trim().toUpperCase())
+        .filter(Boolean)
+    );
+  };
+
+  // Sinh 1 mã Serial/IMEI duy nhất không trùng kho và không trùng trong cùng phiếu
+  const generateUniqueSerialCode = (
+    isPhone: boolean,
+    cleanSku: string,
+    seqIndex: number,
+    usedSet: Set<string>
+  ): string => {
+    let code = '';
+    let attempts = 0;
+    do {
+      attempts++;
+      if (isPhone) {
+        // 15 chữ số IMEI chuẩn (86 + 13 chữ số ngẫu nhiên)
+        const rand13 = Math.floor(1000000000000 + Math.random() * 9000000000000);
+        code = `86${rand13}`;
+      } else {
+        const seq = String(seqIndex).padStart(3, '0');
+        const randStr = Math.random().toString(36).substring(2, 7).toUpperCase();
+        code = `SN-${cleanSku}-${seq}-${randStr}`;
+      }
+    } while (usedSet.has(code) && attempts < 200);
+
+    usedSet.add(code);
+    return code;
+  };
+
   // Helper lấy hoặc tự động khởi tạo danh sách IMEI chuẩn do NCC gửi (Packing list)
-  const getOrInitSupplierImeis = (item: any): string[] => {
+  const getOrInitSupplierImeis = (item: any, sharedUsedSet?: Set<string>): string[] => {
+    const usedSet = sharedUsedSet || buildWarehouseSerialSet();
     if (item.supplierImeis && Array.isArray(item.supplierImeis) && item.supplierImeis.length > 0) {
+      item.supplierImeis.forEach((c: string) => usedSet.add(String(c).trim().toUpperCase()));
       return item.supplierImeis;
     }
     if (item.imeis && Array.isArray(item.imeis) && item.imeis.length > 0) {
+      item.imeis.forEach((c: string) => usedSet.add(String(c).trim().toUpperCase()));
       return [...item.imeis];
     }
     const targetCount = Number(item.qty || item.quantity) || 1;
     const isPhone = isSmartphoneItem(item);
     const cleanSku = (item.sku || 'PRD').replace(/[^A-Za-z0-9]/g, '').slice(0, 8).toUpperCase();
     const codes: string[] = [];
-    if (isPhone) {
-      // 15 chữ số IMEI chuẩn của NCC không trùng lặp (2 số đầu 86 + 8 số thời gian + 5 số thứ tự = 15 số)
-      const timePart = String(Date.now()).slice(-8);
-      for (let i = 1; i <= targetCount; i++) {
-        const seq = String(i).padStart(5, '0');
-        codes.push(`86${timePart}${seq}`);
-      }
-    } else {
-      // Serial Number chuẩn cho Laptop / Tablet / Thiết bị
-      const timePart = Date.now().toString().slice(-4);
-      for (let i = 1; i <= targetCount; i++) {
-        const seq = String(i).padStart(3, '0');
-        const randStr = Math.random().toString(36).substring(2, 6).toUpperCase();
-        codes.push(`SN-${cleanSku}-${timePart}-${seq}-${randStr}`);
-      }
+    for (let i = 1; i <= targetCount; i++) {
+      codes.push(generateUniqueSerialCode(isPhone, cleanSku, i, usedSet));
     }
     return codes;
   };
@@ -381,8 +404,13 @@ export default function ImportPage({
     setImeiSearchTerm('');
     setImeiStatusFilter('ALL');
     if (!ticketItemsMap[ticket.id]) {
+      const sharedUsedSet = buildWarehouseSerialSet();
+      (ticket.items || []).forEach((it: any) => {
+        (it.imeis || []).forEach((c: string) => sharedUsedSet.add(String(c).trim().toUpperCase()));
+        (it.supplierImeis || []).forEach((c: string) => sharedUsedSet.add(String(c).trim().toUpperCase()));
+      });
       const clonedItems = (ticket.items || []).map((it: any) => {
-        const supplierImeis = getOrInitSupplierImeis(it);
+        const supplierImeis = getOrInitSupplierImeis(it, sharedUsedSet);
         return {
           ...it,
           supplierImeis: supplierImeis,
@@ -416,6 +444,18 @@ export default function ImportPage({
         if (showAlert) showAlert(`Sản phẩm "${targetItem.name}" đã xác nhận đủ số lượng (${maxQty}/${maxQty})!`);
         return;
       }
+      const normCode = String(code).trim().toUpperCase();
+      if (buildWarehouseSerialSet().has(normCode)) {
+        if (showAlert) showAlert(`Mã ${normCode} đã tồn tại trong hệ thống kho! Vui lòng cập nhật hoặc nhập mã khác.`);
+        return;
+      }
+      const usedByOtherItem = currentTicketItems.some(
+        (it) => it.sku !== sku && (it.imeis || []).some((c: string) => String(c).trim().toUpperCase() === normCode)
+      );
+      if (usedByOtherItem) {
+        if (showAlert) showAlert(`Mã ${normCode} đã được gán cho sản phẩm khác trong cùng phiếu!`);
+        return;
+      }
       newConfirmed = [...currentConfirmed, code];
       if (showAlert) showAlert(`✓ Đã xác nhận mã ${code} từ NCC!`);
     }
@@ -439,15 +479,34 @@ export default function ImportPage({
     const targetItem = currentTicketItems.find((it) => it.sku === sku);
     if (!targetItem) return;
 
+    const warehouseSet = buildWarehouseSerialSet();
+    const otherTicketSet = new Set(
+      currentTicketItems
+        .filter((it) => it.sku !== sku)
+        .flatMap((it) => (it.imeis || []).map((c: string) => String(c).trim().toUpperCase()))
+    );
     const supplierList: string[] = targetItem.supplierImeis || getOrInitSupplierImeis(targetItem);
     const maxQty = Number(targetItem.qty) || 1;
-    const codesToConfirm = supplierList.slice(0, maxQty);
+    const isPhone = isSmartphoneItem(targetItem);
+    const cleanSku = (sku || 'PRD').replace(/[^A-Za-z0-9]/g, '').slice(0, 8).toUpperCase();
+    const usedSet = new Set<string>([...warehouseSet, ...otherTicketSet]);
+
+    // Đảm bảo không có mã nào trùng kho hoặc trùng mặt hàng khác trong phiếu
+    const normalizedSupplierList = supplierList.map((c, idx) => {
+      const norm = String(c).trim().toUpperCase();
+      if (usedSet.has(norm)) {
+        return generateUniqueSerialCode(isPhone, cleanSku, idx + 1, usedSet);
+      }
+      usedSet.add(norm);
+      return norm;
+    });
+    const codesToConfirm = normalizedSupplierList.slice(0, maxQty);
 
     const updatedItems = currentTicketItems.map((it) => {
       if (it.sku === sku) {
         return {
           ...it,
-          supplierImeis: supplierList,
+          supplierImeis: normalizedSupplierList,
           imeis: codesToConfirm
         };
       }
@@ -548,14 +607,14 @@ export default function ImportPage({
     }
 
     // Kiểm tra trùng trong phiếu này
-    const allImeisInTicket = currentTicketItems.flatMap((it) => it.imeis || []);
+    const allImeisInTicket = currentTicketItems.flatMap((it) => (it.imeis || []).map((c: string) => String(c).trim().toUpperCase()));
     if (allImeisInTicket.includes(code)) {
       if (showAlert) showAlert(`Mã ${code} đã tồn tại trong phiếu nhập này!`);
       return;
     }
 
     // Kiểm tra trùng với thiết bị đang có trong kho
-    if (devices && devices.some((d: any) => d.imei === code)) {
+    if (buildWarehouseSerialSet().has(code)) {
       if (showAlert) showAlert(`Mã ${code} đã tồn tại trong kho (thuộc thiết bị khác)!`);
       return;
     }
@@ -613,8 +672,10 @@ export default function ImportPage({
     const isPhone = isSmartphoneItem(targetItem);
     const maxQty = Number(targetItem.qty) || 1;
     let currentList = [...(targetItem.imeis || [])];
-    const allImeisInTicket = new Set(currentTicketItems.flatMap((it) => it.imeis || []));
-    const existingInWarehouse = new Set(devices.map((d: any) => d.imei));
+    const allImeisInTicket = new Set(
+      currentTicketItems.flatMap((it) => (it.imeis || []).map((c: string) => String(c).trim().toUpperCase()))
+    );
+    const existingInWarehouse = buildWarehouseSerialSet();
 
     let addedCount = 0;
     for (const code of rawCodes) {
@@ -707,22 +768,16 @@ export default function ImportPage({
     const isPhone = targetItem ? isSmartphoneItem(targetItem) : false;
     const cleanSku = (activeItemSku || 'PRD').replace(/[^A-Za-z0-9]/g, '').slice(0, 8).toUpperCase();
 
+    const usedSet = buildWarehouseSerialSet();
+    currentTicketItems.forEach((it) => {
+      if (it.sku !== activeItemSku) {
+        (it.imeis || []).forEach((c: string) => usedSet.add(String(c).trim().toUpperCase()));
+      }
+    });
+
     const codes: string[] = [];
-    if (isPhone) {
-      // 15 chữ số IMEI chuẩn không trùng lặp
-      const timePart = String(Date.now()).slice(-8);
-      for (let i = 1; i <= targetCount; i++) {
-        const seq = String(i).padStart(5, '0');
-        codes.push(`86${timePart}${seq}`);
-      }
-    } else {
-      // Serial Number chuẩn cho Laptop / Tablet
-      const timePart = Date.now().toString().slice(-4);
-      for (let i = 1; i <= targetCount; i++) {
-        const seq = String(i).padStart(3, '0');
-        const randStr = Math.random().toString(36).substring(2, 6).toUpperCase();
-        codes.push(`SN-${cleanSku}-${timePart}-${seq}-${randStr}`);
-      }
+    for (let i = 1; i <= targetCount; i++) {
+      codes.push(generateUniqueSerialCode(isPhone, cleanSku, i, usedSet));
     }
 
     const fullText = codes.join('\n');
@@ -738,6 +793,23 @@ export default function ImportPage({
     if (!targetItem) return;
 
     const maxQty = Number(targetItem.qty) || 1;
+    const warehouseSet = buildWarehouseSerialSet();
+    const otherTicketSet = new Set(
+      currentTicketItems
+        .filter((it) => it.sku !== activeItemSku)
+        .flatMap((it) => (it.imeis || []).map((c: string) => String(c).trim().toUpperCase()))
+    );
+    const conflictingCodes = reconcileResult.matched
+      .map((c) => String(c).trim().toUpperCase())
+      .filter((c) => warehouseSet.has(c) || otherTicketSet.has(c));
+
+    if (conflictingCodes.length > 0) {
+      if (showAlert) {
+        showAlert(`Phát hiện ${conflictingCodes.length} mã đã tồn tại trong kho hoặc ở sản phẩm khác (${conflictingCodes[0]}). Vui lòng kiểm tra lại!`);
+      }
+      return;
+    }
+
     const validCodes = reconcileResult.matched.slice(0, maxQty);
 
     const updatedItems = currentTicketItems.map((it) => {
@@ -779,26 +851,14 @@ export default function ImportPage({
     }
 
     const cleanSku = (sku || 'PRD').replace(/[^A-Za-z0-9]/g, '').slice(0, 8).toUpperCase();
-    const existingInTicket = new Set(currentTicketItems.flatMap((it) => it.imeis || []));
-    const existingInWarehouse = new Set(devices.map((d: any) => d.imei || d.serialNumber));
+    const usedSet = new Set<string>([
+      ...buildWarehouseSerialSet(),
+      ...currentTicketItems.flatMap((it) => (it.imeis || []).map((c: string) => String(c).trim().toUpperCase())),
+    ]);
 
     for (let i = 0; i < need; i++) {
-      let code = '';
-      let attempts = 0;
-      do {
-        attempts++;
-        if (meta.kind === 'PHONE') {
-          const rand13 = Math.floor(1000000000000 + Math.random() * 9000000000000);
-          code = `35${rand13}`;
-        } else {
-          const seq = String(currentList.length + 1).padStart(3, '0');
-          const randStr = Math.random().toString(36).substring(2, 6).toUpperCase();
-          code = `SN-${cleanSku}-${seq}-${randStr}`;
-        }
-      } while ((existingInTicket.has(code) || existingInWarehouse.has(code) || currentList.includes(code)) && attempts < 100);
-
+      const code = generateUniqueSerialCode(meta.kind === 'PHONE', cleanSku, currentList.length + 1, usedSet);
       currentList.push(code);
-      existingInTicket.add(code);
     }
 
     const updatedItems = currentTicketItems.map((it) => {
@@ -842,7 +902,7 @@ export default function ImportPage({
   }, [serializedItems]);
 
   // BƯỚC 4: Sau khi nhân viên nhập mã cho sản phẩm xong -> Tồn kho TỰ ĐỘNG TĂNG ngay lập tức
-  const handleCompleteTicketAndIncreaseStock = () => {
+  const handleCompleteTicketAndIncreaseStock = async () => {
     if (!activeImeiTicketId) return;
 
     if (!isTicketFullyFilled) {
@@ -851,9 +911,11 @@ export default function ImportPage({
     }
 
     if (onSubmitTicketImeis) {
-      onSubmitTicketImeis(activeImeiTicketId, currentTicketItems);
-      setActiveImeiTicketId(null);
-      setSubTab('history');
+      const ok = await onSubmitTicketImeis(activeImeiTicketId, currentTicketItems);
+      if (ok !== false) {
+        setActiveImeiTicketId(null);
+        setSubTab('history');
+      }
     } else if (showAlert) {
       showAlert('Đã nạp xong mã Serial/IMEI! Tồn kho đã tự động tăng và phiếu chuyển sang trạng thái "Đã nhập kho".');
       setActiveImeiTicketId(null);
@@ -1008,7 +1070,7 @@ export default function ImportPage({
                   </div>
 
                   {/* Chọn Ngày nhập hàng */}
-                  <div>
+                  <div className="md:col-span-2">
                     <label className="block text-xs font-bold text-slate-700 mb-1">
                       Ngày nhập hàng <span className="text-rose-500">*</span>
                     </label>
@@ -1018,17 +1080,6 @@ export default function ImportPage({
                       onChange={(e) => setReceiptDate(e.target.value)}
                       className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 cursor-pointer shadow-2xs"
                     />
-                  </div>
-
-                  {/* Người lập phiếu */}
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Nhân viên lập phiếu
-                    </label>
-                    <div className="flex items-center space-x-1.5 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 truncate">
-                      <UserCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-                      <span className="truncate">{currentUser?.name || 'Nhân viên kho'} ({currentUser?.role || 'Kho vận'})</span>
-                    </div>
                   </div>
 
                   {/* Chọn Nhà cung cấp */}
@@ -1068,20 +1119,6 @@ export default function ImportPage({
                       <option value="Kho phân phối trung tâm HCM" />
                       <option value="Khu vực kiểm định chất lượng (QC Dock)" />
                     </datalist>
-                  </div>
-
-                  {/* Ghi chú phiếu nhập */}
-                  <div className="md:col-span-4">
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Ghi chú phiếu nhập / Chứng từ NCC kèm theo
-                    </label>
-                    <input
-                      type="text"
-                      value={importNote}
-                      onChange={(e) => setImportNote(e.target.value)}
-                      placeholder="VD: Nhập lô hàng đợt 1 tháng 10, nguyên seal, kèm hóa đơn GTGT số #123456..."
-                      className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-xs text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
-                    />
                   </div>
                 </div>
               </div>
@@ -1192,19 +1229,11 @@ export default function ImportPage({
                       <label className="block text-xs font-bold text-slate-700">
                         Đơn giá nhập (VNĐ)
                       </label>
-                      <div className="relative">
-                        <input
-                          type="number"
-                          min="0"
-                          step="1000"
-                          value={importUnitPrice}
-                          onChange={(e) => setImportUnitPrice(Math.max(0, parseFloat(e.target.value) || 0))}
-                          className="w-full h-10 bg-white border border-slate-300 rounded-xl px-3.5 text-xs font-bold font-mono text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 shadow-2xs pr-8"
-                        />
-                        <span className="absolute right-3 top-2.5 text-xs text-slate-400 font-semibold pointer-events-none">
-                          ₫
-                        </span>
-                      </div>
+                      <CurrencyInput
+                        value={importUnitPrice}
+                        onValueChange={(_, num) => setImportUnitPrice(num)}
+                        className="w-full h-10 bg-white border border-slate-300 rounded-xl px-3.5 text-xs font-bold font-mono text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 shadow-2xs pr-8"
+                      />
                     </div>
 
                     {/* Cột 3: Thành tiền tạm tính */}
@@ -1236,7 +1265,7 @@ export default function ImportPage({
                 {/* Bảng danh sách hàng hóa trong phiếu nhập */}
                 <div className="overflow-x-auto rounded-xl border border-slate-200 shadow-2xs">
                   <table className="w-full text-left text-sm border-collapse">
-                    <thead className="bg-slate-50 text-slate-500 text-xs uppercase font-semibold">
+                    <thead className="bg-slate-50 text-blue-700 text-xs uppercase font-semibold">
                       <tr>
                         <th className="p-3.5 w-12 text-center">STT</th>
                         <th className="p-3.5 min-w-[200px]">Sản phẩm &amp; SKU</th>
@@ -1249,7 +1278,10 @@ export default function ImportPage({
                     </thead>
                     <tbody className="divide-y divide-slate-200">
                       {pendingItems.map((item, idx) => (
-                        <tr key={item.sku} className="hover:bg-slate-50/70 transition-colors">
+                        <tr
+                          key={item.sku}
+                          className={`${idx % 2 === 1 ? 'bg-blue-100/70' : 'bg-white'} hover:bg-blue-200/50 transition-colors`}
+                        >
                           <td className="p-3.5 text-xs text-slate-400 font-mono text-center">{idx + 1}</td>
                           <td className="p-3.5">
                             <p className="font-bold text-slate-800 text-xs">{item.name}</p>
@@ -1312,7 +1344,7 @@ export default function ImportPage({
                             <div className="flex flex-col items-center justify-center text-slate-400 space-y-2">
                               <PackagePlus className="w-8 h-8 text-slate-300 stroke-[1.5]" />
                               <p className="text-xs font-medium text-slate-600">Chưa có sản phẩm nào trong phiếu nhập này.</p>
-                              <p className="text-[11px] text-slate-400">Hãy chọn sản phẩm, số lượng và bấm "+ Thêm vào phiếu" ở trên.</p>
+                              <p className="text-[11px] text-slate-400">Hãy chọn sản phẩm, số lượng và bấm "Thêm vào phiếu" ở trên.</p>
                             </div>
                           </td>
                         </tr>
@@ -1357,14 +1389,6 @@ export default function ImportPage({
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => showAlert && showAlert('Đã xuất bản nháp phiếu nhập PDF!')}
-                    className="px-3.5 py-2.5 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold transition cursor-pointer flex items-center space-x-1"
-                  >
-                    <FileText className="w-3.5 h-3.5 text-slate-500" />
-                    <span>In phiếu</span>
-                  </button>
-                  <button
-                    type="button"
                     onClick={handleSubmitImportReceipt}
                     disabled={isMonthLocked || pendingItems.length === 0}
                     className={`px-5 py-2.5 font-bold rounded-xl text-xs transition shadow-md flex items-center space-x-2 cursor-pointer ${
@@ -1374,7 +1398,7 @@ export default function ImportPage({
                     }`}
                   >
                     <Send className="w-4 h-4" />
-                    <span>Xác nhận tạo phiếu &amp; Gửi Quản lý duyệt</span>
+                    <span>Xác nhận</span>
                   </button>
                 </div>
               </div>
@@ -1389,9 +1413,9 @@ export default function ImportPage({
           {/* Nếu chưa chọn phiếu nào hoặc đang xem danh sách phiếu chờ nạp IMEI */}
           {!activeImeiTicketId ? (
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
-              <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-2">
+              <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
                 <div>
-                  <h3 className="font-bold text-slate-800 text-base flex items-center space-x-2">
+                  <h3 className="font-bold text-blue-700 text-lg flex items-center space-x-2">
                     <ScanBarcode className="w-5 h-5 text-purple-600" />
                     <span>Nạp mã IMEI</span>
                   </h3>
@@ -1404,57 +1428,63 @@ export default function ImportPage({
                 </span>
               </div>
 
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto rounded-xl border border-slate-300">
                 <table className="w-full text-left text-sm border-collapse">
-                  <thead className="bg-slate-50 text-slate-500 text-xs uppercase font-semibold">
+                  <thead className="bg-slate-100/80 text-blue-700 text-xs uppercase font-bold border-b border-slate-300">
                     <tr>
-                      <th className="p-3.5">Mã phiếu &amp; Thời gian</th>
-                      <th className="p-3.5">Nhà cung cấp</th>
-                      <th className="p-3.5">Nơi nhận hàng</th>
-                      <th className="p-3.5">Mặt hàng &amp; Số lượng</th>
-                      <th className="p-3.5">Trạng thái</th>
-                      <th className="p-3.5 text-right">Thao tác</th>
+                      <th className="px-4 py-3.5 w-12 text-center">STT</th>
+                      <th className="px-4 py-3.5">Mã phiếu</th>
+                      <th className="px-4 py-3.5">Nhà cung cấp</th>
+                      <th className="px-4 py-3.5">Nơi nhận hàng</th>
+                      <th className="px-4 py-3.5">Mặt hàng &amp; Số lượng</th>
+                      <th className="px-4 py-3.5">Trạng thái</th>
+                      <th className="px-4 py-3.5 text-right">Thao tác</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {pendingImeiTickets.map((ticket) => {
+                  <tbody className="divide-y divide-slate-300">
+                    {pendingImeiTickets.map((ticket, tIdx) => {
                       const totalQty = (ticket.items || []).reduce((s, it) => s + (Number(it.qty) || 1), 0);
                       return (
-                        <tr key={ticket.id} className="hover:bg-slate-50/70 transition-colors">
-                          <td className="p-3.5">
-                            <p className="font-mono font-bold text-purple-700">{ticket.id}</p>
-                            <p className="text-[11px] text-slate-400 mt-0.5">{ticket.createdAt || 'Hôm nay'}</p>
+                        <tr
+                          key={ticket.id}
+                          className={`${tIdx % 2 === 1 ? 'bg-blue-100/70' : 'bg-white'} hover:bg-blue-200/50 transition-colors`}
+                        >
+                          <td className="px-4 py-3.5 text-center text-xs text-slate-400 font-mono font-medium">
+                            {tIdx + 1}
                           </td>
-                          <td className="p-3.5 text-xs font-semibold text-slate-800">
+                          <td className="px-4 py-3.5">
+                            <p className="font-mono font-bold text-sm text-purple-700">{ticket.id}</p>
+                          </td>
+                          <td className="px-4 py-3.5 text-xs font-semibold text-slate-800">
                             {ticket.supplierName || ticket.summary?.split('(')[1]?.replace(')', '') || ticket.creator}
                           </td>
-                          <td className="p-3.5 text-xs text-slate-600">
+                          <td className="px-4 py-3.5 text-xs text-slate-600">
                             {ticket.warehouseLocation || ticket.destination || 'Kho chính - Kho hàng thông minh'}
                           </td>
-                          <td className="p-3.5">
+                          <td className="px-4 py-3.5">
                             <p className="text-xs font-bold text-slate-800">
                               {ticket.items?.length || 1} dòng sản phẩm &bull; {totalQty} chiếc
                             </p>
-                            <div className="flex flex-wrap gap-1 mt-1">
+                            <div className="flex flex-wrap gap-1.5 mt-1">
                               {(ticket.items || []).map((it, idx) => (
-                                <span key={idx} className="text-[10px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-mono">
+                                <span key={idx} className="text-[11px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-mono">
                                   {it.name || it.sku}: {it.qty} chiếc
                                 </span>
                               ))}
                             </div>
                           </td>
-                          <td className="p-3.5">
-                            <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200">
-                              <span>📲 Chờ nhận hàng &amp; nạp mã</span>
+                          <td className="px-4 py-3.5">
+                            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200">
+                              <span>Chờ nhận hàng &amp; nạp mã</span>
                             </span>
                           </td>
-                          <td className="p-3.5 text-right">
+                          <td className="px-4 py-3.5 text-right">
                             <button
                               type="button"
                               onClick={() => handleOpenTicketToEnterImei(ticket)}
                               className="px-3.5 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold transition shadow-md shadow-purple-600/20 inline-flex items-center space-x-1.5 cursor-pointer whitespace-nowrap"
                             >
-                              <ScanBarcode className="w-3.5 h-3.5" />
+                              <ScanBarcode className="w-4 h-4" />
                               <span>Kiểm hàng &amp; Nạp mã &rarr;</span>
                             </button>
                           </td>
@@ -1463,7 +1493,7 @@ export default function ImportPage({
                     })}
                     {pendingImeiTickets.length === 0 && (
                       <tr>
-                        <td colSpan={6} className="p-12 text-center text-slate-400 text-xs">
+                        <td colSpan={7} className="p-10 text-center text-slate-400 text-xs">
                           Hiện không có phiếu nào đang chờ nhận hàng và nạp mã. Hãy lập phiếu nhập mới và chờ Quản lý duyệt.
                         </td>
                       </tr>
@@ -1614,6 +1644,7 @@ export default function ImportPage({
                       <p><span className="text-slate-400">Nhà cung cấp:</span> <b className="text-slate-800">{currentImeiTicket?.supplierName || (typeof currentImeiTicket?.supplier === 'object' ? currentImeiTicket?.supplier?.name : currentImeiTicket?.supplier) || 'Nhà cung cấp'}</b></p>
                       <p><span className="text-slate-400">Nơi nhận:</span> <b className="text-slate-800">{currentImeiTicket?.warehouseLocation || currentImeiTicket?.destination || 'Kho chính'}</b></p>
                       <p><span className="text-slate-400">Mã phiếu:</span> <b className="font-mono text-purple-700">{currentImeiTicket?.id}</b></p>
+                      <p><span className="text-slate-400">Thời gian:</span> <b className="text-slate-800">{currentImeiTicket?.receiptDate || currentImeiTicket?.createdAt || 'Hôm nay'}</b></p>
                     </div>
                   </div>
                 </div>
@@ -1811,7 +1842,7 @@ export default function ImportPage({
                         {/* Bảng danh sách IMEI do NCC gửi */}
                         <div className="border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
                           <table className="w-full text-left text-xs border-collapse">
-                            <thead className="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-200">
+                            <thead className="bg-slate-50 text-blue-700 uppercase font-semibold border-b border-slate-200">
                               <tr>
                                 <th className="p-3 w-12 text-center">STT</th>
                                 <th className="p-3">Mã Serial / IMEI do NCC gửi</th>
@@ -1826,7 +1857,9 @@ export default function ImportPage({
                                   <tr
                                     key={code}
                                     className={`transition-colors ${
-                                      isConfirmed ? 'bg-emerald-50/50 hover:bg-emerald-50' : 'hover:bg-slate-50/80'
+                                      isConfirmed
+                                        ? 'bg-emerald-50/70 hover:bg-emerald-100/60'
+                                        : `${idx % 2 === 1 ? 'bg-blue-100/70' : 'bg-white'} hover:bg-blue-200/50`
                                     }`}
                                   >
                                     <td className="p-3 text-center font-mono text-slate-400 font-bold">
@@ -1905,26 +1938,13 @@ export default function ImportPage({
 
                         {/* Khi toàn bộ sản phẩm trong phiếu đã xác nhận đủ */}
                         {isTicketFullyFilled && (
-                          <div className="bg-emerald-50 border border-emerald-300 rounded-2xl p-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 text-xs text-emerald-900 shadow-sm animate-in fade-in">
-                            <div className="flex items-center space-x-3">
-                              <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                                <Check className="w-5 h-5" />
-                              </div>
-                              <div>
-                                <p className="font-bold text-sm text-emerald-900">
-                                  Đã xác nhận đầy đủ 100% mã IMEI từ Nhà cung cấp!
-                                </p>
-                                <p className="text-emerald-700 mt-0.5">
-                                  Tất cả sản phẩm đã được kiểm đếm chính xác. Bấm nút bên cạnh để hoàn tất và <b>tự động tăng tồn kho ngay lập tức</b>.
-                                </p>
-                              </div>
-                            </div>
+                          <div className="flex justify-end animate-in fade-in">
                             <button
                               type="button"
                               onClick={handleCompleteTicketAndIncreaseStock}
-                              className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl transition shadow-md shadow-emerald-600/20 cursor-pointer whitespace-nowrap active:scale-95"
+                              className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition shadow-md shadow-emerald-600/20 cursor-pointer whitespace-nowrap active:scale-95"
                             >
-                              Xác nhận &amp; Tự động tăng tồn kho &rarr;
+                              Xác nhận
                             </button>
                           </div>
                         )}
@@ -2243,16 +2263,16 @@ export default function ImportPage({
       {subTab === 'history' && (
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
           {/* Header tiêu đề và nút Tạo phiếu */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-slate-100">
             <div>
               <div className="flex items-center space-x-3">
-                <h3 className="font-bold text-slate-800 text-base">Danh Sách Phiếu Nhập Kho</h3>
-                <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200">
+                <h3 className="font-bold text-blue-700 text-lg">Danh Sách Phiếu Nhập Kho</h3>
+                <span className="text-xs px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200">
                   {filteredImportTickets.length} phiếu
                 </span>
               </div>
               <p className="text-xs text-slate-500 mt-1">
-                Theo dõi tiến trình 4 bước: 1. NV lập phiếu &amp; tính tiền &rarr; 2. QL duyệt &rarr; 3. NV nhận hàng &amp; kiểm tra Serial/IMEI &rarr; 4. Tự động tăng tồn kho.
+                Quản lý danh sách phiếu nhập kho, trạng thái phê duyệt và tiến trình kiểm hàng/nạp IMEI.
               </p>
             </div>
 
@@ -2288,31 +2308,31 @@ export default function ImportPage({
                   setTicketSearchTerm('');
                   setImportPage(1);
                 }}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
                 title="Xóa tìm kiếm"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-4 h-4" />
               </button>
             )}
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto rounded-xl border border-slate-300">
             <table className="w-full text-left text-sm border-collapse">
-              <thead className="bg-slate-50 text-slate-500 text-xs uppercase font-semibold">
+              <thead className="bg-slate-100/80 text-blue-700 text-xs uppercase font-bold border-b border-slate-300">
                 <tr>
-                  <th className="p-3.5">Mã phiếu</th>
-                  <th className="p-3.5">Ngày nhập</th>
-                  <th className="p-3.5">Người tạo</th>
-                  <th className="p-3.5">Nhà cung cấp</th>
-                  <th className="p-3.5">Kho nhận</th>
-                  <th className="p-3.5 text-center">Số lượng</th>
-                  <th className="p-3.5 text-right">Tổng tiền</th>
-                  <th className="p-3.5 text-center">Trạng thái</th>
-                  <th className="p-3.5 text-right">Thao tác</th>
+                  <th className="px-4 py-3.5 w-12 text-center">STT</th>
+                  <th className="px-4 py-3.5">Mã phiếu</th>
+                  <th className="px-4 py-3.5">Người tạo</th>
+                  <th className="px-4 py-3.5">Nhà cung cấp</th>
+                  <th className="px-4 py-3.5">Kho nhận</th>
+                  <th className="px-4 py-3.5 text-center">Số lượng</th>
+                  <th className="px-4 py-3.5 text-right">Tổng tiền</th>
+                  <th className="px-4 py-3.5 text-center">Trạng thái</th>
+                  <th className="px-4 py-3.5 text-right">Thao tác</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200">
-                {paginatedImportTickets.map((t) => {
+              <tbody className="divide-y divide-slate-300">
+                {paginatedImportTickets.map((t, idx) => {
                   const isExpanded = expandedTicketId === t.id;
                   const ticketTotalQty = (t.items || []).reduce(
                     (sum, it) => sum + (Number(it.qty) || it.imeis?.length || 1),
@@ -2329,32 +2349,32 @@ export default function ImportPage({
 
                   return (
                     <React.Fragment key={t.id}>
-                      <tr className="hover:bg-slate-50/70 transition-colors">
-                        <td className="p-3.5 font-mono font-bold text-xs text-emerald-700 whitespace-nowrap">
+                      <tr className={`${idx % 2 === 1 ? 'bg-blue-100/70' : 'bg-white'} hover:bg-blue-200/50 transition-colors`}>
+                        <td className="px-4 py-3.5 text-center text-xs text-slate-400 font-mono font-medium">
+                          {(importPage - 1) * importPageSize + idx + 1}
+                        </td>
+                        <td className="px-4 py-3.5 font-mono font-bold text-sm text-emerald-700 whitespace-nowrap">
                           {t.code || t.id}
                         </td>
-                        <td className="p-3.5 text-xs text-slate-600 whitespace-nowrap">
-                          {t.receiptDate || t.createdAt || '24/10/2026'}
-                        </td>
-                        <td className="p-3.5 text-xs text-slate-700 font-medium whitespace-nowrap">
+                        <td className="px-4 py-3.5 text-xs text-slate-700 font-medium whitespace-nowrap">
                           {t.creator}
                         </td>
-                        <td className="p-3.5 text-xs font-semibold text-slate-800">
+                        <td className="px-4 py-3.5 text-xs font-semibold text-slate-800">
                           {t.supplierName || t.summary?.split('(')[1]?.replace(')', '') || 'Kho trung tâm'}
                         </td>
-                        <td className="p-3.5 text-xs text-slate-600">
+                        <td className="px-4 py-3.5 text-xs text-slate-600">
                           {t.warehouseLocation || t.destination || 'Kho chính - Zone A'}
                         </td>
-                        <td className="p-3.5 text-center whitespace-nowrap">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                        <td className="px-4 py-3.5 text-center whitespace-nowrap">
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
                             {ticketTotalQty} chiếc
                           </span>
-                          <p className="text-[10px] text-slate-400 mt-0.5">{t.items?.length || 1} sản phẩm</p>
+                          <p className="text-[11px] text-slate-400 mt-0.5">{t.items?.length || 1} sản phẩm</p>
                         </td>
-                        <td className="p-3.5 text-right font-mono font-bold text-xs text-emerald-700 whitespace-nowrap">
+                        <td className="px-4 py-3.5 text-right font-mono font-bold text-sm text-emerald-700 whitespace-nowrap">
                           {formatCurrency(ticketAmount)}
                         </td>
-                        <td className="p-3.5 text-center whitespace-nowrap">
+                        <td className="px-4 py-3.5 text-center whitespace-nowrap">
                           <span
                             className={`inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-semibold ${t.status === 'Chờ duyệt số lượng' || t.status === 'Chờ duyệt'
                               ? 'bg-amber-50 text-amber-700 border border-amber-200'
@@ -2381,14 +2401,14 @@ export default function ImportPage({
                             )}
                           </span>
                         </td>
-                        <td className="p-3.5 text-right space-x-2 whitespace-nowrap">
+                        <td className="px-4 py-3.5 text-right space-x-2 whitespace-nowrap">
                           {t.status === 'Chờ nạp IMEI' && (
                             <button
                               type="button"
                               onClick={() => handleOpenTicketToEnterImei(t)}
-                              className="px-2.5 py-1 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-bold transition shadow-xs cursor-pointer inline-flex items-center space-x-1"
+                              className="px-2.5 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-bold transition shadow-xs cursor-pointer inline-flex items-center space-x-1"
                             >
-                              <ScanBarcode className="w-3 h-3" />
+                              <ScanBarcode className="w-3.5 h-3.5" />
                               <span>Kiểm hàng</span>
                             </button>
                           )}
@@ -2402,7 +2422,7 @@ export default function ImportPage({
                               badgeText: 'MÃ QR PHIẾU NHẬP',
                               badgeColor: 'emerald',
                             })}
-                            className="p-1.5 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition inline-flex items-center space-x-1 text-xs font-semibold cursor-pointer border border-emerald-200"
+                            className="px-2.5 py-1.5 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition inline-flex items-center space-x-1 text-xs font-semibold cursor-pointer border border-emerald-200"
                             title="Xem & in mã QR phiếu để quét bằng Mobile App"
                           >
                             <QrIcon className="w-3.5 h-3.5 text-emerald-600" />
@@ -2411,7 +2431,7 @@ export default function ImportPage({
                           <button
                             type="button"
                             onClick={() => setExpandedTicketId(isExpanded ? null : t.id)}
-                            className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition inline-flex items-center space-x-1 text-xs font-semibold cursor-pointer"
+                            className="px-2.5 py-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition inline-flex items-center space-x-1 text-xs font-semibold cursor-pointer"
                           >
                             <Eye className="w-3.5 h-3.5" />
                             <span>{isExpanded ? 'Đóng' : 'Chi tiết'}</span>
@@ -2429,7 +2449,8 @@ export default function ImportPage({
                                   <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
                                   <span>Chi tiết mặt hàng phiếu {t.code || t.id}:</span>
                                 </p>
-                                <div className="flex items-center space-x-4 text-slate-500">
+                                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-500">
+                                  <span>Ngày nhập: <b>{t.receiptDate || t.createdAt || '24/10/2026'}</b></span>
                                   <span>Nơi nhận: <b>{t.warehouseLocation || t.destination || 'Kho chính'}</b></span>
                                   <span>Tổng tiền: <b className="text-emerald-700 font-mono">{formatCurrency(ticketAmount)}</b></span>
                                 </div>

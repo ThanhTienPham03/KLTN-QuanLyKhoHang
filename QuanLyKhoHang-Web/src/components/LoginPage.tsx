@@ -53,9 +53,11 @@ export default function LoginPage() {
       <div className="w-full max-w-md relative z-10 animate-in fade-in zoom-in-95 duration-300">
         {/* Header thương hiệu */}
         <div className="text-center mb-7">
-          <div className="inline-flex items-center justify-center w-14 h-14 bg-gradient-to-tr from-blue-600 to-indigo-600 text-white rounded-2xl shadow-xl shadow-blue-500/25 mb-3 ring-4 ring-white">
-            <Boxes className="w-7 h-7" />
-          </div>
+          <img
+            src="/logo.png"
+            alt="TechWMS Pro Logo"
+            className="w-20 h-20 object-contain mx-auto mb-3 drop-shadow-md"
+          />
           <h1 className="text-2xl font-black tracking-tight text-slate-900 flex items-center justify-center gap-1.5">
             TechWMS
             <span className="text-[10px] font-bold uppercase tracking-wider bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full border border-blue-200">

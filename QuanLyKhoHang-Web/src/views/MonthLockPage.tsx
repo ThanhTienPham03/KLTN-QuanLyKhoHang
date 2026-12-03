@@ -326,7 +326,7 @@ export default function MonthLockPage({
         {/* Header của Khối Selection */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
           <div>
-            <h3 className="text-lg font-black text-slate-800 flex items-center space-x-2">
+            <h3 className="text-lg font-black text-blue-700 flex items-center space-x-2">
               <Calendar className="w-5 h-5 text-blue-600" />
               <span>Chọn kỳ kế toán cần khóa hoặc mở sổ</span>
             </h3>
@@ -525,7 +525,7 @@ export default function MonthLockPage({
               <History className="w-4 h-4" />
             </div>
             <div>
-              <h4 className="font-bold text-sm text-slate-800">Danh sách các kỳ kho đã khóa sổ</h4>
+              <h4 className="font-bold text-sm text-blue-700">Danh sách các kỳ kho đã khóa sổ</h4>
               <p className="text-xs text-slate-500">Dữ liệu các kỳ đang được đóng băng số liệu trong Database</p>
             </div>
           </div>
@@ -545,29 +545,33 @@ export default function MonthLockPage({
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto rounded-xl border border-slate-300">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-slate-50/80 border-b border-slate-200/80 text-slate-500 font-extrabold uppercase tracking-wider text-[11px]">
+                <tr className="bg-slate-100/80 border-b border-slate-300 text-blue-700 font-bold uppercase tracking-wider text-xs">
+                  <th className="py-3.5 px-4 w-12 text-center">STT</th>
                   <th className="py-3.5 px-5">Kỳ kế toán</th>
                   <th className="py-3.5 px-5">Mã chốt sổ</th>
                   <th className="py-3.5 px-5">Trạng thái</th>
                   <th className="py-3.5 px-5">Người chốt sổ</th>
-                  <th className="py-3.5 px-5">Thời gian thực hiện</th>
                   <th className="py-3.5 px-5 text-right">Thao tác</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 font-medium">
+              <tbody className="divide-y divide-slate-300 font-medium">
                 {monthLocks.map((lock: any, index: number) => {
                   const y = lock.year ?? lock.closingYear;
                   const m = lock.month ?? lock.closingMonth;
                   const code = lock.closingCode || `CLOSING-${y}${String(m).padStart(2, '0')}`;
                   const performer = lock.lockedBy || lock.closedBy?.fullName || lock.closedBy?.username || 'Quản lý kho';
-                  const dateStr = lock.lockedAt || lock.closedAt;
-                  const formattedDate = dateStr ? new Date(dateStr).toLocaleString('vi-VN') : '—';
 
                   return (
-                    <tr key={lock.id || index} className="hover:bg-slate-50/70 transition">
+                    <tr
+                      key={lock.id || index}
+                      className={`${index % 2 === 1 ? 'bg-blue-100/70' : 'bg-white'} hover:bg-blue-200/50 transition`}
+                    >
+                      <td className="py-4 px-4 text-center text-slate-400 font-mono font-medium">
+                        {index + 1}
+                      </td>
                       <td className="py-4 px-5">
                         <div className="flex items-center space-x-2.5 font-black text-slate-800 text-sm">
                           <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
@@ -576,9 +580,9 @@ export default function MonthLockPage({
                           <span>Tháng {m}/{y}</span>
                         </div>
                       </td>
-                      <td className="py-4 px-5 font-mono text-slate-600 font-semibold">{code}</td>
+                      <td className="py-4 px-5 font-mono text-sm text-slate-700 font-bold">{code}</td>
                       <td className="py-4 px-5">
-                        <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200">
+                        <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-amber-100 text-amber-800 border border-amber-200">
                           <Lock className="w-3 h-3" />
                           <span>ĐÃ KHÓA SỔ</span>
                         </span>
@@ -589,12 +593,6 @@ export default function MonthLockPage({
                             {performer.charAt(0).toUpperCase()}
                           </div>
                           <span>{performer}</span>
-                        </div>
-                      </td>
-                      <td className="py-4 px-5 text-slate-500">
-                        <div className="flex items-center space-x-1.5">
-                          <Clock className="w-3.5 h-3.5 text-slate-400" />
-                          <span>{formattedDate}</span>
                         </div>
                       </td>
                       <td className="py-4 px-5 text-right">
@@ -799,23 +797,30 @@ export default function MonthLockPage({
                 </div>
 
                 {/* Bảng chi tiết sản phẩm */}
-                <div className="border border-slate-200 rounded-2xl overflow-hidden">
+                <div className="border border-slate-300 rounded-2xl overflow-hidden">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="bg-slate-50/90 border-b border-slate-200 text-slate-500 font-extrabold uppercase tracking-wider text-[11px]">
-                        <th className="py-3 px-4">Mã SKU</th>
-                        <th className="py-3 px-4">Tên sản phẩm</th>
-                        <th className="py-3 px-4 text-right">Tồn đầu kỳ</th>
-                        <th className="py-3 px-4 text-right">Tổng nhập</th>
-                        <th className="py-3 px-4 text-right">Tổng xuất</th>
-                        <th className="py-3 px-4 text-right">Tồn chốt sổ</th>
-                        <th className="py-3 px-4 text-right">Giá trị tồn</th>
+                      <tr className="bg-slate-100/80 border-b border-slate-300 text-blue-700 font-bold uppercase tracking-wider text-xs">
+                        <th className="py-3.5 px-4 w-12 text-center">STT</th>
+                        <th className="py-3.5 px-4">Mã SKU</th>
+                        <th className="py-3.5 px-4">Tên sản phẩm</th>
+                        <th className="py-3.5 px-4 text-right">Tồn đầu kỳ</th>
+                        <th className="py-3.5 px-4 text-right">Tổng nhập</th>
+                        <th className="py-3.5 px-4 text-right">Tổng xuất</th>
+                        <th className="py-3.5 px-4 text-right">Tồn chốt sổ</th>
+                        <th className="py-3.5 px-4 text-right">Giá trị tồn</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 font-medium">
+                    <tbody className="divide-y divide-slate-300 font-medium">
                       {detailModal.data.details.map((item: any, idx: number) => (
-                        <tr key={item.id || idx} className="hover:bg-slate-50/70 transition">
-                          <td className="py-3 px-4 font-mono font-bold text-blue-600">
+                        <tr
+                          key={item.id || idx}
+                          className={`${idx % 2 === 1 ? 'bg-blue-100/70' : 'bg-white'} hover:bg-blue-200/50 transition`}
+                        >
+                          <td className="py-3.5 px-4 text-center text-slate-400 font-mono font-medium">
+                            {idx + 1}
+                          </td>
+                          <td className="py-3.5 px-4 font-mono font-bold text-sm text-blue-600">
                             {item.product?.productCode || item.product?.sku || '—'}
                           </td>
                           <td className="py-3 px-4 text-slate-800 font-semibold">

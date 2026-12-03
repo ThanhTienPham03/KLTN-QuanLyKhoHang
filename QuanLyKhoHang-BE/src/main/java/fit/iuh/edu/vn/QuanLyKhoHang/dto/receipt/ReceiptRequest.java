@@ -22,6 +22,8 @@ public class ReceiptRequest {
 
     private String supplierName;
 
+    private String recipient;
+
     private String note;
 
     @NotEmpty(message = "Danh sách sản phẩm không được để trống")

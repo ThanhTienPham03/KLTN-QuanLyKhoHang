@@ -73,9 +73,9 @@ export default function ApprovalsPage({ approvals = [], onApproval, isManager = 
       )}
 
       <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-6">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-5">
           <div>
-            <h2 className="text-xl font-bold text-slate-800">Phê duyệt Phiếu Nhập - Xuất Kho</h2>
+            <h2 className="text-xl font-bold text-blue-700">Phê duyệt Phiếu Nhập - Xuất Kho</h2>
           </div>
           <div className="flex items-center space-x-2">
             <span className="bg-amber-50 text-amber-700 border border-amber-200 px-3 py-1.5 rounded-xl text-xs font-bold">
@@ -93,23 +93,23 @@ export default function ApprovalsPage({ approvals = [], onApproval, isManager = 
           </div>
         )}
 
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto rounded-xl border border-slate-300">
           <table className="w-full text-left text-sm border-collapse">
-            <thead className="bg-slate-50 text-slate-500 text-xs uppercase font-semibold">
+            <thead className="bg-slate-100/80 text-blue-700 text-xs uppercase font-bold border-b border-slate-300">
               <tr>
-                <th className="p-3.5 whitespace-nowrap">Mã phiếu</th>
-                <th className="p-3.5 whitespace-nowrap">Thời gian</th>
-                <th className="p-3.5 whitespace-nowrap">Loại phiếu</th>
-                <th className="p-3.5 whitespace-nowrap">Người tạo</th>
-                <th className="p-3.5 whitespace-nowrap">Đối tác / NCC</th>
-                <th className="p-3.5 whitespace-nowrap text-center">Quy mô</th>
-                <th className="p-3.5 whitespace-nowrap text-right">Tổng tiền</th>
-                <th className="p-3.5 whitespace-nowrap text-center">Trạng thái</th>
-                <th className="p-3.5 whitespace-nowrap text-right">Hành động phê duyệt</th>
+                <th className="px-4 py-3.5 w-12 text-center whitespace-nowrap">STT</th>
+                <th className="px-4 py-3.5 whitespace-nowrap">Mã phiếu</th>
+                <th className="px-4 py-3.5 whitespace-nowrap">Loại phiếu</th>
+                <th className="px-4 py-3.5 whitespace-nowrap">Người tạo</th>
+                <th className="px-4 py-3.5 whitespace-nowrap">Đối tác / NCC</th>
+                <th className="px-4 py-3.5 whitespace-nowrap text-center">Số lượng</th>
+                <th className="px-4 py-3.5 whitespace-nowrap text-right">Tổng tiền</th>
+                <th className="px-4 py-3.5 whitespace-nowrap text-center">Trạng thái</th>
+                <th className="px-4 py-3.5 whitespace-nowrap text-right">Hành động phê duyệt</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200">
-              {approvals.map((item) => {
+            <tbody className="divide-y divide-slate-300">
+              {approvals.map((item, idx) => {
                 const isImport = item.type === 'Nhập kho' || item.receiptType === 'NHAP_KHO' || String(item.id).startsWith('#PNK');
                 const isExpanded = expandedId === item.id;
                 const items = item.items || item.details || [];
@@ -124,8 +124,11 @@ export default function ApprovalsPage({ approvals = [], onApproval, isManager = 
 
                 return (
                   <React.Fragment key={String(item.id)}>
-                    <tr className="hover:bg-slate-50/80 transition-colors">
-                      <td className="p-3.5 font-mono font-bold text-xs text-blue-600 whitespace-nowrap">
+                    <tr className={`${idx % 2 === 1 ? 'bg-blue-100/70' : 'bg-white'} hover:bg-blue-200/50 transition-colors`}>
+                      <td className="px-4 py-3.5 text-center text-xs text-slate-400 font-mono font-medium">
+                        {idx + 1}
+                      </td>
+                      <td className="px-4 py-3.5 font-mono font-bold text-sm text-blue-600 whitespace-nowrap">
                         <div className="flex items-center space-x-1.5">
                           <span>{item.code || String(item.id)}</span>
                           {items.length > 0 && (
@@ -134,15 +137,12 @@ export default function ApprovalsPage({ approvals = [], onApproval, isManager = 
                               title="Xem chi tiết hàng hóa"
                               className="text-xs text-slate-400 hover:text-blue-600 p-1 rounded-md hover:bg-blue-50 transition cursor-pointer"
                             >
-                              {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                              {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                             </button>
                           )}
                         </div>
                       </td>
-                      <td className="p-3.5 text-xs text-slate-600 whitespace-nowrap">
-                        {item.receiptDate ? item.receiptDate : item.createdAt || 'Hôm nay'}
-                      </td>
-                      <td className="p-3.5 whitespace-nowrap">
+                      <td className="px-4 py-3.5 whitespace-nowrap">
                         <span
                           className={`inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-bold border ${
                             isImport
@@ -163,32 +163,31 @@ export default function ApprovalsPage({ approvals = [], onApproval, isManager = 
                           )}
                         </span>
                       </td>
-                      <td className="p-3.5 text-xs text-slate-700 font-medium whitespace-nowrap">{item.creator || item.createdByName}</td>
-                      <td className="p-3.5 text-xs font-semibold text-slate-800 whitespace-nowrap max-w-[220px] truncate" title={item.supplierName || (isImport ? 'Kho trung tâm' : 'Khách hàng / Showroom')}>
+                      <td className="px-4 py-3.5 text-xs text-slate-700 font-medium whitespace-nowrap">{item.creator || item.createdByName}</td>
+                      <td className="px-4 py-3.5 text-xs font-semibold text-slate-800 whitespace-nowrap max-w-[230px] truncate" title={item.supplierName || (isImport ? 'Kho trung tâm' : 'Khách hàng / Showroom')}>
                         {item.supplierName || (isImport ? 'Kho trung tâm' : 'Khách hàng / Showroom')}
                       </td>
-                      <td className="p-3.5 text-center whitespace-nowrap">
+                      <td className="px-4 py-3.5 text-center whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => toggleExpand(item.id)}
                           title="Bấm để xem danh sách chi tiết các mặt hàng"
-                          className="inline-flex items-center space-x-1 hover:bg-blue-50 text-slate-800 hover:text-blue-700 px-2 py-1 rounded-lg transition cursor-pointer"
+                          className="inline-flex flex-col items-center hover:bg-blue-50 px-2.5 py-1 rounded-lg transition cursor-pointer"
                         >
-                          {itemCount > 0 && (
-                            <span className="font-semibold text-xs">
-                              {itemCount} mặt hàng
-                            </span>
-                          )}
-                          {itemCount > 0 && <span className="text-slate-300">&bull;</span>}
-                          <span className="text-blue-700 font-mono font-extrabold text-xs">
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
                             {totalQty} chiếc
                           </span>
+                          {itemCount > 0 && (
+                            <span className="text-[11px] text-slate-400 mt-0.5">
+                              {itemCount} sản phẩm
+                            </span>
+                          )}
                         </button>
                       </td>
-                      <td className="p-3.5 text-right font-mono font-bold text-xs text-emerald-700 whitespace-nowrap">
+                      <td className="px-4 py-3.5 text-right font-mono font-bold text-sm text-emerald-700 whitespace-nowrap">
                         {formatCurrency(item.totalAmount || 0)}
                       </td>
-                      <td className="p-3.5 text-center whitespace-nowrap">
+                      <td className="px-4 py-3.5 text-center whitespace-nowrap">
                         <span
                           title={
                             item.approvedBy
@@ -235,7 +234,7 @@ export default function ApprovalsPage({ approvals = [], onApproval, isManager = 
                           )}
                         </span>
                       </td>
-                      <td className="p-3.5 text-right whitespace-nowrap">
+                      <td className="px-4 py-3.5 text-right whitespace-nowrap">
                         {isManager ? (
                           (item.status === 'Chờ duyệt số lượng' || item.status === 'Chờ duyệt' || item.rawStatus === 'CHO_DUYET') ? (
                             <div className="inline-flex items-center justify-end space-x-2">
@@ -251,7 +250,7 @@ export default function ApprovalsPage({ approvals = [], onApproval, isManager = 
                                     ? 'Phê duyệt phiếu xuất kho'
                                     : 'Phê duyệt phiếu nhập kho'
                                 }
-                                className={`w-8 h-8 rounded-xl flex items-center justify-center transition-all cursor-pointer shadow-sm active:scale-95 ${
+                                className={`w-9 h-9 rounded-xl flex items-center justify-center transition-all cursor-pointer shadow-sm active:scale-95 ${
                                   isMonthLocked
                                     ? 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none'
                                     : item.type === 'Xuất kho'
@@ -267,7 +266,7 @@ export default function ApprovalsPage({ approvals = [], onApproval, isManager = 
                                 type="button"
                                 onClick={() => onApproval(item.id, 'Từ chối')}
                                 title="Từ chối phiếu"
-                                className="w-8 h-8 rounded-xl flex items-center justify-center bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 hover:border-rose-600 transition-all cursor-pointer shadow-xs active:scale-95"
+                                className="w-9 h-9 rounded-xl flex items-center justify-center bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 hover:border-rose-600 transition-all cursor-pointer shadow-xs active:scale-95"
                               >
                                 <X className="w-4 h-4 stroke-[2.5]" />
                               </button>
@@ -304,6 +303,7 @@ export default function ApprovalsPage({ approvals = [], onApproval, isManager = 
                                 <span>Chi tiết hàng hóa phiếu {item.code || item.id}:</span>
                               </p>
                               <div className="flex flex-wrap items-center gap-3 text-slate-500">
+                                <span>Thời gian: <b>{item.receiptDate ? item.receiptDate : item.createdAt || 'Hôm nay'}</b></span>
                                 {item.supplierName && <span>NCC: <b>{item.supplierName}</b></span>}
                                 {item.warehouseLocation && <span>Nơi nhận: <b>{item.warehouseLocation}</b></span>}
                                 {item.totalAmount ? (

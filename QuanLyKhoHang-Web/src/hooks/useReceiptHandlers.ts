@@ -100,6 +100,7 @@ export function useReceiptHandlers({ setActiveTab, showAlert }: UseReceiptHandle
     const warehouseLocation = receiptInfo.warehouseLocation || receiptInfo.destination || 'Kho trung tâm (Tổng kho công nghệ)';
     const totalAmount = receiptInfo.totalAmount || finalItems.reduce((sum, it) => sum + (it.qty * (it.unitPrice || 0)), 0);
 
+    const recipientName = receiptInfo.customerName || receiptInfo.recipient || supplierName || '';
     const payload = {
       code: receiptCode,
       receiptCode,
@@ -107,8 +108,11 @@ export function useReceiptHandlers({ setActiveTab, showAlert }: UseReceiptHandle
       receiptDate,
       warehouseLocation,
       destination: warehouseLocation,
-      supplierId: supId,
-      supplierName: supplierName || supObj?.name || supObj?.supplierName || 'Kho trung tâm',
+      supplierId: isImport ? supId : undefined,
+      supplierName: isImport
+        ? (supplierName || supObj?.name || supObj?.supplierName || 'Kho trung tâm')
+        : recipientName,
+      recipient: isImport ? undefined : recipientName,
       note: receiptInfo.note || `Phiếu ${typeLabel}`,
       totalAmount,
       details: finalItems.map(it => ({
@@ -135,10 +139,10 @@ export function useReceiptHandlers({ setActiveTab, showAlert }: UseReceiptHandle
 
   // Bước 3 & 4: Nhân viên kiểm tra nạp mã Serial/IMEI -> Tồn kho TỰ ĐỘNG TĂNG ngay sau khi nạp xong
   // Bước 3 & 4: Nhân viên kiểm tra nạp mã Serial/IMEI -> Hoàn tất nhập kho & Tồn kho tự động tăng
-  const handleSubmitTicketImeis = async (ticketId: string | number, updatedItems: ReceiptDetail[]) => {
+  const handleSubmitTicketImeis = async (ticketId: string | number, updatedItems: ReceiptDetail[]): Promise<boolean> => {
     if (isMonthLocked) {
       showAlert('Kỳ tháng hiện tại đang bị KHÓA SỔ! Không thể nạp IMEI hoặc hoàn tất nhập kho.');
-      return;
+      return false;
     }
     const targetTicket = approvals.find(t => t.id === ticketId);
 
@@ -164,14 +168,15 @@ export function useReceiptHandlers({ setActiveTab, showAlert }: UseReceiptHandle
         const totalAdded = updatedItems.reduce((sum, it) => sum + (Number(it.qty || it.quantity) || it.imeis?.length || 1), 0);
         showAlert(`Đã hoàn tất kiểm tra mã Serial/IMEI! Tồn kho đã tự động tăng +${totalAdded} chiếc và phiếu chuyển sang trạng thái "Đã nhập kho".`);
         setActiveTab('inventory');
-        return;
+        return true;
       } catch (err: any) {
         showAlert(`Lỗi khi nạp IMEI / Hoàn tất nhập kho: ${err?.message || 'Có lỗi xảy ra'}`, 'error');
-        return;
+        return false;
       }
     }
 
     showAlert('Không tìm thấy ID phiếu nhập hợp lệ trong cơ sở dữ liệu!');
+    return false;
   };
 
   // Quản lý phê duyệt / từ chối phiếu

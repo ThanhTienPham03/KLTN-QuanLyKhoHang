@@ -20,6 +20,7 @@ public class ReceiptResponse {
     private ReceiptStatus status;
     private Long supplierId;
     private String supplierName;
+    private String recipient;
     private Long createdById;
     private String createdByName;
     private Long approvedById;

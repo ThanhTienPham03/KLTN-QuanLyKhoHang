@@ -5,28 +5,23 @@ import {
   View,
   TouchableOpacity,
   ScrollView,
-  TextInput,
-  Modal,
-  StatusBar,
   Platform,
   RefreshControl,
-  ActivityIndicator,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { getApiBaseUrl, setCustomApiUrl } from '../api/config';
 import { receiptApi } from '../api/receiptApi';
 import { DashboardStats, User } from '../types';
 
 interface Props {
   onOpenUniversalQRScanner: () => void;
+  onOpenSerialTrace: (serial?: string) => void;
   currentUser?: User | null;
   onLogout?: () => void;
 }
 
-export default function HomeScreen({ onOpenUniversalQRScanner, currentUser, onLogout }: Props) {
-  const [isConfigOpen, setIsConfigOpen] = useState(false);
-  const [serverUrlInput, setServerUrlInput] = useState(getApiBaseUrl());
+export default function HomeScreen({ onOpenUniversalQRScanner, onOpenSerialTrace, currentUser, onLogout }: Props) {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -71,42 +66,29 @@ export default function HomeScreen({ onOpenUniversalQRScanner, currentUser, onLo
     return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(totalInventoryValue);
   }, [totalInventoryValue]);
 
-  const handleSaveServerUrl = () => {
-    setCustomApiUrl(serverUrlInput);
-    setIsConfigOpen(false);
-    fetchStats();
-  };
-
   return (
     <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="light-content" />
 
       {/* ================= TOP NAV BAR (DARK SLATE LIKE WEB HEADER) ================= */}
       <View style={styles.topNav}>
         <View style={styles.brandContainer}>
-          <View style={styles.brandIconBox}>
-            <MaterialCommunityIcons name="warehouse" size={24} color="#34d399" />
-          </View>
+          <Image
+            source={require('../../assets/logo.png')}
+            style={styles.brandLogoImage}
+            resizeMode="contain"
+          />
           <View>
             <View style={styles.brandTitleRow}>
-              <Text style={styles.brandTitle}>Smart Warehouse</Text>
+              <Text style={styles.brandTitle}>TechWMS</Text>
               <View style={styles.mobileBadge}>
-                <Text style={styles.mobileBadgeText}>MOBILE</Text>
+                <Text style={styles.mobileBadgeText}>PRO</Text>
               </View>
             </View>
-            <Text style={styles.brandSubtitle}>Hệ Thống Quản Lý Kho Thông Minh</Text>
+            <Text style={styles.brandSubtitle}>Quản lý kho thông minh</Text>
           </View>
         </View>
 
         <View style={styles.topNavRight}>
-          <TouchableOpacity
-            style={styles.settingsBtn}
-            onPress={() => setIsConfigOpen(true)}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="settings-outline" size={20} color="#94a3b8" />
-          </TouchableOpacity>
-
           {!!onLogout && (
             <TouchableOpacity
               style={[styles.settingsBtn, { borderColor: 'rgba(239, 68, 68, 0.4)', backgroundColor: 'rgba(239, 68, 68, 0.12)' }]}
@@ -272,13 +254,28 @@ export default function HomeScreen({ onOpenUniversalQRScanner, currentUser, onLo
               <Ionicons name="arrow-forward" size={18} color="#ffffff" />
             </View>
           </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.traceShortcutBtn}
+            onPress={() => onOpenSerialTrace()}
+            activeOpacity={0.85}
+          >
+            <View style={styles.traceShortcutIcon}>
+              <MaterialCommunityIcons name="shield-search" size={20} color="#2563eb" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.traceShortcutTitle}>Truy Vết Nguồn Gốc IMEI / Serial</Text>
+              <Text style={styles.traceShortcutSub}>Nhập hoặc quét mã máy để xem NCC &amp; lịch sử</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color="#2563eb" />
+          </TouchableOpacity>
         </View>
 
-        {/* ================= 3 MODULE CARDS (SYNCHRONIZED WITH WEB BUSINESS MODULES) ================= */}
+        {/* ================= 4 MODULE CARDS (SYNCHRONIZED WITH WEB BUSINESS MODULES) ================= */}
         <View style={styles.modulesSection}>
           <View style={styles.sectionHeaderRow}>
             <Text style={styles.sectionTitle}>NGHIỆP VỤ TRA CỨU HỖ TRỢ</Text>
-            <Text style={styles.sectionCount}>3 Nhóm đối tượng</Text>
+            <Text style={styles.sectionCount}>4 Nhóm đối tượng</Text>
           </View>
 
           {/* Module 1: Phiếu Nhập Kho */}
@@ -376,6 +373,38 @@ export default function HomeScreen({ onOpenUniversalQRScanner, currentUser, onLo
               <Ionicons name="chevron-forward" size={16} color="#7c3aed" />
             </View>
           </TouchableOpacity>
+
+          {/* Module 4: Truy Vết IMEI / Serial */}
+          <TouchableOpacity
+            style={styles.moduleCard}
+            onPress={() => onOpenSerialTrace()}
+            activeOpacity={0.8}
+          >
+            <View style={styles.moduleCardTop}>
+              <View style={[styles.moduleIconBox, { backgroundColor: '#fffbeb' }]}>
+                <MaterialCommunityIcons name="barcode-scan" size={24} color="#d97706" />
+              </View>
+              <View style={styles.moduleMeta}>
+                <View style={styles.badgeRow}>
+                  <View style={[styles.tagBadge, { backgroundColor: '#fffbeb', borderColor: '#fde68a' }]}>
+                    <Text style={[styles.tagBadgeText, { color: '#b45309' }]}>TRUY VẾT IMEI / SERIAL</Text>
+                  </View>
+                  <Text style={styles.moduleCodeHint}>Mã: IMEI / SN</Text>
+                </View>
+                <Text style={styles.moduleTitle}>Truy Vết Nguồn Gốc Thiết Bị</Text>
+              </View>
+            </View>
+            <Text style={styles.moduleDesc}>
+              Nhập hoặc quét mã IMEI/Serial để xác minh Nhà cung cấp chính thức, phiếu nhập kho gốc,
+              phiếu xuất giao khách và lịch sử thẻ kho điện tử.
+            </Text>
+            <View style={styles.moduleCardBottom}>
+              <Text style={[styles.moduleLinkText, { color: '#d97706' }]}>
+                Mở tra cứu &amp; quét IMEI / Serial
+              </Text>
+              <Ionicons name="chevron-forward" size={16} color="#d97706" />
+            </View>
+          </TouchableOpacity>
         </View>
 
         {/* ================= QUICK USAGE GUIDE (MATCHING WEB ALERT BOX) ================= */}
@@ -395,63 +424,6 @@ export default function HomeScreen({ onOpenUniversalQRScanner, currentUser, onLo
 
         <View style={{ height: 32 }} />
       </ScrollView>
-
-      {/* ================= MODAL CẤU HÌNH SERVER IP (MATCHING WEB MODAL) ================= */}
-      <Modal visible={isConfigOpen} transparent={true} animationType="fade">
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <View style={styles.modalHeader}>
-              <View style={styles.modalHeaderLeft}>
-                <View style={styles.modalIconBox}>
-                  <Ionicons name="server" size={18} color="#2563eb" />
-                </View>
-                <View>
-                  <Text style={styles.modalTitle}>Cấu Hình Máy Chủ API</Text>
-                  <Text style={styles.modalSubtitle}>Đồng bộ với Spring Boot Backend</Text>
-                </View>
-              </View>
-              <TouchableOpacity
-                style={styles.modalCloseBtn}
-                onPress={() => setIsConfigOpen(false)}
-              >
-                <Ionicons name="close" size={20} color="#64748b" />
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.modalBody}>
-              <Text style={styles.inputLabel}>ĐỊA CHỈ API BACKEND</Text>
-              <TextInput
-                style={styles.textInput}
-                value={serverUrlInput}
-                onChangeText={setServerUrlInput}
-                placeholder="http://192.168.1.97:8080/api"
-                placeholderTextColor="#94a3b8"
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-              <Text style={styles.inputHelper}>
-                Mặc định máy tính kết nối Wi-Fi tại địa chỉ: http://192.168.1.97:8080/api
-              </Text>
-            </View>
-
-            <View style={styles.modalFooter}>
-              <TouchableOpacity
-                style={styles.cancelBtn}
-                onPress={() => setIsConfigOpen(false)}
-              >
-                <Text style={styles.cancelBtnText}>Đóng</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.saveBtn}
-                onPress={handleSaveServerUrl}
-              >
-                <Text style={styles.saveBtnText}>Lưu Cấu Hình</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
     </SafeAreaView>
   );
 }
@@ -478,15 +450,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
-  brandIconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: 'rgba(52, 211, 153, 0.15)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(52, 211, 153, 0.3)',
+  brandLogoImage: {
+    width: 48,
+    height: 48,
   },
   brandTitleRow: {
     flexDirection: 'row',
@@ -595,7 +561,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   statCard: {
-    width: '48.5%',
+    width: '48%',
     backgroundColor: '#ffffff',
     borderRadius: 14,
     padding: 12,
@@ -725,6 +691,36 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: 0.5,
   },
+  traceShortcutBtn: {
+    marginTop: 10,
+    backgroundColor: '#eff6ff',
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  traceShortcutIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: '#dbeafe',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  traceShortcutTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#1e3a8a',
+  },
+  traceShortcutSub: {
+    fontSize: 11,
+    color: '#3b82f6',
+    marginTop: 1,
+  },
   // Modules Section
   modulesSection: {
     marginBottom: 16,
@@ -851,122 +847,5 @@ const styles = StyleSheet.create({
   boldText: {
     fontWeight: '700',
     color: '#0f172a',
-  },
-  // Config Modal (Clean White Card like Web Modal)
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.65)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  modalCard: {
-    width: '100%',
-    maxWidth: 380,
-    backgroundColor: '#ffffff',
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    overflow: 'hidden',
-    shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.15,
-    shadowRadius: 20,
-    elevation: 8,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
-    backgroundColor: '#f8fafc',
-  },
-  modalHeaderLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  modalIconBox: {
-    width: 34,
-    height: 34,
-    borderRadius: 8,
-    backgroundColor: '#dbeafe',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  modalTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#0f172a',
-  },
-  modalSubtitle: {
-    fontSize: 11,
-    color: '#64748b',
-  },
-  modalCloseBtn: {
-    padding: 4,
-  },
-  modalBody: {
-    padding: 18,
-  },
-  inputLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#475569',
-    marginBottom: 6,
-    letterSpacing: 0.5,
-  },
-  textInput: {
-    backgroundColor: '#f8fafc',
-    borderWidth: 1,
-    borderColor: '#cbd5e1',
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 13,
-    color: '#0f172a',
-    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
-    marginBottom: 6,
-  },
-  inputHelper: {
-    fontSize: 11,
-    color: '#94a3b8',
-    lineHeight: 16,
-  },
-  modalFooter: {
-    flexDirection: 'row',
-    gap: 10,
-    paddingHorizontal: 18,
-    paddingVertical: 14,
-    borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
-    backgroundColor: '#f8fafc',
-  },
-  cancelBtn: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 8,
-    backgroundColor: '#e2e8f0',
-    alignItems: 'center',
-  },
-  cancelBtnText: {
-    color: '#475569',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  saveBtn: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 8,
-    backgroundColor: '#2563eb',
-    alignItems: 'center',
-  },
-  saveBtnText: {
-    color: '#ffffff',
-    fontSize: 13,
-    fontWeight: '700',
   },
 });

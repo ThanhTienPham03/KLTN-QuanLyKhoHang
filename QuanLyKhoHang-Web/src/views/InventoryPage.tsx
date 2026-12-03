@@ -186,7 +186,7 @@ export default function InventoryPage({
           </div>
           <div>
             <div className="flex items-center space-x-2">
-              <h2 className="text-xl font-extrabold text-slate-800 tracking-tight">Báo Cáo Chi Tiết Tồn Kho</h2>
+              <h2 className="text-xl font-extrabold text-blue-700 tracking-tight">Báo Cáo Chi Tiết Tồn Kho</h2>
               <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
                 {products.length} mã SKU
               </span>
@@ -280,7 +280,7 @@ export default function InventoryPage({
       <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
         <div className="p-5 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
           <div>
-            <h3 className="font-bold text-slate-800 text-sm uppercase tracking-wider">
+            <h3 className="font-bold text-blue-700 text-sm uppercase tracking-wider">
               Bảng Chi Tiết Tồn Kho Theo Từng Mã Hàng
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -289,55 +289,58 @@ export default function InventoryPage({
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto border-y border-slate-300">
           <table className="w-full text-left text-sm border-collapse">
-            <thead className="bg-slate-50 text-slate-600 text-xs uppercase font-bold tracking-wider">
+            <thead className="bg-slate-100/80 text-blue-700 text-xs uppercase font-bold tracking-wider border-b border-slate-300">
               <tr>
-                <th className="p-4 w-12 text-center">STT</th>
-                <th className="p-4">Mã SKU</th>
-                <th className="p-4">Tên sản phẩm &amp; Cấu hình</th>
-                <th className="p-4">Danh mục</th>
-                <th className="p-4 text-center">Tồn kho thực tế</th>
-                <th className="p-4 text-center">Định mức tồn</th>
-                <th className="p-4 text-center">Mã IMEI trong kho</th>
-                <th className="p-4 text-right">Thao tác</th>
+                <th className="px-4 py-3.5 w-12 text-center">STT</th>
+                <th className="px-4 py-3.5">Mã SKU</th>
+                <th className="px-4 py-3.5">Tên sản phẩm &amp; Cấu hình</th>
+                <th className="px-4 py-3.5">Danh mục</th>
+                <th className="px-4 py-3.5 text-center">Tồn kho thực tế</th>
+                <th className="px-4 py-3.5 text-center">Định mức tồn</th>
+                <th className="px-4 py-3.5 text-center">Mã IMEI trong kho</th>
+                <th className="px-4 py-3.5 text-right">Thao tác</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 text-xs">
+            <tbody className="divide-y divide-slate-300 text-xs">
               {paginatedReport.map((p, idx) => (
-                <tr key={p.sku} className="hover:bg-slate-50/80 transition-colors">
-                  <td className="p-4 text-center text-slate-400 font-mono font-medium">
+                <tr
+                  key={p.sku}
+                  className={`${idx % 2 === 1 ? 'bg-blue-100/70' : 'bg-white'} hover:bg-blue-200/50 transition-colors`}
+                >
+                  <td className="px-4 py-3.5 text-center text-slate-400 font-mono font-medium">
                     {(currentPage - 1) * pageSize + idx + 1}
                   </td>
-                  <td className="p-4 font-mono font-bold text-blue-600">{p.sku}</td>
-                  <td className="p-4">
+                  <td className="px-4 py-3.5 font-mono font-bold text-sm text-blue-600 whitespace-nowrap">{p.sku}</td>
+                  <td className="px-4 py-3.5">
                     <p className="font-bold text-slate-800 text-xs">{p.name || p.productName}</p>
                     <div className="flex items-center space-x-2 text-[11px] text-slate-400 mt-0.5">
                       {(p as any).storage && <span>Dung lượng: {(p as any).storage}</span>}
                       {(p as any).color && <span>• Màu: {(p as any).color}</span>}
                     </div>
                   </td>
-                  <td className="p-4">
-                    <span className="text-[10px] uppercase font-bold tracking-wider text-slate-700 bg-slate-100 px-2 py-0.5 rounded">
+                  <td className="px-4 py-3.5 whitespace-nowrap">
+                    <span className="text-xs font-semibold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200">
                       {p.category || p.categoryName}
                     </span>
                   </td>
-                  <td className="p-4 text-center">
+                  <td className="px-4 py-3.5 text-center whitespace-nowrap">
                     <span className="text-sm font-bold font-mono text-slate-800">
                       {p.stock}
                     </span>
-                    <span className="text-[11px] text-slate-400 ml-1">chiếc</span>
+                    <span className="text-xs text-slate-400 ml-1">chiếc</span>
                   </td>
-                  <td className="p-4 text-center">
-                    <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${p.statusColor}`}>
+                  <td className="px-4 py-3.5 text-center whitespace-nowrap">
+                    <span className={`px-2.5 py-1 rounded-full text-xs font-bold border ${p.statusColor}`}>
                       {p.statusLabel}
                     </span>
                   </td>
-                  <td className="p-4 text-center">
+                  <td className="px-4 py-3.5 text-center whitespace-nowrap">
                     {(() => {
                       const meta = getProductTrackingMeta(p);
                       if (!meta.isSerialized) {
-                        return <span className="text-slate-400 text-[11px] font-medium">Không dùng IMEI</span>;
+                        return <span className="text-slate-400 text-xs font-medium">Không dùng IMEI</span>;
                       }
 
                       const missing = Math.max(0, p.stock - p.imeiCount);
@@ -380,7 +383,7 @@ export default function InventoryPage({
                       );
                     })()}
                   </td>
-                  <td className="p-4 text-right">
+                  <td className="px-4 py-3.5 text-right whitespace-nowrap">
                     <div className="inline-flex items-center space-x-1.5">
                       {goTo && (
                         <button

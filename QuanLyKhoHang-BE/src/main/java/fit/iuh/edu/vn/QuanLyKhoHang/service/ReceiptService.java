@@ -127,8 +127,13 @@ public class ReceiptService {
             GoodsReceiptResponse r = goodsReceiptService.createReceipt(grReq, currentUser);
             return mapReceiptResponse(r);
         } else {
+            String recipient = (req.getRecipient() != null && !req.getRecipient().isBlank())
+                    ? req.getRecipient().trim()
+                    : (req.getSupplierName() != null && !req.getSupplierName().isBlank())
+                            ? req.getSupplierName().trim()
+                            : (req.getNote() != null && !req.getNote().isBlank() ? req.getNote().trim() : "Khách hàng");
             GoodsIssueRequest giReq = GoodsIssueRequest.builder()
-                    .recipient(req.getNote() != null && !req.getNote().isEmpty() ? req.getNote() : "Khách hàng")
+                    .recipient(recipient)
                     .note(req.getNote())
                     .details(req.getDetails())
                     .build();
@@ -307,6 +312,8 @@ public class ReceiptService {
                 .code(i.getIssueCode())
                 .type(ReceiptType.XUAT_KHO)
                 .status(i.getStatus())
+                .supplierName(i.getRecipient())
+                .recipient(i.getRecipient())
                 .createdById(i.getCreatedById())
                 .createdByName(i.getCreatedByName())
                 .approvedById(i.getConfirmedById())

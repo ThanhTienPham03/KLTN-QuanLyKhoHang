@@ -37,6 +37,7 @@ public class GoodsIssueService {
         this.monthlyClosingService = monthlyClosingService;
     }
 
+    @Transactional(readOnly = true)
     public List<GoodsIssueResponse> getAllIssues(ReceiptStatus status) {
         List<GoodsIssue> list = (status != null)
                 ? goodsIssueRepository.findByStatusOrderByIssueDateDesc(status)
@@ -44,6 +45,7 @@ public class GoodsIssueService {
         return list.stream().map(this::mapToResponse).collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
     public GoodsIssueResponse getIssueById(Long id) {
         GoodsIssue issue = goodsIssueRepository.findByIdWithDetails(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiếu xuất kho với ID: " + id));
