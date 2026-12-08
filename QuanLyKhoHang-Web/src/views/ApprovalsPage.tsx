@@ -12,9 +12,20 @@ interface ApprovalsPageProps {
 
 export default function ApprovalsPage({ approvals = [], onApproval, isManager = true, isMonthLocked = false }: ApprovalsPageProps) {
   const [expandedId, setExpandedId] = useState<string | number | null>(null);
+  const [processingId, setProcessingId] = useState<string | number | null>(null);
 
   const toggleExpand = (id: string | number) => {
     setExpandedId(prev => (prev === id ? null : id));
+  };
+
+  const handleAction = async (id: string | number, decision: string) => {
+    if (processingId !== null) return;
+    setProcessingId(id);
+    try {
+      await onApproval(id, decision);
+    } finally {
+      setProcessingId(null);
+    }
   };
 
   const pendingCount = approvals.filter(
@@ -95,23 +106,29 @@ export default function ApprovalsPage({ approvals = [], onApproval, isManager = 
 
         <div className="overflow-x-auto rounded-xl border border-slate-300">
           <table className="w-full text-left text-sm border-collapse">
-            <thead className="bg-slate-100/80 text-blue-700 text-xs uppercase font-bold border-b border-slate-300">
+            <thead className="bg-slate-100 text-blue-700 text-[11px] uppercase font-bold border-b border-slate-300">
               <tr>
-                <th className="px-4 py-3.5 w-12 text-center whitespace-nowrap">STT</th>
-                <th className="px-4 py-3.5 whitespace-nowrap">Mã phiếu</th>
-                <th className="px-4 py-3.5 whitespace-nowrap">Loại phiếu</th>
-                <th className="px-4 py-3.5 whitespace-nowrap">Người tạo</th>
-                <th className="px-4 py-3.5 whitespace-nowrap">Đối tác / NCC</th>
-                <th className="px-4 py-3.5 whitespace-nowrap text-center">Số lượng</th>
-                <th className="px-4 py-3.5 whitespace-nowrap text-right">Tổng tiền</th>
-                <th className="px-4 py-3.5 whitespace-nowrap text-center">Trạng thái</th>
-                <th className="px-4 py-3.5 whitespace-nowrap text-right">Hành động phê duyệt</th>
+                <th className="px-2.5 py-3 w-10 text-center whitespace-nowrap">STT</th>
+                <th className="px-3 py-3 whitespace-nowrap">Mã phiếu</th>
+                <th className="px-3 py-3 whitespace-nowrap">Loại</th>
+                <th className="px-3 py-3 whitespace-nowrap">Người tạo</th>
+                <th className="px-3 py-3 whitespace-nowrap">Đối tác / NCC</th>
+                <th className="px-2.5 py-3 whitespace-nowrap text-center">SL</th>
+                <th className="px-3 py-3 whitespace-nowrap text-center">Tổng tiền</th>
+                <th className="px-3 py-3 whitespace-nowrap text-center">Trạng thái</th>
+                <th className="sticky right-0 z-10 bg-slate-100 px-3 py-3 whitespace-nowrap text-center border-l border-slate-300 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.08)]">
+                  Thao tác
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-300">
               {approvals.map((item, idx) => {
                 const isImport = item.type === 'Nhập kho' || item.receiptType === 'NHAP_KHO' || String(item.id).startsWith('#PNK');
                 const isExpanded = expandedId === item.id;
+                const isPending = item.status === 'Chờ duyệt số lượng' || item.status === 'Chờ duyệt' || item.rawStatus === 'CHO_DUYET';
+                const isProcessing = processingId === item.id;
+                const rowBg = idx % 2 === 1 ? 'bg-blue-50/90' : 'bg-white';
+                const stickyBg = idx % 2 === 1 ? 'bg-blue-50' : 'bg-white';
                 const items = item.items || item.details || [];
                 const formatCurrency = (val: number) =>
                   new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val);
@@ -124,12 +141,12 @@ export default function ApprovalsPage({ approvals = [], onApproval, isManager = 
 
                 return (
                   <React.Fragment key={String(item.id)}>
-                    <tr className={`${idx % 2 === 1 ? 'bg-blue-100/70' : 'bg-white'} hover:bg-blue-200/50 transition-colors`}>
-                      <td className="px-4 py-3.5 text-center text-xs text-slate-400 font-mono font-medium">
+                    <tr className={`group ${rowBg} hover:bg-blue-100/70 transition-colors`}>
+                      <td className="px-2.5 py-3 text-center text-xs text-slate-400 font-mono font-medium">
                         {idx + 1}
                       </td>
-                      <td className="px-4 py-3.5 font-mono font-bold text-sm text-blue-600 whitespace-nowrap">
-                        <div className="flex items-center space-x-1.5">
+                      <td className="px-3 py-3 font-mono font-bold text-xs sm:text-sm text-blue-600 whitespace-nowrap">
+                        <div className="flex items-center space-x-1">
                           <span>{item.code || String(item.id)}</span>
                           {items.length > 0 && (
                             <button
@@ -142,9 +159,9 @@ export default function ApprovalsPage({ approvals = [], onApproval, isManager = 
                           )}
                         </div>
                       </td>
-                      <td className="px-4 py-3.5 whitespace-nowrap">
+                      <td className="px-3 py-3 whitespace-nowrap">
                         <span
-                          className={`inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-bold border ${
+                          className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-lg text-xs font-bold border ${
                             isImport
                               ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                               : 'bg-blue-50 text-blue-700 border-blue-200'
@@ -163,18 +180,20 @@ export default function ApprovalsPage({ approvals = [], onApproval, isManager = 
                           )}
                         </span>
                       </td>
-                      <td className="px-4 py-3.5 text-xs text-slate-700 font-medium whitespace-nowrap">{item.creator || item.createdByName}</td>
-                      <td className="px-4 py-3.5 text-xs font-semibold text-slate-800 whitespace-nowrap max-w-[230px] truncate" title={item.supplierName || (isImport ? 'Kho trung tâm' : 'Khách hàng / Showroom')}>
+                      <td className="px-3 py-3 text-xs text-slate-700 font-medium whitespace-nowrap max-w-[125px] truncate" title={item.creator || item.createdByName}>
+                        {item.creator || item.createdByName}
+                      </td>
+                      <td className="px-3 py-3 text-xs font-semibold text-slate-800 whitespace-nowrap max-w-[160px] truncate" title={item.supplierName || (isImport ? 'Kho trung tâm' : 'Khách hàng / Showroom')}>
                         {item.supplierName || (isImport ? 'Kho trung tâm' : 'Khách hàng / Showroom')}
                       </td>
-                      <td className="px-4 py-3.5 text-center whitespace-nowrap">
+                      <td className="px-2.5 py-3 text-center whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => toggleExpand(item.id)}
                           title="Bấm để xem danh sách chi tiết các mặt hàng"
-                          className="inline-flex flex-col items-center hover:bg-blue-50 px-2.5 py-1 rounded-lg transition cursor-pointer"
+                          className="inline-flex flex-col items-center hover:bg-blue-50 px-2 py-0.5 rounded-lg transition cursor-pointer"
                         >
-                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
                             {totalQty} chiếc
                           </span>
                           {itemCount > 0 && (
@@ -184,10 +203,10 @@ export default function ApprovalsPage({ approvals = [], onApproval, isManager = 
                           )}
                         </button>
                       </td>
-                      <td className="px-4 py-3.5 text-right font-mono font-bold text-sm text-emerald-700 whitespace-nowrap">
+                      <td className="px-3 py-3 text-right font-mono font-bold text-xs sm:text-sm text-emerald-700 whitespace-nowrap">
                         {formatCurrency(item.totalAmount || 0)}
                       </td>
-                      <td className="px-4 py-3.5 text-center whitespace-nowrap">
+                      <td className="px-3 py-3 text-center whitespace-nowrap">
                         <span
                           title={
                             item.approvedBy
@@ -234,15 +253,15 @@ export default function ApprovalsPage({ approvals = [], onApproval, isManager = 
                           )}
                         </span>
                       </td>
-                      <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                      <td className={`sticky right-0 z-10 ${stickyBg} group-hover:bg-blue-100/90 px-3 py-3 text-right whitespace-nowrap border-l border-slate-200 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.08)] transition-colors`}>
                         {isManager ? (
-                          (item.status === 'Chờ duyệt số lượng' || item.status === 'Chờ duyệt' || item.rawStatus === 'CHO_DUYET') ? (
-                            <div className="inline-flex items-center justify-end space-x-2">
-                              {/* Nút Duyệt phiếu (Icon Check) */}
+                          isPending ? (
+                            <div className="inline-flex items-center justify-end space-x-1.5">
+                              {/* Nút Duyệt phiếu */}
                               <button
                                 type="button"
-                                onClick={() => onApproval(item.id, 'Đã duyệt')}
-                                disabled={isMonthLocked}
+                                onClick={() => handleAction(item.id, 'Đã duyệt')}
+                                disabled={isMonthLocked || isProcessing}
                                 title={
                                   isMonthLocked
                                     ? 'Mở khóa sổ tháng để phê duyệt'
@@ -250,7 +269,7 @@ export default function ApprovalsPage({ approvals = [], onApproval, isManager = 
                                     ? 'Phê duyệt phiếu xuất kho'
                                     : 'Phê duyệt phiếu nhập kho'
                                 }
-                                className={`w-9 h-9 rounded-xl flex items-center justify-center transition-all cursor-pointer shadow-sm active:scale-95 ${
+                                className={`h-8 px-2.5 rounded-xl flex items-center space-x-1 text-xs font-bold transition-all cursor-pointer shadow-sm active:scale-95 disabled:opacity-60 ${
                                   isMonthLocked
                                     ? 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none'
                                     : item.type === 'Xuất kho'
@@ -258,34 +277,36 @@ export default function ApprovalsPage({ approvals = [], onApproval, isManager = 
                                     : 'bg-blue-600 hover:bg-blue-500 text-white shadow-blue-600/30'
                                 }`}
                               >
-                                <Check className="w-4 h-4 stroke-[2.5]" />
+                                <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                                <span>{isProcessing ? 'Đang xử lý...' : 'Duyệt'}</span>
                               </button>
 
-                              {/* Nút Từ chối phiếu (Icon X) */}
+                              {/* Nút Từ chối phiếu */}
                               <button
                                 type="button"
-                                onClick={() => onApproval(item.id, 'Từ chối')}
-                                title="Từ chối phiếu"
-                                className="w-9 h-9 rounded-xl flex items-center justify-center bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 hover:border-rose-600 transition-all cursor-pointer shadow-xs active:scale-95"
+                                onClick={() => handleAction(item.id, 'Từ chối')}
+                                disabled={isMonthLocked || isProcessing}
+                                title={isMonthLocked ? 'Mở khóa sổ tháng để từ chối' : 'Từ chối phiếu'}
+                                className="w-8 h-8 rounded-xl flex items-center justify-center bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 hover:border-rose-600 transition-all cursor-pointer shadow-xs active:scale-95 disabled:opacity-50"
                               >
                                 <X className="w-4 h-4 stroke-[2.5]" />
                               </button>
                             </div>
                           ) : (item.status === 'Chờ nạp IMEI' || item.rawStatus === 'CHO_NHAP_IMEI') ? (
-                            <span className="text-xs text-blue-700 font-semibold bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-200">
-                              Chờ NV kiểm hàng &amp; nạp mã
+                            <span className="text-[11px] text-blue-700 font-semibold bg-blue-50 px-2 py-1 rounded-lg border border-blue-200">
+                              Chờ NV nạp mã
                             </span>
                           ) : (
                             <span className="text-xs text-slate-400 font-medium italic">
                               {item.status === 'Đã xuất kho' || item.type === 'Xuất kho'
                                 ? '✓ Đã xuất kho'
                                 : item.status === 'Đã nhập kho' || item.status === 'Đã duyệt'
-                                ? '✓ Đã nhập kho (Tồn đã tăng)'
+                                ? '✓ Đã nhập kho'
                                 : '✕ Đã đóng phiếu'}
                             </span>
                           )
                         ) : (
-                          <span className="text-xs text-slate-400 italic bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-200">
+                          <span className="text-xs text-slate-400 italic bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200">
                             Chỉ Quản lý duyệt
                           </span>
                         )}

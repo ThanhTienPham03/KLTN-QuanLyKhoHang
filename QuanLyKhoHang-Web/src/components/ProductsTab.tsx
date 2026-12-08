@@ -17,10 +17,11 @@ interface ProductsTabProps {
  * Chứa bảng sản phẩm, bộ lọc tìm kiếm và modal thêm/sửa, modal xác nhận ngưng/xóa sản phẩm.
  */
 export default function ProductsTab({ showAlert }: ProductsTabProps) {
-  const { categories, isManager, products } = useApp();
+  const { categories, suppliers, isManager, products } = useApp();
   const {
     productSearch, setProductSearch,
     productCategoryFilter, setProductCategoryFilter,
+    productSupplierFilter, setProductSupplierFilter,
     filteredProducts,
     isProductModalOpen,
     editingProductSku,
@@ -55,7 +56,7 @@ export default function ProductsTab({ showAlert }: ProductsTabProps) {
 
   React.useEffect(() => {
     setProductPage(1);
-  }, [productSearch, productCategoryFilter]);
+  }, [productSearch, productCategoryFilter, productSupplierFilter]);
 
   // Sắp xếp: sản phẩm mới nhập / mới tạo luôn nằm ở đầu danh sách
   const sortedProducts = useMemo(() => {
@@ -123,14 +124,14 @@ export default function ProductsTab({ showAlert }: ProductsTabProps) {
       />
 
       {/* Bộ lọc */}
-      <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex gap-4">
+      <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="w-4 h-4 absolute left-3.5 top-3.5 text-slate-400" />
           <input
             type="text"
             value={productSearch}
             onChange={e => setProductSearch(e.target.value)}
-            placeholder="Tìm theo mã SKU, tên sản phẩm..."
+            placeholder="Tìm theo mã SKU, tên sản phẩm, NCC..."
             className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-blue-500 outline-none"
           />
         </div>
@@ -142,6 +143,19 @@ export default function ProductsTab({ showAlert }: ProductsTabProps) {
           <option value="ALL">Tất cả nhóm hàng ({categories.length} nhóm)</option>
           {categories.map(cat => (
             <option key={cat.id} value={cat.categoryName || (cat as any).name}>{cat.categoryName || (cat as any).name}</option>
+          ))}
+        </select>
+        <select
+          value={productSupplierFilter}
+          onChange={e => setProductSupplierFilter(e.target.value)}
+          className="border border-slate-200 rounded-xl px-4 py-2.5 text-sm bg-slate-50 text-slate-700 font-medium outline-none focus:bg-white focus:border-blue-500"
+        >
+          <option value="ALL">Tất cả NCC ({suppliers.length})</option>
+          <option value="UNASSIGNED">Chưa gán NCC</option>
+          {suppliers.map(sup => (
+            <option key={sup.dbId ?? sup.id} value={String(sup.dbId ?? sup.id)}>
+              {sup.name || sup.supplierName}
+            </option>
           ))}
         </select>
       </div>
@@ -156,9 +170,10 @@ export default function ProductsTab({ showAlert }: ProductsTabProps) {
                 <th className="px-4 py-3.5">Mã</th>
                 <th className="px-4 py-3.5">Tên sản phẩm</th>
                 <th className="px-4 py-3.5">Nhóm hàng</th>
+                <th className="px-4 py-3.5">Nhà cung cấp (NCC)</th>
                 <th className="px-4 py-3.5">Trạng thái</th>
-                <th className="px-4 py-3.5 text-right">Giá</th>
-                <th className="px-4 py-3.5 text-right">Thao tác</th>
+                <th className="px-4 py-3.5 text-center">Giá</th>
+                <th className="px-4 py-3.5 text-center">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-300 text-slate-700 text-xs">
@@ -188,6 +203,15 @@ export default function ProductsTab({ showAlert }: ProductsTabProps) {
                       <span className="px-2.5 py-1 bg-slate-100 text-slate-700 rounded-lg text-xs font-medium border border-slate-200">
                         {p.category || p.categoryName}
                       </span>
+                    </td>
+                    <td className="px-4 py-3.5 whitespace-nowrap">
+                      {p.supplierName ? (
+                        <span className="px-2.5 py-1 bg-indigo-50 text-indigo-700 rounded-lg text-xs font-medium border border-indigo-200">
+                          {p.supplierName}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400 text-xs italic">Chưa gán NCC</span>
+                      )}
                     </td>
                     <td className="px-4 py-3.5 whitespace-nowrap">
                       <span className={`inline-flex items-center gap-1.5 border px-3 py-1 rounded-full text-xs font-semibold ${badge.cls}`}>
@@ -242,7 +266,7 @@ export default function ProductsTab({ showAlert }: ProductsTabProps) {
               })}
               {filteredProducts.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="p-8 text-center text-slate-400 text-xs">
+                  <td colSpan={8} className="p-8 text-center text-slate-400 text-xs">
                     Không tìm thấy sản phẩm nào phù hợp.
                   </td>
                 </tr>
@@ -428,6 +452,22 @@ export default function ProductsTab({ showAlert }: ProductsTabProps) {
                   placeholder="VD: iPhone 15 Pro Max 256GB Black Titanium"
                   className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 outline-none text-sm"
                 />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Nhà cung cấp (NCC) *</label>
+                <select
+                  value={productForm.supplierId}
+                  onChange={e => setProductForm({ ...productForm, supplierId: e.target.value })}
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 outline-none text-sm text-slate-700 font-medium cursor-pointer"
+                >
+                  <option value="">-- Chọn nhà cung cấp --</option>
+                  {suppliers.map(sup => (
+                    <option key={sup.dbId ?? sup.id} value={String(sup.dbId ?? sup.id)}>
+                      {sup.name || sup.supplierName} ({sup.code || sup.supplierCode || sup.id})
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="grid grid-cols-2 gap-4">

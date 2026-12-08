@@ -16,9 +16,11 @@ import java.util.stream.Collectors;
 public class CategoryService {
 
     private final CategoryRepository categoryRepository;
+    private final WarehouseEventPublisher eventPublisher;
 
-    public CategoryService(CategoryRepository categoryRepository) {
+    public CategoryService(CategoryRepository categoryRepository, WarehouseEventPublisher eventPublisher) {
         this.categoryRepository = categoryRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     public List<CategoryDTO> getAllCategories() {
@@ -49,7 +51,10 @@ public class CategoryService {
                 .description(dto.getDescription())
                 .active(true)
                 .build();
-        return mapToDTO(categoryRepository.save(category));
+        Category saved = categoryRepository.save(category);
+        eventPublisher.publish("CATEGORY_CHANGED", "CATEGORY", saved.getId(), saved.getCategoryCode(), "CREATED",
+                "Danh mục " + saved.getCategoryName() + " vừa được tạo");
+        return mapToDTO(saved);
     }
 
     @Transactional
@@ -67,7 +72,10 @@ public class CategoryService {
         if (dto.getCode() != null) {
             category.setCategoryCode(dto.getCode().trim().toUpperCase());
         }
-        return mapToDTO(categoryRepository.save(category));
+        Category saved = categoryRepository.save(category);
+        eventPublisher.publish("CATEGORY_CHANGED", "CATEGORY", saved.getId(), saved.getCategoryCode(), "UPDATED",
+                "Danh mục " + saved.getCategoryName() + " vừa được cập nhật");
+        return mapToDTO(saved);
     }
 
     @Transactional
@@ -78,7 +86,11 @@ public class CategoryService {
         if (category.getProducts() != null && !category.getProducts().isEmpty()) {
             throw new BadRequestException("Không thể xóa danh mục đang có chứa sản phẩm");
         }
+        String code = category.getCategoryCode();
+        String name = category.getCategoryName();
         categoryRepository.delete(category);
+        eventPublisher.publish("CATEGORY_CHANGED", "CATEGORY", id, code, "DELETED",
+                "Danh mục " + name + " đã bị xóa");
     }
 
     private CategoryDTO mapToDTO(Category c) {

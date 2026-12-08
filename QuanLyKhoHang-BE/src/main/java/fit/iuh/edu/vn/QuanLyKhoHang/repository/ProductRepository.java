@@ -19,28 +19,31 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     boolean existsByProductCode(String productCode);
     boolean existsByBarcode(String barcode);
 
-    @Query("SELECT p FROM Product p LEFT JOIN FETCH p.category WHERE p.id = :id")
+    @Query("SELECT p FROM Product p LEFT JOIN FETCH p.category LEFT JOIN FETCH p.supplier WHERE p.id = :id")
     Optional<Product> findByIdWithCategory(@Param("id") Long id);
 
-    @Query("SELECT p FROM Product p LEFT JOIN FETCH p.category ORDER BY COALESCE(p.updatedAt, p.createdAt) DESC, p.id DESC")
+    @Query("SELECT p FROM Product p LEFT JOIN FETCH p.category LEFT JOIN FETCH p.supplier ORDER BY COALESCE(p.updatedAt, p.createdAt) DESC, p.id DESC")
     List<Product> findAllWithCategory();
 
-    @Query("SELECT p FROM Product p LEFT JOIN FETCH p.category WHERE p.active = true ORDER BY COALESCE(p.updatedAt, p.createdAt) DESC, p.id DESC")
+    @Query("SELECT p FROM Product p LEFT JOIN FETCH p.category LEFT JOIN FETCH p.supplier WHERE p.active = true ORDER BY COALESCE(p.updatedAt, p.createdAt) DESC, p.id DESC")
     List<Product> findByActiveTrueWithCategory();
 
-    @Query("SELECT p FROM Product p LEFT JOIN FETCH p.category WHERE p.active = false ORDER BY COALESCE(p.updatedAt, p.createdAt) DESC, p.id DESC")
+    @Query("SELECT p FROM Product p LEFT JOIN FETCH p.category LEFT JOIN FETCH p.supplier WHERE p.active = false ORDER BY COALESCE(p.updatedAt, p.createdAt) DESC, p.id DESC")
     List<Product> findByActiveFalseWithCategory();
 
-    @Query("SELECT p FROM Product p LEFT JOIN FETCH p.category WHERE p.category.id = :categoryId ORDER BY COALESCE(p.updatedAt, p.createdAt) DESC, p.id DESC")
+    @Query("SELECT p FROM Product p LEFT JOIN FETCH p.category LEFT JOIN FETCH p.supplier WHERE p.category.id = :categoryId ORDER BY COALESCE(p.updatedAt, p.createdAt) DESC, p.id DESC")
     List<Product> findByCategoryIdWithCategory(@Param("categoryId") Long categoryId);
 
-    @Query("SELECT p FROM Product p LEFT JOIN FETCH p.category WHERE " +
+    @Query("SELECT p FROM Product p LEFT JOIN FETCH p.category LEFT JOIN FETCH p.supplier WHERE p.supplier.id = :supplierId ORDER BY COALESCE(p.updatedAt, p.createdAt) DESC, p.id DESC")
+    List<Product> findBySupplierIdWithCategory(@Param("supplierId") Long supplierId);
+
+    @Query("SELECT p FROM Product p LEFT JOIN FETCH p.category LEFT JOIN FETCH p.supplier WHERE " +
            "LOWER(p.productName) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
            "LOWER(p.productCode) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
            "LOWER(p.barcode) LIKE LOWER(CONCAT('%', :keyword, '%')) ORDER BY COALESCE(p.updatedAt, p.createdAt) DESC, p.id DESC")
     List<Product> searchByKeywordWithCategory(@Param("keyword") String keyword);
 
-    @Query("SELECT p FROM Product p LEFT JOIN FETCH p.category WHERE p.stock <= :threshold AND p.active = true ORDER BY COALESCE(p.updatedAt, p.createdAt) DESC, p.id DESC")
+    @Query("SELECT p FROM Product p LEFT JOIN FETCH p.category LEFT JOIN FETCH p.supplier WHERE p.stock <= :threshold AND p.active = true ORDER BY COALESCE(p.updatedAt, p.createdAt) DESC, p.id DESC")
     List<Product> findLowStockProducts(@Param("threshold") int threshold);
 
     @Query("SELECT COUNT(p) FROM Product p WHERE p.stock <= :threshold AND p.active = true")

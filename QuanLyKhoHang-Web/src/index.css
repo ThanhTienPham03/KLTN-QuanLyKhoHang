@@ -9,6 +9,20 @@
     font-size: 0.8125rem;
     letter-spacing: 0;
   }
+
+  /* Đường kẻ phân cách cột và căn giữa tiêu đề cho toàn bộ bảng danh sách */
+  table.border-collapse thead th {
+    text-align: center;
+  }
+
+  table.border-collapse thead th:not(:last-child) {
+    border-right: 1px solid #cbd5e1;
+  }
+
+  table.border-collapse tbody td:not(:last-child),
+  table.border-collapse tfoot td:not(:last-child) {
+    border-right: 1px solid #e2e8f0;
+  }
 }
 
 /* Nâng nhẹ các cỡ chữ nhỏ cố định để hiển thị rành mạch hơn */
@@ -71,4 +85,48 @@ aside ::-webkit-scrollbar-thumb:hover {
 .card-hover-lift:hover {
   transform: translateY(-2px);
   box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08), 0 8px 10px -6px rgba(15, 23, 42, 0.04);
+}
+
+/* Print / Export PDF Stylesheet */
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 10mm 12mm;
+  }
+
+  html,
+  body,
+  #root {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .print-flow {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    display: block !important;
+  }
+
+  table {
+    page-break-inside: auto;
+    width: 100% !important;
+  }
+
+  thead {
+    display: table-header-group;
+  }
+
+  tfoot {
+    display: table-footer-group;
+  }
+
+  tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
 }

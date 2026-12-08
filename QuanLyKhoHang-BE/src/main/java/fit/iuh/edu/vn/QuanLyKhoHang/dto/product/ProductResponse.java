@@ -16,6 +16,8 @@ public class ProductResponse {
     private String name;
     private Long categoryId;
     private String categoryName;
+    private Long supplierId;
+    private String supplierName;
     private boolean requireImei;
     private Integer stock;
     private BigDecimal importPrice;

@@ -10,6 +10,7 @@ export interface ProductFormData {
   sku: string;
   name: string;
   category: string;
+  supplierId: string;
   status: string;
   imeiRequired: boolean;
   price: number | string;
@@ -34,6 +35,7 @@ export function useProductHandlers({ showAlert }: UseProductHandlersProps) {
   const {
     products,
     categories,
+    suppliers,
     setProducts,
     createProduct,
     updateProduct,
@@ -45,15 +47,22 @@ export function useProductHandlers({ showAlert }: UseProductHandlersProps) {
 
   const [productSearch, setProductSearch] = useState<string>('');
   const [productCategoryFilter, setProductCategoryFilter] = useState<string>('ALL');
+  const [productSupplierFilter, setProductSupplierFilter] = useState<string>('ALL');
 
   const filteredProducts = products.filter((p: Product) => {
     const nameStr = (p.name || p.productName || '').toLowerCase();
     const skuStr = (p.sku || p.productCode || '').toLowerCase();
+    const supStr = (p.supplierName || '').toLowerCase();
     const searchLower = productSearch.toLowerCase();
-    const matchSearch = nameStr.includes(searchLower) || skuStr.includes(searchLower);
+    const matchSearch = nameStr.includes(searchLower) || skuStr.includes(searchLower) || supStr.includes(searchLower);
     const cat = p.category || p.categoryName || '';
     const matchCat = productCategoryFilter === 'ALL' || cat === productCategoryFilter;
-    return matchSearch && matchCat;
+    const matchSup =
+      productSupplierFilter === 'ALL' ||
+      (productSupplierFilter === 'UNASSIGNED'
+        ? !p.supplierId && !p.supplierName
+        : String(p.supplierId || '') === productSupplierFilter);
+    return matchSearch && matchCat && matchSup;
   });
 
   // ─── Modal thêm/sửa sản phẩm ─────────────────────────────────────
@@ -65,6 +74,7 @@ export function useProductHandlers({ showAlert }: UseProductHandlersProps) {
     sku: '',
     name: '',
     category: '',
+    supplierId: '',
     status: 'MOI',
     imeiRequired: true,
     price: '',
@@ -72,11 +82,13 @@ export function useProductHandlers({ showAlert }: UseProductHandlersProps) {
   });
 
   const handleOpenAddProduct = () => {
+    const defaultSupId = suppliers[0]?.dbId ?? suppliers[0]?.id ?? '';
     setEditingProductSku(null);
     setProductForm({
       sku: '',
       name: '',
       category: categories[0]?.categoryName || 'Điện thoại',
+      supplierId: defaultSupId ? String(defaultSupId) : '',
       status: 'MOI',
       imeiRequired: true,
       price: '',
@@ -92,6 +104,7 @@ export function useProductHandlers({ showAlert }: UseProductHandlersProps) {
       sku: p.sku || p.productCode || '',
       name: p.name || p.productName || '',
       category: p.category || p.categoryName || categories[0]?.categoryName || 'Điện thoại',
+      supplierId: p.supplierId != null ? String(p.supplierId) : '',
       status: p.rawStatus || (p.status === 'new' ? 'MOI' : p.status === 'active' ? 'DANG_BAN' : 'NGUNG_BAN'),
       imeiRequired: p.imeiRequired !== false,
       price: p.importPrice !== undefined ? p.importPrice : (p.price ?? ''),
@@ -117,6 +130,11 @@ export function useProductHandlers({ showAlert }: UseProductHandlersProps) {
 
     const selectedCat = categories.find(c => c.categoryName === productForm.category) || categories[0];
     const catId = selectedCat?.id || 1;
+    const supId = productForm.supplierId ? Number(productForm.supplierId) : undefined;
+    const selectedSup = supId
+      ? suppliers.find(s => String(s.dbId ?? s.id) === String(supId))
+      : undefined;
+    const supName = selectedSup?.name || selectedSup?.supplierName || '';
 
     const importPrice = productForm.price !== '' ? Number(productForm.price) || 0 : 0;
     const salePrice = productForm.salePrice !== '' ? Number(productForm.salePrice) || 0 : undefined;
@@ -124,6 +142,10 @@ export function useProductHandlers({ showAlert }: UseProductHandlersProps) {
     try {
       if (!editingProductSku) {
         // Thêm mới
+        if (!supId) {
+          setProductFormError('Vui lòng chọn nhà cung cấp cho sản phẩm!');
+          return;
+        }
         if (products.some(p => (p.sku || p.productCode || '').toUpperCase() === cleanSku)) {
           setProductFormError(`Mã "${cleanSku}" đã tồn tại!`);
           return;
@@ -132,6 +154,7 @@ export function useProductHandlers({ showAlert }: UseProductHandlersProps) {
           sku: cleanSku,
           name: cleanName,
           categoryId: catId,
+          supplierId: supId,
           requireImei: productForm.imeiRequired !== false,
           importPrice,
           salePrice,
@@ -145,6 +168,8 @@ export function useProductHandlers({ showAlert }: UseProductHandlersProps) {
             name: res.name || cleanName,
             category: res.categoryName || productForm.category,
             categoryName: res.categoryName || productForm.category,
+            supplierId: res.supplierId ?? supId,
+            supplierName: res.supplierName || supName,
             imeiRequired: res.requireImei !== false,
             stock: 0,
             status: 'new',
@@ -160,6 +185,10 @@ export function useProductHandlers({ showAlert }: UseProductHandlersProps) {
         // Cập nhật
         const currentProd = products.find(p => (p.sku || p.productCode) === editingProductSku);
         if (!currentProd) return;
+        if (!supId) {
+          setProductFormError('Vui lòng chọn nhà cung cấp cho sản phẩm!');
+          return;
+        }
 
         // Map display status → DB status
         let dbStatus = productForm.status;
@@ -171,6 +200,7 @@ export function useProductHandlers({ showAlert }: UseProductHandlersProps) {
           sku: cleanSku,
           name: cleanName,
           categoryId: catId,
+          supplierId: supId,
           requireImei: productForm.imeiRequired !== false,
           importPrice,
           salePrice,
@@ -183,7 +213,18 @@ export function useProductHandlers({ showAlert }: UseProductHandlersProps) {
         setProducts(prev =>
           prev.map(p =>
             (p.sku || p.productCode) === editingProductSku
-              ? { ...p, name: cleanName, category: productForm.category, status: displayStatus, rawStatus: dbStatus, imeiRequired: productForm.imeiRequired, importPrice, salePrice }
+              ? {
+                  ...p,
+                  name: cleanName,
+                  category: productForm.category,
+                  supplierId: supId,
+                  supplierName: supName,
+                  status: displayStatus,
+                  rawStatus: dbStatus,
+                  imeiRequired: productForm.imeiRequired,
+                  importPrice,
+                  salePrice,
+                }
               : p
           )
         );
@@ -326,6 +367,7 @@ export function useProductHandlers({ showAlert }: UseProductHandlersProps) {
     // Filter/search
     productSearch, setProductSearch,
     productCategoryFilter, setProductCategoryFilter,
+    productSupplierFilter, setProductSupplierFilter,
     filteredProducts,
     // Modal thêm/sửa
     isProductModalOpen,

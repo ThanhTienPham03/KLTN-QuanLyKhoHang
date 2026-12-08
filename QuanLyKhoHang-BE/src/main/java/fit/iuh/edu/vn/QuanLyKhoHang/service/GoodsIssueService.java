@@ -24,17 +24,20 @@ public class GoodsIssueService {
     private final ProductSerialRepository productSerialRepository;
     private final InventoryTransactionRepository inventoryTransactionRepository;
     private final MonthlyClosingService monthlyClosingService;
+    private final WarehouseEventPublisher eventPublisher;
 
     public GoodsIssueService(GoodsIssueRepository goodsIssueRepository,
                              ProductRepository productRepository,
                              ProductSerialRepository productSerialRepository,
                              InventoryTransactionRepository inventoryTransactionRepository,
-                             MonthlyClosingService monthlyClosingService) {
+                             MonthlyClosingService monthlyClosingService,
+                             WarehouseEventPublisher eventPublisher) {
         this.goodsIssueRepository = goodsIssueRepository;
         this.productRepository = productRepository;
         this.productSerialRepository = productSerialRepository;
         this.inventoryTransactionRepository = inventoryTransactionRepository;
         this.monthlyClosingService = monthlyClosingService;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional(readOnly = true)
@@ -71,6 +74,9 @@ public class GoodsIssueService {
                 .details(new ArrayList<>())
                 .build();
 
+        List<List<ProductSerial>> serialsPerDetail = new ArrayList<>();
+        Set<String> uniqueSerialsInIssue = new HashSet<>();
+
         for (ReceiptDetailRequest itemReq : req.getDetails()) {
             Product product = productRepository.findById(itemReq.getProductId())
                     .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm ID: " + itemReq.getProductId()));
@@ -98,6 +104,7 @@ public class GoodsIssueService {
                     .serials(new ArrayList<>())
                     .build();
 
+            List<ProductSerial> validatedSerials = Collections.emptyList();
             if (product.getTrackingType() == TrackingType.SERIAL) {
                 if (itemReq.getImeiSerials() == null || itemReq.getImeiSerials().size() != itemReq.getQuantity()) {
                     throw new BadRequestException("Sản phẩm '" + product.getProductName() +
@@ -111,6 +118,11 @@ public class GoodsIssueService {
                 Set<String> uniqueSerials = new HashSet<>(cleanSerials);
                 if (uniqueSerials.size() != cleanSerials.size()) {
                     throw new BadRequestException("Danh sách Serial/IMEI xuất kho có chứa mã bị trùng lặp!");
+                }
+                for (String sn : cleanSerials) {
+                    if (!uniqueSerialsInIssue.add(sn)) {
+                        throw new BadRequestException("Serial/IMEI '" + sn + "' bị trùng lặp giữa các dòng trong cùng phiếu xuất!");
+                    }
                 }
 
                 List<ProductSerial> serialEntities = productSerialRepository.findBySerialNumberIn(cleanSerials);
@@ -127,18 +139,41 @@ public class GoodsIssueService {
                         throw new BadRequestException("Serial/IMEI '" + ps.getSerialNumber() +
                                 "' không thuộc về sản phẩm '" + product.getProductName() + "'!");
                     }
-
-                    // Tạm khóa Serial
-                    ps.setStatus(ImeiStatus.PENDING_OUT);
-                    ps.setIssueDetail(detail);
-                    detail.getSerials().add(ps);
                 }
+                validatedSerials = serialEntities;
             }
 
             issue.getDetails().add(detail);
+            serialsPerDetail.add(validatedSerials);
         }
 
+        // Lưu GoodsIssue & GoodsIssueDetail trước khi gán issueDetail vào managed ProductSerial
+        // để tránh Hibernate TransientPropertyValueException khi auto-flush trong vòng lặp hoặc trước khi flush detail.
         GoodsIssue saved = goodsIssueRepository.save(issue);
+
+        List<ProductSerial> serialsToUpdate = new ArrayList<>();
+        for (int i = 0; i < saved.getDetails().size(); i++) {
+            GoodsIssueDetail savedDetail = saved.getDetails().get(i);
+            List<ProductSerial> serials = serialsPerDetail.get(i);
+            for (ProductSerial ps : serials) {
+                ps.setStatus(ImeiStatus.PENDING_OUT);
+                ps.setIssueDetail(savedDetail);
+                savedDetail.getSerials().add(ps);
+                serialsToUpdate.add(ps);
+            }
+        }
+        if (!serialsToUpdate.isEmpty()) {
+            productSerialRepository.saveAll(serialsToUpdate);
+        }
+        publishEvent(
+                "ISSUE_CREATED",
+                "ISSUE",
+                saved.getId(),
+                saved.getIssueCode(),
+                saved.getStatus().name(),
+                "Phiếu xuất kho " + saved.getIssueCode() + " vừa được tạo (chờ duyệt)",
+                currentUser
+        );
         return mapToResponse(saved);
     }
 
@@ -215,6 +250,15 @@ public class GoodsIssueService {
         inventoryTransactionRepository.saveAll(transactionsToSave);
 
         GoodsIssue saved = goodsIssueRepository.save(issue);
+        publishEvent(
+                "ISSUE_APPROVED",
+                "ISSUE",
+                saved.getId(),
+                saved.getIssueCode(),
+                saved.getStatus().name(),
+                "Phiếu xuất kho " + saved.getIssueCode() + " đã được duyệt xuất kho",
+                approver
+        );
         return mapToResponse(saved);
     }
 
@@ -248,7 +292,22 @@ public class GoodsIssueService {
         productSerialRepository.saveAll(serialsToRestore);
 
         GoodsIssue saved = goodsIssueRepository.save(issue);
+        publishEvent(
+                "ISSUE_CANCELLED",
+                "ISSUE",
+                saved.getId(),
+                saved.getIssueCode(),
+                saved.getStatus().name(),
+                "Phiếu xuất kho " + saved.getIssueCode() + " đã bị từ chối/hủy",
+                null
+        );
         return mapToResponse(saved);
+    }
+
+    private void publishEvent(String eventType, String entityType, Long entityId, String refCode, String status, String message, Employee actor) {
+        if (eventPublisher != null) {
+            eventPublisher.publish(eventType, entityType, entityId, refCode, status, message, actor);
+        }
     }
 
     private String generateCode() {

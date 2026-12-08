@@ -16,9 +16,11 @@ import java.util.stream.Collectors;
 public class SupplierService {
 
     private final SupplierRepository supplierRepository;
+    private final WarehouseEventPublisher eventPublisher;
 
-    public SupplierService(SupplierRepository supplierRepository) {
+    public SupplierService(SupplierRepository supplierRepository, WarehouseEventPublisher eventPublisher) {
         this.supplierRepository = supplierRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     public List<SupplierDTO> getAllSuppliers(Boolean activeOnly) {
@@ -56,7 +58,16 @@ public class SupplierService {
                 .active(dto.isActive())
                 .build();
 
-        return mapToDTO(supplierRepository.save(supplier));
+        Supplier saved = supplierRepository.save(supplier);
+        eventPublisher.publish(
+                "SUPPLIER_CHANGED",
+                "SUPPLIER",
+                saved.getId(),
+                saved.getSupplierCode(),
+                "CREATED",
+                "Nhà cung cấp " + saved.getSupplierName() + " vừa được thêm mới"
+        );
+        return mapToDTO(saved);
     }
 
     @Transactional
@@ -71,7 +82,16 @@ public class SupplierService {
         supplier.setTaxCode(dto.getTaxCode());
         supplier.setActive(dto.isActive());
 
-        return mapToDTO(supplierRepository.save(supplier));
+        Supplier saved = supplierRepository.save(supplier);
+        eventPublisher.publish(
+                "SUPPLIER_CHANGED",
+                "SUPPLIER",
+                saved.getId(),
+                saved.getSupplierCode(),
+                "UPDATED",
+                "Thông tin nhà cung cấp " + saved.getSupplierName() + " vừa được cập nhật"
+        );
+        return mapToDTO(saved);
     }
 
     @Transactional
@@ -80,6 +100,14 @@ public class SupplierService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy nhà cung cấp với ID: " + id));
         supplier.setActive(false);
         supplierRepository.save(supplier);
+        eventPublisher.publish(
+                "SUPPLIER_CHANGED",
+                "SUPPLIER",
+                supplier.getId(),
+                supplier.getSupplierCode(),
+                "DELETED",
+                "Nhà cung cấp " + supplier.getSupplierName() + " đã ngừng hợp tác"
+        );
     }
 
     private String generateSupplierCode() {

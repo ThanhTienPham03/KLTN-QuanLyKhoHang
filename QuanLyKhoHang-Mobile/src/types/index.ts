@@ -96,6 +96,18 @@ export interface SerialTraceResponse {
 
 export type ImeiTraceResult = SerialTraceResponse;
 
+export interface ImeiListItem {
+  id: number;
+  imei: string;
+  sku: string;
+  name: string;
+  category?: string;
+  supplier?: string;
+  status: string;
+  rawStatus?: string;
+  createdAt?: string;
+}
+
 export interface QrLookupResult {
   targetType: 'RECEIPT' | 'ISSUE' | 'PRODUCT' | 'SERIAL' | string;
   rawCode: string;

@@ -300,7 +300,7 @@ export default function InventoryPage({
                 <th className="px-4 py-3.5 text-center">Tồn kho thực tế</th>
                 <th className="px-4 py-3.5 text-center">Định mức tồn</th>
                 <th className="px-4 py-3.5 text-center">Mã IMEI trong kho</th>
-                <th className="px-4 py-3.5 text-right">Thao tác</th>
+                <th className="px-4 py-3.5 text-center">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-300 text-xs">

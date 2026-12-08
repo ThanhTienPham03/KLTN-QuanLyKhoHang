@@ -8,8 +8,10 @@ import { reportApi } from '../api/reportApi';
 import { monthLockApi } from '../api/monthLockApi';
 import { userApi } from '../api/userApi';
 import { auditLogApi } from '../api/auditLogApi';
+import { createWarehouseSocketClient, WarehouseEventPayload } from '../utils/warehouseSocket';
 import {
   AppContextType,
+  WebSocketStatus,
   User,
   ToastMessage,
   ToastType,
@@ -42,6 +44,7 @@ export default function AppProvider({ children }: AppProviderProps) {
   const [page, setPage] = useState<string>('dashboard');
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
+  const [wsStatus, setWsStatus] = useState<WebSocketStatus>('disconnected');
 
   // ─── Authentication ─────────────────────────────────────────────
 
@@ -77,6 +80,14 @@ export default function AppProvider({ children }: AppProviderProps) {
   // ─── Toast ──────────────────────────────────────────────────────
 
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastLocalMutationAtRef = useRef<number>(0);
+  const refreshInFlightRef = useRef<boolean>(false);
+  const pendingRefreshRef = useRef<boolean>(false);
+  const wsRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const markLocalMutation = useCallback(() => {
+    lastLocalMutationAtRef.current = Date.now();
+  }, []);
 
   const showToast = useCallback((msg: string, type?: ToastType) => {
     // Clear timeout cũ trước khi tạo toast mới — tránh memory leak và race condition
@@ -172,6 +183,8 @@ export default function AppProvider({ children }: AppProviderProps) {
       name: p.name,
       category: p.categoryName || 'Khác',
       categoryName: p.categoryName || 'Khác',
+      supplierId: p.supplierId ?? undefined,
+      supplierName: p.supplierName || '',
       importPrice: Number(p.importPrice) || 0,
       salePrice: p.salePrice != null ? Number(p.salePrice) : undefined,
       price: Number(p.importPrice) || 0,
@@ -311,10 +324,16 @@ export default function AppProvider({ children }: AppProviderProps) {
    * Đồng bộ toàn bộ dữ liệu từ Database.
    * Nguồn dữ liệu duy nhất — không fetch data ở component khác.
    */
-  const refreshData = useCallback(async () => {
+  const refreshData = useCallback(async (silent = false) => {
     if (!localStorage.getItem('techwms_token')) return;
 
-    setLoading(true);
+    if (refreshInFlightRef.current) {
+      pendingRefreshRef.current = true;
+      return;
+    }
+    refreshInFlightRef.current = true;
+
+    if (!silent) setLoading(true);
     try {
       const [prodRes, catRes, supRes, recRes, imeiRes, dashRes, invRes] = await Promise.allSettled([
         productApi.getAll(),
@@ -397,13 +416,19 @@ export default function AppProvider({ children }: AppProviderProps) {
     } catch (err: any) {
       console.warn('Lỗi khi tải dữ liệu:', err?.message);
     } finally {
-      setLoading(false);
+      refreshInFlightRef.current = false;
+      if (!silent) setLoading(false);
+      if (pendingRefreshRef.current) {
+        pendingRefreshRef.current = false;
+        void refreshData(true);
+      }
     }
   }, [currentUser]);
 
   // ─── CRUD Actions ─────────────────────────────────────────────────
 
   const createProduct = async (data: any) => {
+    markLocalMutation();
     const res = await productApi.create({ ...data, status: data.status || 'MOI' });
     await refreshData();
     showToast(`Đã thêm sản phẩm: ${data.name}`);
@@ -411,6 +436,7 @@ export default function AppProvider({ children }: AppProviderProps) {
   };
 
   const updateProduct = async (id: any, data: any) => {
+    markLocalMutation();
     const res = await productApi.update(id, data);
     await refreshData();
     showToast(`Đã cập nhật sản phẩm: ${data.name}`);
@@ -418,6 +444,7 @@ export default function AppProvider({ children }: AppProviderProps) {
   };
 
   const deleteProduct = async (id: any) => {
+    markLocalMutation();
     const res = await productApi.delete(id);
     await refreshData();
     showToast('Đã xóa sản phẩm khỏi cơ sở dữ liệu');
@@ -425,6 +452,7 @@ export default function AppProvider({ children }: AppProviderProps) {
   };
 
   const updateProductStatus = async (id: any, status: any) => {
+    markLocalMutation();
     const res = await productApi.updateStatus(id, status);
     await refreshData();
     showToast('Đã đổi trạng thái sản phẩm');
@@ -432,6 +460,7 @@ export default function AppProvider({ children }: AppProviderProps) {
   };
 
   const createSupplier = async (data: any) => {
+    markLocalMutation();
     const res = await supplierApi.create(data);
     await refreshData();
     showToast(`Đã thêm nhà cung cấp: ${data.name}`);
@@ -439,6 +468,7 @@ export default function AppProvider({ children }: AppProviderProps) {
   };
 
   const deleteSupplier = async (id: any) => {
+    markLocalMutation();
     const res = await supplierApi.delete(id);
     await refreshData();
     showToast('Đã xóa nhà cung cấp');
@@ -446,6 +476,7 @@ export default function AppProvider({ children }: AppProviderProps) {
   };
 
   const createReceipt = async (data: any) => {
+    markLocalMutation();
     const res = await receiptApi.create(data);
     await refreshData();
     showToast('Tạo phiếu kho thành công!');
@@ -453,12 +484,14 @@ export default function AppProvider({ children }: AppProviderProps) {
   };
 
   const approveReceipt = async (id: any, note?: any, type?: string) => {
+    markLocalMutation();
     const res = await receiptApi.approve(id, note, type);
     await refreshData();
     return res;
   };
 
   const rejectReceipt = async (id: any, note?: any, type?: string) => {
+    markLocalMutation();
     const res = await receiptApi.reject(id, note, type);
     await refreshData();
     showToast('Đã từ chối phiếu kho!');
@@ -466,6 +499,7 @@ export default function AppProvider({ children }: AppProviderProps) {
   };
 
   const deleteReceipt = async (id: any, type?: string) => {
+    markLocalMutation();
     const res = await receiptApi.delete(id, type);
     await refreshData();
     showToast('Đã xóa phiếu kho');
@@ -473,6 +507,7 @@ export default function AppProvider({ children }: AppProviderProps) {
   };
 
   const lockMonth = async (year: any, month: any) => {
+    markLocalMutation();
     const res = await monthLockApi.lock(year, month);
     try {
       const locks = await monthLockApi.getAll();
@@ -487,6 +522,7 @@ export default function AppProvider({ children }: AppProviderProps) {
   };
 
   const unlockMonth = async (year: any, month: any) => {
+    markLocalMutation();
     const res = await monthLockApi.unlock(year, month);
     try {
       const locks = await monthLockApi.getAll();
@@ -501,6 +537,7 @@ export default function AppProvider({ children }: AppProviderProps) {
   };
 
   const toggleUserActive = async (id: any) => {
+    markLocalMutation();
     const res = await userApi.toggleActive(id);
     await refreshData();
     showToast('Đã cập nhật trạng thái nhân viên');
@@ -508,6 +545,7 @@ export default function AppProvider({ children }: AppProviderProps) {
   };
 
   const createUser = async (data: any) => {
+    markLocalMutation();
     const payload = {
       ...data,
       role: data.role === 'Quản lý kho' || data.role === 'QUAN_LY_KHO' ? 'QUAN_LY_KHO' : 'NHAN_VIEN_KHO',
@@ -519,6 +557,7 @@ export default function AppProvider({ children }: AppProviderProps) {
   };
 
   const updateUser = async (id: number | string, data: any) => {
+    markLocalMutation();
     const payload = {
       ...data,
       role: data.role ? (data.role === 'Quản lý kho' || data.role === 'QUAN_LY_KHO' ? 'QUAN_LY_KHO' : 'NHAN_VIEN_KHO') : undefined,
@@ -530,6 +569,7 @@ export default function AppProvider({ children }: AppProviderProps) {
   };
 
   const deleteUser = async (id: number | string) => {
+    markLocalMutation();
     await userApi.delete(id);
     await refreshData();
     showToast('Đã xóa tài khoản nhân viên thành công');
@@ -541,6 +581,47 @@ export default function AppProvider({ children }: AppProviderProps) {
   useEffect(() => {
     if (currentUser) refreshData();
   }, [currentUser, refreshData]);
+
+  // Kết nối WebSocket real-time để tự động đồng bộ mọi quy trình mà không cần Refresh
+  useEffect(() => {
+    const token = localStorage.getItem('techwms_token');
+    if (!currentUser || !token) {
+      setWsStatus('disconnected');
+      return;
+    }
+
+    const client = createWarehouseSocketClient({
+      token,
+      onStatusChange: setWsStatus,
+      onEvent: (event: WarehouseEventPayload) => {
+        if (wsRefreshTimerRef.current) {
+          clearTimeout(wsRefreshTimerRef.current);
+        }
+        wsRefreshTimerRef.current = setTimeout(() => {
+          void refreshData(true);
+        }, 180);
+
+        // Chỉ hiện thông báo Toast nếu thao tác đến từ thiết bị/người dùng khác (tránh trùng Toast khi tab hiện tại vừa bấm)
+        const isJustTriggeredLocally = Date.now() - lastLocalMutationAtRef.current < 2500;
+        if (!isJustTriggeredLocally && event.message && event.eventType !== 'AUDIT_LOG_UPDATED') {
+          const toastType =
+            event.eventType === 'MONTH_LOCKED' || event.eventType === 'RECEIPT_CANCELLED' || event.eventType === 'ISSUE_CANCELLED'
+              ? 'warning'
+              : 'info';
+          const actorPrefix = event.actorName ? `[${event.actorName}] ` : '';
+          showToast(`${actorPrefix}${event.message}`, toastType);
+        }
+      },
+    });
+
+    return () => {
+      if (wsRefreshTimerRef.current) {
+        clearTimeout(wsRefreshTimerRef.current);
+        wsRefreshTimerRef.current = null;
+      }
+      client.disconnect();
+    };
+  }, [currentUser, refreshData, showToast]);
 
   // Bắt sự kiện buộc logout từ HTTP client (401)
   useEffect(() => {
@@ -572,6 +653,8 @@ export default function AppProvider({ children }: AppProviderProps) {
         logout,
         // UI State
         loading,
+        wsStatus,
+        markLocalMutation,
         // Data
         products,
         setProducts,

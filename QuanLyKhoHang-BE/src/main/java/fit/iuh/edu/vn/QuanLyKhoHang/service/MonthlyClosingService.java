@@ -20,15 +20,18 @@ public class MonthlyClosingService {
     private final ProductRepository productRepository;
     private final InventoryTransactionRepository inventoryTransactionRepository;
     private final EmployeeRepository employeeRepository;
+    private final WarehouseEventPublisher eventPublisher;
 
     public MonthlyClosingService(MonthlyClosingRepository monthlyClosingRepository,
             ProductRepository productRepository,
             InventoryTransactionRepository inventoryTransactionRepository,
-            EmployeeRepository employeeRepository) {
+            EmployeeRepository employeeRepository,
+            WarehouseEventPublisher eventPublisher) {
         this.monthlyClosingRepository = monthlyClosingRepository;
         this.productRepository = productRepository;
         this.inventoryTransactionRepository = inventoryTransactionRepository;
         this.employeeRepository = employeeRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     public List<MonthlyClosing> getAllClosings() {
@@ -124,7 +127,17 @@ public class MonthlyClosingService {
             closing.getDetails().add(detail);
         }
 
-        return monthlyClosingRepository.save(closing);
+        MonthlyClosing saved = monthlyClosingRepository.save(closing);
+        eventPublisher.publish(
+                "MONTH_LOCKED",
+                "MONTH_LOCK",
+                saved.getId(),
+                saved.getClosingCode(),
+                "CLOSED",
+                "Kỳ kho tháng " + month + "/" + year + " đã được KHÓA SỔ",
+                actualClosedBy
+        );
+        return saved;
     }
 
     @Transactional
@@ -133,5 +146,14 @@ public class MonthlyClosingService {
                 .orElseThrow(() -> new BadRequestException("Kỳ kho tháng " + month + "/" + year + " chưa bị khóa!"));
         monthlyClosingRepository.delete(closing);
         monthlyClosingRepository.flush();
+        eventPublisher.publish(
+                "MONTH_UNLOCKED",
+                "MONTH_LOCK",
+                closing.getId(),
+                closing.getClosingCode(),
+                "OPEN",
+                "Kỳ kho tháng " + month + "/" + year + " đã được MỞ KHÓA sổ",
+                currentUser
+        );
     }
 }

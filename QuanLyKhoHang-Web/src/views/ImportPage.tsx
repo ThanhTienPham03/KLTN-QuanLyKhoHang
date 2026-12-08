@@ -55,14 +55,10 @@ export default function ImportPage({
   const [receiptCode, setReceiptCode] = useState(generateNewReceiptCode());
   const [receiptDate, setReceiptDate] = useState(new Date().toISOString().slice(0, 10));
   const [warehouseLocation, setWarehouseLocation] = useState('Kho chính - Kho hàng thông minh (Zone A)');
-  const [selectedSupplier, setSelectedSupplier] = useState(
-    suppliers[0]?.name || 'Công ty TNHH Apple Việt Nam'
-  );
-  const [selectedSku, setSelectedSku] = useState(products[0]?.sku || '');
+  const [selectedSupplier, setSelectedSupplier] = useState('');
+  const [selectedSku, setSelectedSku] = useState('');
   const [importQty, setImportQty] = useState(1);
-  const [importUnitPrice, setImportUnitPrice] = useState<number>(
-    products[0]?.importPrice || products[0]?.price || 0
-  );
+  const [importUnitPrice, setImportUnitPrice] = useState<number>(0);
 
   // Danh sách mặt hàng trong phiếu đang lập: [{ sku, name, category, qty, unitPrice, totalPrice, supplier, imeis: [] }]
   const [pendingItems, setPendingItems] = useState<any[]>([]);
@@ -106,27 +102,52 @@ export default function ImportPage({
     return products.filter((p) => p.status !== 'stopped' && (p as any).rawStatus !== 'NGUNG_BAN');
   }, [products]);
 
-  const selectedProduct = useMemo(() => {
-    return activeProducts.find((p) => p.sku === selectedSku) || activeProducts[0];
-  }, [activeProducts, selectedSku]);
+  const selectedSupplierObj = useMemo(() => {
+    if (!selectedSupplier) return null;
+    return (
+      suppliers.find(
+        (s) =>
+          s.name === selectedSupplier ||
+          s.supplierName === selectedSupplier ||
+          String(s.dbId ?? s.id) === selectedSupplier
+      ) || null
+    );
+  }, [suppliers, selectedSupplier]);
 
-  // Đồng bộ lại selectedSku nếu sản phẩm hiện tại bị ngừng bán hoặc chưa chọn
-  useEffect(() => {
-    if (!selectedSku || !activeProducts.some((p) => p.sku === selectedSku)) {
-      if (activeProducts.length > 0) {
-        setSelectedSku(activeProducts[0].sku || '');
-        setImportUnitPrice(activeProducts[0].importPrice || activeProducts[0].price || 0);
-      } else {
-        setSelectedSku('');
-        setImportUnitPrice(0);
+  // Chỉ hiển thị các sản phẩm thuộc Nhà cung cấp đã chọn
+  const supplierActiveProducts = useMemo(() => {
+    if (!selectedSupplier) return [];
+    const targetName = selectedSupplier.trim().toLowerCase();
+    return activeProducts.filter((p) => {
+      if (selectedSupplierObj?.dbId != null && p.supplierId != null && String(p.supplierId) === String(selectedSupplierObj.dbId)) {
+        return true;
       }
+      return Boolean(p.supplierName && p.supplierName.trim().toLowerCase() === targetName);
+    });
+  }, [activeProducts, selectedSupplier, selectedSupplierObj]);
+
+  const selectedProduct = useMemo(() => {
+    if (!selectedSupplier || supplierActiveProducts.length === 0) return undefined;
+    return supplierActiveProducts.find((p) => p.sku === selectedSku) || supplierActiveProducts[0];
+  }, [selectedSupplier, supplierActiveProducts, selectedSku]);
+
+  // Đồng bộ lại selectedSku khi đổi NCC hoặc danh sách sản phẩm của NCC thay đổi
+  useEffect(() => {
+    if (!selectedSupplier || supplierActiveProducts.length === 0) {
+      setSelectedSku('');
+      setImportUnitPrice(0);
+      return;
     }
-  }, [activeProducts, selectedSku]);
+    if (!selectedSku || !supplierActiveProducts.some((p) => p.sku === selectedSku)) {
+      setSelectedSku(supplierActiveProducts[0].sku || '');
+      setImportUnitPrice(supplierActiveProducts[0].importPrice || supplierActiveProducts[0].price || 0);
+    }
+  }, [selectedSupplier, supplierActiveProducts, selectedSku]);
 
   // Khi đổi sản phẩm chọn ở dropdown, tự động cập nhật đơn giá gợi ý
   const handleSelectProduct = (sku: string) => {
     setSelectedSku(sku);
-    const prod = activeProducts.find((p) => p.sku === sku);
+    const prod = supplierActiveProducts.find((p) => p.sku === sku);
     if (prod) {
       setImportUnitPrice(prod.importPrice || prod.price || 0);
     }
@@ -187,6 +208,11 @@ export default function ImportPage({
   // Thêm sản phẩm, số lượng và đơn giá vào phiếu nhập (Bước 1)
   const handleAddProductToReceipt = (e?: React.FormEvent) => {
     e?.preventDefault?.();
+    if (!selectedSupplier) {
+      if (showAlert) showAlert('Vui lòng chọn Nhà cung cấp (NCC) trước khi chọn sản phẩm nhập!');
+      return;
+    }
+
     const qty = parseInt(String(importQty), 10);
     if (!qty || qty <= 0) {
       if (showAlert) showAlert('Vui lòng nhập số lượng hợp lệ (lớn hơn 0)!');
@@ -303,6 +329,9 @@ export default function ImportPage({
       });
 
       setPendingItems([]);
+      setSelectedSupplier('');
+      setSelectedSku('');
+      setImportUnitPrice(0);
       setReceiptCode(generateNewReceiptCode());
       setIsCreateModalOpen(false);
       setSubTab('history');
@@ -1089,15 +1118,25 @@ export default function ImportPage({
                     </label>
                     <select
                       value={selectedSupplier}
-                      onChange={(e) => setSelectedSupplier(e.target.value)}
-                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 cursor-pointer shadow-2xs"
+                      disabled={pendingItems.length > 0}
+                      onChange={(e) => {
+                        setSelectedSupplier(e.target.value);
+                        setSelectedSku('');
+                      }}
+                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 cursor-pointer shadow-2xs disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"
                     >
+                      <option value="">-- Chọn nhà cung cấp (NCC) --</option>
                       {suppliers.map((s) => (
                         <option key={s.id} value={s.name}>
                           {s.name} ({s.code || s.id})
                         </option>
                       ))}
                     </select>
+                    {pendingItems.length > 0 && (
+                      <p className="text-[10px] text-amber-600 mt-1">
+                        * Đã có sản phẩm trong phiếu. Xóa hết mặt hàng bên dưới nếu muốn đổi NCC.
+                      </p>
+                    )}
                   </div>
 
                   {/* Nơi nhận hàng */}
@@ -1161,13 +1200,16 @@ export default function ImportPage({
                     </div>
                     <select
                       value={selectedSku}
+                      disabled={!selectedSupplier || supplierActiveProducts.length === 0}
                       onChange={(e) => handleSelectProduct(e.target.value)}
-                      className="w-full bg-white border border-slate-300 hover:border-slate-400 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-emerald-100 transition shadow-2xs cursor-pointer"
+                      className="w-full bg-white border border-slate-300 hover:border-slate-400 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-emerald-100 transition shadow-2xs cursor-pointer disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
                     >
-                      {activeProducts.length === 0 ? (
-                        <option value="">-- Không có sản phẩm đang kinh doanh --</option>
+                      {!selectedSupplier ? (
+                        <option value="">-- Vui lòng chọn Nhà cung cấp (NCC) trước --</option>
+                      ) : supplierActiveProducts.length === 0 ? (
+                        <option value="">-- NCC này chưa có sản phẩm nào trong danh mục --</option>
                       ) : (
-                        activeProducts.map((p) => (
+                        supplierActiveProducts.map((p) => (
                           <option key={p.sku} value={p.sku}>
                             {p.name} — [SKU: {p.sku}] (Tồn hiện tại: {p.stock} chiếc)
                           </option>
@@ -1253,7 +1295,8 @@ export default function ImportPage({
                     <div className="lg:col-span-2">
                       <button
                         type="submit"
-                        className="w-full h-10 px-4 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold rounded-xl text-xs transition shadow-md shadow-emerald-600/20 flex items-center justify-center space-x-1.5 cursor-pointer whitespace-nowrap"
+                        disabled={!selectedSupplier || !selectedSku}
+                        className="w-full h-10 px-4 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold rounded-xl text-xs transition shadow-md shadow-emerald-600/20 flex items-center justify-center space-x-1.5 cursor-pointer whitespace-nowrap disabled:bg-slate-300 disabled:shadow-none disabled:cursor-not-allowed disabled:active:scale-100"
                       >
                         <Plus className="w-4 h-4" />
                         <span>Thêm vào phiếu</span>
@@ -1270,9 +1313,9 @@ export default function ImportPage({
                         <th className="p-3.5 w-12 text-center">STT</th>
                         <th className="p-3.5 min-w-[200px]">Sản phẩm &amp; SKU</th>
                         <th className="p-3.5 w-28">Danh mục</th>
-                        <th className="p-3.5 w-36 text-right">Đơn giá nhập</th>
+                        <th className="p-3.5 w-36 text-center">Đơn giá nhập</th>
                         <th className="p-3.5 w-32 text-center">Số lượng</th>
-                        <th className="p-3.5 w-40 text-right">Thành tiền</th>
+                        <th className="p-3.5 w-40 text-center">Thành tiền</th>
                         <th className="p-3.5 w-14 text-center">Xóa</th>
                       </tr>
                     </thead>
@@ -1438,7 +1481,7 @@ export default function ImportPage({
                       <th className="px-4 py-3.5">Nơi nhận hàng</th>
                       <th className="px-4 py-3.5">Mặt hàng &amp; Số lượng</th>
                       <th className="px-4 py-3.5">Trạng thái</th>
-                      <th className="px-4 py-3.5 text-right">Thao tác</th>
+                      <th className="px-4 py-3.5 text-center">Thao tác</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-300">
@@ -1847,7 +1890,7 @@ export default function ImportPage({
                                 <th className="p-3 w-12 text-center">STT</th>
                                 <th className="p-3">Mã Serial / IMEI do NCC gửi</th>
                                 <th className="p-3 text-center">Trạng thái đối chiếu</th>
-                                <th className="p-3 text-right">Xác nhận nhận hàng</th>
+                                <th className="p-3 text-center">Xác nhận nhận hàng</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
@@ -2326,9 +2369,9 @@ export default function ImportPage({
                   <th className="px-4 py-3.5">Nhà cung cấp</th>
                   <th className="px-4 py-3.5">Kho nhận</th>
                   <th className="px-4 py-3.5 text-center">Số lượng</th>
-                  <th className="px-4 py-3.5 text-right">Tổng tiền</th>
+                  <th className="px-4 py-3.5 text-center">Tổng tiền</th>
                   <th className="px-4 py-3.5 text-center">Trạng thái</th>
-                  <th className="px-4 py-3.5 text-right">Thao tác</th>
+                  <th className="px-4 py-3.5 text-center">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-300">
@@ -2386,7 +2429,7 @@ export default function ImportPage({
                               }`}
                           >
                             {(t.status === 'Chờ duyệt số lượng' || t.status === 'Chờ duyệt') && <span>⏳ 1. Chờ QL duyệt</span>}
-                            {t.status === 'Chờ nạp IMEI' && <span>📲 2. Chờ kiểm mã ({imeisEnteredCount}/{ticketTotalQty})</span>}
+                            {t.status === 'Chờ nạp IMEI' && <span>Chờ kiểm mã ({imeisEnteredCount}/{ticketTotalQty})</span>}
                             {(t.status === 'Đã nhập kho' || t.status === 'Đã duyệt') && (
                               <>
                                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />

@@ -27,6 +27,7 @@ public class GoodsReceiptService {
     private final CategoryRepository categoryRepository;
     private final EmployeeRepository employeeRepository;
     private final MonthlyClosingService monthlyClosingService;
+    private final WarehouseEventPublisher eventPublisher;
 
     public GoodsReceiptService(GoodsReceiptRepository goodsReceiptRepository,
                                ProductRepository productRepository,
@@ -35,7 +36,8 @@ public class GoodsReceiptService {
                                InventoryTransactionRepository inventoryTransactionRepository,
                                CategoryRepository categoryRepository,
                                EmployeeRepository employeeRepository,
-                               MonthlyClosingService monthlyClosingService) {
+                               MonthlyClosingService monthlyClosingService,
+                               WarehouseEventPublisher eventPublisher) {
         this.goodsReceiptRepository = goodsReceiptRepository;
         this.productRepository = productRepository;
         this.supplierRepository = supplierRepository;
@@ -44,6 +46,7 @@ public class GoodsReceiptService {
         this.categoryRepository = categoryRepository;
         this.employeeRepository = employeeRepository;
         this.monthlyClosingService = monthlyClosingService;
+        this.eventPublisher = eventPublisher;
     }
 
     public List<GoodsReceiptResponse> getAllReceipts(ReceiptStatus status) {
@@ -187,6 +190,15 @@ public class GoodsReceiptService {
         }
 
         GoodsReceipt saved = goodsReceiptRepository.save(receipt);
+        publishEvent(
+                "RECEIPT_CREATED",
+                "RECEIPT",
+                saved.getId(),
+                saved.getReceiptCode(),
+                saved.getStatus().name(),
+                "Phiếu nhập kho " + saved.getReceiptCode() + " vừa được tạo (chờ duyệt)",
+                currentUser
+        );
         return mapToResponse(saved);
     }
 
@@ -219,6 +231,15 @@ public class GoodsReceiptService {
         receipt.setConfirmedAt(LocalDateTime.now());
 
         GoodsReceipt saved = goodsReceiptRepository.save(receipt);
+        publishEvent(
+                "RECEIPT_STAGE1_APPROVED",
+                "RECEIPT",
+                saved.getId(),
+                saved.getReceiptCode(),
+                saved.getStatus().name(),
+                "Phiếu nhập " + saved.getReceiptCode() + " đã duyệt kế hoạch — sẵn sàng nạp IMEI",
+                approver
+        );
         return mapToResponse(saved);
     }
 
@@ -287,6 +308,15 @@ public class GoodsReceiptService {
         }
 
         GoodsReceipt saved = goodsReceiptRepository.save(receipt);
+        publishEvent(
+                "RECEIPT_IMEIS_UPDATED",
+                "RECEIPT",
+                saved.getId(),
+                saved.getReceiptCode(),
+                saved.getStatus().name(),
+                "Phiếu nhập " + saved.getReceiptCode() + " vừa cập nhật danh sách Serial/IMEI",
+                null
+        );
         return mapToResponse(saved);
     }
 
@@ -379,6 +409,15 @@ public class GoodsReceiptService {
         inventoryTransactionRepository.saveAll(transactionsToSave);
 
         GoodsReceipt saved = goodsReceiptRepository.save(receipt);
+        publishEvent(
+                "RECEIPT_COMPLETED",
+                "RECEIPT",
+                saved.getId(),
+                saved.getReceiptCode(),
+                saved.getStatus().name(),
+                "Phiếu nhập " + saved.getReceiptCode() + " đã hoàn tất nhập kho & cập nhật tồn",
+                approver
+        );
         return mapToResponse(saved);
     }
 
@@ -405,7 +444,22 @@ public class GoodsReceiptService {
         }
 
         GoodsReceipt saved = goodsReceiptRepository.save(receipt);
+        publishEvent(
+                "RECEIPT_CANCELLED",
+                "RECEIPT",
+                saved.getId(),
+                saved.getReceiptCode(),
+                saved.getStatus().name(),
+                "Phiếu nhập " + saved.getReceiptCode() + " đã bị từ chối/hủy",
+                null
+        );
         return mapToResponse(saved);
+    }
+
+    private void publishEvent(String eventType, String entityType, Long entityId, String refCode, String status, String message, Employee actor) {
+        if (eventPublisher != null) {
+            eventPublisher.publish(eventType, entityType, entityId, refCode, status, message, actor);
+        }
     }
 
     private String generateCode() {

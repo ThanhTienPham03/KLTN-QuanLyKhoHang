@@ -188,7 +188,7 @@ export default function NotificationBell({
               </div>
             ) : (
               pendingApprovals.map((ticket) => {
-                const isImport = ticket.type === 'Nhập kho' || String(ticket.code).startsWith('PNK') || String(ticket.id).startsWith('#PNK');
+                const isImport = ticket.type === 'Nhập kho' || String(ticket.code || '').startsWith('PN') || String(ticket.id).startsWith('#PNK');
                 const isWaitingImei = ticket.status === 'Chờ nạp IMEI' || ticket.rawStatus === 'CHO_NHAP_IMEI';
 
                 return (

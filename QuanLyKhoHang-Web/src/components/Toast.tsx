@@ -24,7 +24,7 @@ export default function Toast() {
   const { icon: Icon, color, bg, border } = cfg[toast.type] || cfg.success;
 
   return (
-    <div className="anim-slide-r" style={{
+    <div className="anim-slide-r print:hidden" style={{
       position: 'fixed', top: 24, right: 24, zIndex: 200,
       background: 'rgba(10,16,35,.95)',
       border: `1px solid ${border}`,

@@ -209,9 +209,33 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
       return lockedDetails.map((detail: any) => {
         const prod = detail.product || {};
         const pSku = prod.productCode || prod.sku || '';
-        const pName = prod.productName || prod.name || 'Sản phẩm';
-        const pCat = prod.category?.categoryName || prod.categoryName || prod.category || 'Mặc định';
-        const unitPrice = Number(prod.unitPrice || prod.price || prod.importPrice || 0);
+        const matchedProd = products.find(
+          (p) =>
+            (p.id != null && prod.id != null && String(p.id) === String(prod.id)) ||
+            ((p.sku || p.productCode || '').trim().toLowerCase() === String(pSku).trim().toLowerCase())
+        );
+        const pName = prod.productName || prod.name || matchedProd?.name || matchedProd?.productName || 'Sản phẩm';
+        const prodCat =
+          typeof prod.category === 'object' ? prod.category?.categoryName : prod.category;
+        const matchedCat =
+          typeof matchedProd?.category === 'object'
+            ? (matchedProd.category as any)?.categoryName
+            : matchedProd?.category;
+        const pCat =
+          prodCat ||
+          prod.categoryName ||
+          matchedCat ||
+          matchedProd?.categoryName ||
+          'Khác';
+        const unitPrice = Number(
+          prod.unitPrice ||
+            prod.price ||
+            prod.importPrice ||
+            (matchedProd as any)?.unitPrice ||
+            matchedProd?.importPrice ||
+            matchedProd?.price ||
+            0
+        );
 
         return {
           sku: pSku,
@@ -423,18 +447,57 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
     showAlert?.(`Đã xuất báo cáo Nhập - Xuất - Tồn Tháng ${selectedMonth}/${selectedYear} ra file CSV/Excel thành công!`);
   };
 
-  // Xuất file PDF / Print
-  const handleExportPDF = () => {
-    showAlert?.(`Đang mở giao diện in / lưu PDF Báo cáo Tháng ${selectedMonth}/${selectedYear}`);
-    setTimeout(() => {
-      window.print();
-    }, 300);
+  // Xuất file PDF trực tiếp (.pdf)
+  const handleExportPDF = async () => {
+    try {
+      const { exportNxtReportPdf } = await import('../utils/exportPdfReport');
+      const fileName = await exportNxtReportPdf({
+        month: selectedMonth,
+        year: selectedYear,
+        isPeriodLocked,
+        totalBeginningStock,
+        totalImported,
+        totalExported,
+        totalEndingStock,
+        totalValuation,
+        ticketsCount: selectedMonthTicketsCount,
+        importTicketsCount: selectedMonthImportTicketsCount,
+        exportTicketsCount: selectedMonthExportTicketsCount,
+        rows: filteredData,
+      });
+      showAlert?.(`Đã xuất báo cáo Nhập - Xuất - Tồn Tháng ${selectedMonth}/${selectedYear} ra file ${fileName} thành công!`);
+    } catch (err: any) {
+      showAlert?.(err?.message || 'Có lỗi xảy ra khi tạo file PDF!');
+    }
   };
 
   return (
-    <div className="space-y-6 pb-12">
+    <div className="space-y-6 pb-12 print:space-y-4 print:pb-0">
+      {/* Header chỉ hiển thị khi in / xuất PDF */}
+      <div className="hidden print:flex items-start justify-between border-b-2 border-slate-800 pb-3 mb-2">
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            TechWMS Pro • Hệ Thống Quản Lý Kho Hàng Thông Minh
+          </p>
+          <h1 className="text-xl font-black text-slate-900 mt-0.5">
+            BÁO CÁO NHẬP - XUẤT - TỒN (NXT) THÁNG {selectedMonth}/{selectedYear}
+          </h1>
+        </div>
+        <div className="text-right text-xs text-slate-600 space-y-0.5">
+          <p>
+            Trạng thái kỳ:{' '}
+            <b className="text-slate-900">
+              {isPeriodLocked ? 'ĐÃ KHÓA SỔ KẾ TOÁN' : 'KỲ ĐANG MỞ'}
+            </b>
+          </p>
+          <p>Ngày xuất: {new Date().toLocaleString('vi-VN')}</p>
+          <p>Tổng mặt hàng: {filteredData.length}</p>
+        </div>
+      </div>
+
       {/* Hero Banner Chuyên Nghiệp */}
-      <PageBanner
+      <div className="print:hidden">
+        <PageBanner
         badge="KẾ TOÁN KHO • BÁO CÁO NHẬP - XUẤT - TỒN (NXT)"
         badgeDotColor="bg-purple-400"
         title={`Báo Cáo Nhập - Xuất - Tồn Tháng ${selectedMonth}/${selectedYear}`}
@@ -467,10 +530,11 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
           </div>
         }
       />
+      </div>
 
       {/* Card Chọn Kỳ Báo Cáo Tháng / Năm */}
-      <div className="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-slate-200">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+      <div className="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-slate-200 print:border-0 print:shadow-none print:p-0">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-100 print:hidden">
           <div>
             <div className="flex items-center space-x-2.5">
               <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
@@ -605,7 +669,7 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
         </div>
 
         {/* 4 Thẻ Tổng Quan Chỉ Số Tháng Này */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 mt-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 mt-5 print:grid-cols-4 print:gap-2.5 print:mt-3">
           <div className="bg-slate-50 border border-slate-200 p-4 rounded-xl">
             <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
               Tồn đầu kỳ (01/{selectedMonth < 10 ? `0${selectedMonth}` : selectedMonth})
@@ -646,7 +710,7 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
         </div>
 
         {/* Thanh tìm kiếm & lọc danh mục */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mt-6 pt-5 border-t border-slate-100">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mt-6 pt-5 border-t border-slate-100 print:hidden">
           <div className="flex flex-1 w-full sm:w-auto items-center gap-2">
             <div className="relative flex-1 max-w-sm">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
@@ -683,7 +747,7 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
         </div>
 
         {/* Bảng Dữ Liệu Báo Cáo NXT Tháng */}
-        <div className="overflow-x-auto mt-4 rounded-xl border border-slate-300">
+        <div className="overflow-x-auto mt-4 rounded-xl border border-slate-300 print:overflow-visible print:mt-3">
           <table className="w-full text-left text-sm border-collapse">
             <thead className="bg-slate-100/80 text-blue-700 uppercase text-xs font-bold tracking-wider">
               <tr>
@@ -703,7 +767,7 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
                 <th className="px-4 py-3.5 border-b border-r border-slate-300 text-center text-blue-700 bg-blue-50/60">
                   Tồn cuối kỳ (T{selectedMonth})
                 </th>
-                <th className="px-4 py-3.5 border-b border-slate-300 text-right">Giá trị tồn (VNĐ)</th>
+                <th className="px-4 py-3.5 border-b border-slate-300 text-center">Giá trị tồn (VNĐ)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-300 text-xs">
@@ -783,6 +847,22 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
         <div className="mt-4 text-xs text-slate-500">
           * Công thức: <b>Tồn cuối kỳ = Tồn đầu kỳ + Nhập trong kỳ - Xuất trong kỳ</b> (Áp dụng cho kỳ báo cáo Tháng {selectedMonth}/{selectedYear}).
         </div>
+
+        {/* Khu vực ký xác nhận chỉ hiển thị khi in / xuất PDF */}
+        <div className="hidden print:grid grid-cols-3 gap-8 mt-8 pt-4 text-center text-xs text-slate-700">
+          <div>
+            <p className="font-bold uppercase">Người lập biểu</p>
+            <p className="text-[11px] text-slate-500 italic mt-0.5">(Ký, họ tên)</p>
+          </div>
+          <div>
+            <p className="font-bold uppercase">Thủ kho</p>
+            <p className="text-[11px] text-slate-500 italic mt-0.5">(Ký, họ tên)</p>
+          </div>
+          <div>
+            <p className="font-bold uppercase">Quản lý kho</p>
+            <p className="text-[11px] text-slate-500 italic mt-0.5">(Ký, họ tên)</p>
+          </div>
+        </div>
       </div>
 
       {/* Modal xác nhận trước khi xuất file Excel hoặc PDF */}
@@ -800,7 +880,7 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
         title={
           exportConfirmModal.type === 'EXCEL'
             ? 'Xác nhận tải báo cáo Excel / CSV'
-            : 'Xác nhận in / lưu báo cáo PDF'
+            : 'Xác nhận tải báo cáo PDF'
         }
         fileName={
           exportConfirmModal.type === 'EXCEL'
@@ -812,7 +892,7 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
         description={
           exportConfirmModal.type === 'EXCEL'
             ? `Hệ thống sẽ tổng hợp và kết xuất báo cáo Nhập - Xuất - Tồn của ${filteredData.length} mặt hàng trong kỳ Tháng ${selectedMonth}/${selectedYear} ra định dạng bảng tính CSV/Excel (UTF-8 BOM).`
-            : `Hệ thống sẽ mở giao diện in và chuẩn bị định dạng trang in để bạn kiểm tra trước khi in hoặc lưu thành file PDF.`
+            : `Hệ thống sẽ tạo và tải xuống trực tiếp tệp báo cáo Nhập - Xuất - Tồn (.pdf) khổ A4 ngang cho ${filteredData.length} mặt hàng trong kỳ Tháng ${selectedMonth}/${selectedYear}.`
         }
       />
     </div>

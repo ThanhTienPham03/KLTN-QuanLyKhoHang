@@ -274,4 +274,50 @@ class GoodsReceiptAndIssueFixesTest {
         assertThrows(BadRequestException.class, () -> goodsIssueService.createIssue(req, staffUser));
         verify(goodsIssueRepository, never()).save(any());
     }
+
+    @Test
+    @DisplayName("7. createIssue lưu GoodsIssue trước khi gán issueDetail vào ProductSerial để tránh TransientPropertyValueException")
+    void createIssue_SavesIssueBeforeBindingSerials() {
+        when(monthlyClosingService.isMonthClosed(anyInt(), anyInt())).thenReturn(false);
+        when(goodsIssueRepository.countByDate(any(), any())).thenReturn(0L);
+        when(goodsIssueRepository.existsByIssueCode(anyString())).thenReturn(false);
+        when(productRepository.findById(10L)).thenReturn(Optional.of(phoneProduct));
+
+        ProductSerial serial = ProductSerial.builder()
+                .id(1L)
+                .product(phoneProduct)
+                .serialNumber("SN-IP16PM-001")
+                .status(ImeiStatus.IN_STOCK)
+                .build();
+        when(productSerialRepository.findBySerialNumberIn(List.of("SN-IP16PM-001"))).thenReturn(List.of(serial));
+        when(goodsIssueRepository.save(any(GoodsIssue.class))).thenAnswer(inv -> {
+            GoodsIssue gi = inv.getArgument(0);
+            gi.setId(99L);
+            gi.getDetails().get(0).setId(999L);
+            // Xác nhận tại thời điểm save(issue), serial vẫn chưa trỏ tới detail chưa lưu
+            assertNull(serial.getIssueDetail());
+            return gi;
+        });
+
+        ReceiptDetailRequest item = new ReceiptDetailRequest();
+        item.setProductId(10L);
+        item.setQuantity(1);
+        item.setImeiSerials(List.of("SN-IP16PM-001"));
+
+        GoodsIssueRequest req = GoodsIssueRequest.builder()
+                .recipient("Viettel Post")
+                .details(List.of(item))
+                .build();
+
+        var res = goodsIssueService.createIssue(req, staffUser);
+
+        assertEquals(ImeiStatus.PENDING_OUT, serial.getStatus());
+        assertNotNull(serial.getIssueDetail());
+        assertEquals(999L, serial.getIssueDetail().getId());
+        assertEquals(List.of("SN-IP16PM-001"), res.getDetails().get(0).getImeiSerials());
+
+        InOrder order = inOrder(goodsIssueRepository, productSerialRepository);
+        order.verify(goodsIssueRepository).save(any(GoodsIssue.class));
+        order.verify(productSerialRepository).saveAll(anyList());
+    }
 }

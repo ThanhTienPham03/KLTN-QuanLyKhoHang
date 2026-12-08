@@ -22,10 +22,14 @@ public class EmployeeService {
 
     private final EmployeeRepository employeeRepository;
     private final PasswordEncoder passwordEncoder;
+    private final WarehouseEventPublisher eventPublisher;
 
-    public EmployeeService(EmployeeRepository employeeRepository, PasswordEncoder passwordEncoder) {
+    public EmployeeService(EmployeeRepository employeeRepository,
+                           PasswordEncoder passwordEncoder,
+                           WarehouseEventPublisher eventPublisher) {
         this.employeeRepository = employeeRepository;
         this.passwordEncoder = passwordEncoder;
+        this.eventPublisher = eventPublisher;
     }
 
     public List<UserResponse> getAllEmployees() {
@@ -65,6 +69,8 @@ public class EmployeeService {
                 .build();
 
         Employee saved = employeeRepository.save(employee);
+        eventPublisher.publish("STAFF_CHANGED", "STAFF", saved.getId(), saved.getEmployeeCode(), "CREATED",
+                "Tài khoản nhân sự " + saved.getFullName() + " vừa được tạo");
         return mapToResponse(saved);
     }
 
@@ -97,6 +103,8 @@ public class EmployeeService {
         }
 
         Employee saved = employeeRepository.save(employee);
+        eventPublisher.publish("STAFF_CHANGED", "STAFF", saved.getId(), saved.getEmployeeCode(), "UPDATED",
+                "Thông tin nhân sự " + saved.getFullName() + " vừa được cập nhật");
         return mapToResponse(saved);
     }
 
@@ -110,8 +118,12 @@ public class EmployeeService {
         }
 
         try {
+            String empCode = employee.getEmployeeCode();
+            String empName = employee.getFullName();
             employeeRepository.delete(employee);
             employeeRepository.flush();
+            eventPublisher.publish("STAFF_CHANGED", "STAFF", id, empCode, "DELETED",
+                    "Tài khoản nhân sự " + empName + " đã bị xóa", currentUser);
         } catch (DataIntegrityViolationException ex) {
             throw new BadRequestException("Không thể xóa tài khoản '" + employee.getFullName() + "' vì đã phát sinh dữ liệu phiếu nhập/xuất kho hoặc giao dịch! Bạn hãy chọn 'Khóa tài khoản' để lưu vết dữ liệu.");
         }
@@ -123,6 +135,9 @@ public class EmployeeService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy nhân viên với ID: " + id));
         employee.setActive(!employee.isActive());
         employeeRepository.save(employee);
+        eventPublisher.publish("STAFF_CHANGED", "STAFF", employee.getId(), employee.getEmployeeCode(),
+                employee.isActive() ? "ACTIVE" : "INACTIVE",
+                "Tài khoản " + employee.getFullName() + (employee.isActive() ? " đã được kích hoạt" : " đã bị khóa"));
     }
 
     @Transactional

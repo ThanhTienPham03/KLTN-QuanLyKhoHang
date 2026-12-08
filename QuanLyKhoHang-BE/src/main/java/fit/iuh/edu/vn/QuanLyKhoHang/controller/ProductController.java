@@ -28,13 +28,14 @@ public class ProductController {
         this.productService = productService;
     }
 
-    @Operation(summary = "Lấy danh sách sản phẩm (có lọc theo từ khóa, danh mục, trạng thái)")
+    @Operation(summary = "Lấy danh sách sản phẩm (có lọc theo từ khóa, danh mục, nhà cung cấp, trạng thái)")
     @GetMapping
     public ResponseEntity<ApiResponse<List<ProductResponse>>> getAllProducts(
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Long categoryId,
+            @RequestParam(required = false) Long supplierId,
             @RequestParam(required = false) ProductStatus status) {
-        return ResponseEntity.ok(ApiResponse.ok(productService.getAllProducts(keyword, categoryId, status)));
+        return ResponseEntity.ok(ApiResponse.ok(productService.getAllProducts(keyword, categoryId, supplierId, status)));
     }
 
     @Operation(summary = "Chi tiết sản phẩm theo ID")

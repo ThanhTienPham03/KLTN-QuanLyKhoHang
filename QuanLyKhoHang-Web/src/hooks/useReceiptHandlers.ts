@@ -35,6 +35,7 @@ export function useReceiptHandlers({ setActiveTab, showAlert }: UseReceiptHandle
     createSupplier,
     deleteSupplier,
     refreshData,
+    markLocalMutation,
     setApprovals,
     setProducts,
     setDevices,
@@ -148,6 +149,7 @@ export function useReceiptHandlers({ setActiveTab, showAlert }: UseReceiptHandle
 
     if (targetTicket?.dbId) {
       try {
+        markLocalMutation();
         const detailsPayload = updatedItems.map(it => ({
           productId: it.productId || it.id,
           sku: it.sku || it.productCode,
@@ -273,6 +275,7 @@ export function useReceiptHandlers({ setActiveTab, showAlert }: UseReceiptHandle
       const targetId = target?.dbId || (typeof id === 'number' ? id : null);
       if (!targetId) throw new Error('Không tìm thấy nhà cung cấp');
 
+      markLocalMutation();
       await supplierApi.update(targetId, {
         code: target?.code || String(target?.id),
         name: (updatedData.name || updatedData.supplierName || '').trim(),

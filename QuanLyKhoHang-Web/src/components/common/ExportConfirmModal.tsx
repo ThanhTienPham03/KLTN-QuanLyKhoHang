@@ -31,7 +31,7 @@ export default function ExportConfirmModal({
   const displayTitle = title || defaultTitle;
 
   return (
-    <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 print:hidden">
       <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden border border-slate-100 animate-in fade-in zoom-in-95 duration-150">
         {/* Modal Header */}
         <div className={`p-5 border-b border-slate-100 flex items-start space-x-3.5 ${isExcel ? 'bg-emerald-50/70' : 'bg-rose-50/70'}`}>

@@ -5,6 +5,7 @@ import fit.iuh.edu.vn.QuanLyKhoHang.entity.SystemAuditLog;
 import fit.iuh.edu.vn.QuanLyKhoHang.enums.Role;
 import fit.iuh.edu.vn.QuanLyKhoHang.repository.SystemAuditLogRepository;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,9 +17,17 @@ import java.util.List;
 public class SystemAuditLogService {
 
     private final SystemAuditLogRepository systemAuditLogRepository;
+    private final WarehouseEventPublisher eventPublisher;
 
     public SystemAuditLogService(SystemAuditLogRepository systemAuditLogRepository) {
+        this(systemAuditLogRepository, null);
+    }
+
+    @Autowired
+    public SystemAuditLogService(SystemAuditLogRepository systemAuditLogRepository,
+                                 WarehouseEventPublisher eventPublisher) {
         this.systemAuditLogRepository = systemAuditLogRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -46,6 +55,17 @@ public class SystemAuditLogService {
                     .createdAt(LocalDateTime.now())
                     .build();
             systemAuditLogRepository.save(entry);
+            if (eventPublisher != null) {
+                eventPublisher.publish(
+                        "AUDIT_LOG_UPDATED",
+                        "AUDIT_LOG",
+                        entry.getId(),
+                        null,
+                        "LOGGED",
+                        null,
+                        employee
+                );
+            }
         } catch (Exception ex) {
             log.warn("Không thể ghi nhận nhật ký đăng nhập cho {}: {}", employee.getEmail(), ex.getMessage());
         }

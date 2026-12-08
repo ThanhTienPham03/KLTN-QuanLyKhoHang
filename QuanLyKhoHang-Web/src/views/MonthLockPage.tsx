@@ -66,12 +66,10 @@ export default function MonthLockPage({
   }, [fetchLocks]);
 
   useEffect(() => {
-    if (contextLocks && contextLocks.length > 0) {
-      setLocalLocks(contextLocks);
-    }
+    setLocalLocks(contextLocks || []);
   }, [contextLocks]);
 
-  const monthLocks = localLocks.length > 0 ? localLocks : contextLocks;
+  const monthLocks = localLocks;
 
   const now = new Date();
   const currentMonth = now.getMonth() + 1;
@@ -554,7 +552,7 @@ export default function MonthLockPage({
                   <th className="py-3.5 px-5">Mã chốt sổ</th>
                   <th className="py-3.5 px-5">Trạng thái</th>
                   <th className="py-3.5 px-5">Người chốt sổ</th>
-                  <th className="py-3.5 px-5 text-right">Thao tác</th>
+                  <th className="py-3.5 px-5 text-center">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-300 font-medium">
@@ -804,11 +802,11 @@ export default function MonthLockPage({
                         <th className="py-3.5 px-4 w-12 text-center">STT</th>
                         <th className="py-3.5 px-4">Mã SKU</th>
                         <th className="py-3.5 px-4">Tên sản phẩm</th>
-                        <th className="py-3.5 px-4 text-right">Tồn đầu kỳ</th>
-                        <th className="py-3.5 px-4 text-right">Tổng nhập</th>
-                        <th className="py-3.5 px-4 text-right">Tổng xuất</th>
-                        <th className="py-3.5 px-4 text-right">Tồn chốt sổ</th>
-                        <th className="py-3.5 px-4 text-right">Giá trị tồn</th>
+                        <th className="py-3.5 px-4 text-center">Tồn đầu kỳ</th>
+                        <th className="py-3.5 px-4 text-center">Tổng nhập</th>
+                        <th className="py-3.5 px-4 text-center">Tổng xuất</th>
+                        <th className="py-3.5 px-4 text-center">Tồn chốt sổ</th>
+                        <th className="py-3.5 px-4 text-center">Giá trị tồn</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-300 font-medium">

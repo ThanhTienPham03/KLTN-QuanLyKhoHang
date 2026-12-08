@@ -228,10 +228,10 @@ export default function App() {
   // ─── Render ───────────────────────────────────────────────────────
 
   return (
-    <div className="bg-slate-50 font-sans text-slate-800 antialiased flex h-screen overflow-hidden">
+    <div className="bg-slate-50 font-sans text-slate-800 antialiased flex h-screen overflow-hidden print-flow">
 
       {/* ── Sidebar ──────────────────────────────────────────────── */}
-      <aside className={`${isSidebarCollapsed ? 'w-20' : 'w-72'} bg-slate-950 text-slate-300 flex flex-col justify-between shrink-0 shadow-2xl z-20 transition-all duration-300 ease-in-out border-r border-slate-800/80`}>
+      <aside className={`${isSidebarCollapsed ? 'w-20' : 'w-72'} bg-slate-950 text-slate-300 flex flex-col justify-between shrink-0 shadow-2xl z-20 transition-all duration-300 ease-in-out border-r border-slate-800/80 print:hidden`}>
         <div className="flex-1 overflow-y-auto">
 
           {/* Brand Header */}
@@ -451,10 +451,10 @@ export default function App() {
       </aside>
 
       {/* ── Main Content ──────────────────────────────────────────── */}
-      <main className="flex-1 flex flex-col h-screen overflow-hidden">
+      <main className="flex-1 flex flex-col h-screen overflow-hidden print-flow">
 
         {/* Top Header */}
-        <header className="bg-white/90 backdrop-blur-md border-b border-slate-200/80 h-16 flex items-center justify-between px-6 lg:px-8 z-30 sticky top-0 shrink-0">
+        <header className="bg-white/90 backdrop-blur-md border-b border-slate-200/80 h-16 flex items-center justify-between px-6 lg:px-8 z-30 sticky top-0 shrink-0 print:hidden">
           <div className="flex items-center space-x-4">
             {/* Breadcrumb Navigation */}
             <div className="flex items-center space-x-2 text-xs text-slate-600">
@@ -503,7 +503,7 @@ export default function App() {
 
         {/* Enterprise Toast Notification Dock */}
         {toast && (
-          <div className="fixed bottom-6 right-6 z-50 max-w-sm animate-fade-in shadow-2xl rounded-2xl border bg-slate-900/95 backdrop-blur-md text-white p-4 flex items-start space-x-3 border-slate-700/80">
+          <div className="fixed bottom-6 right-6 z-50 max-w-sm animate-fade-in shadow-2xl rounded-2xl border bg-slate-900/95 backdrop-blur-md text-white p-4 flex items-start space-x-3 border-slate-700/80 print:hidden">
             <div className="mt-0.5 shrink-0">
               {toast.type === 'error' && <AlertCircle className="w-5 h-5 text-rose-400" />}
               {toast.type === 'warning' && <AlertTriangle className="w-5 h-5 text-amber-400" />}
@@ -520,7 +520,7 @@ export default function App() {
         )}
 
         {/* ── Page Content (React Router DOM) ──────────────────── */}
-        <div className="flex-1 overflow-y-auto p-6 md:p-8 bg-slate-50/70">
+        <div className="flex-1 overflow-y-auto p-6 md:p-8 bg-slate-50/70 print-flow print:p-0 print:bg-white">
           <Suspense
             fallback={
               <div className="flex items-center justify-center h-full">
@@ -712,7 +712,9 @@ export default function App() {
       />
 
       {/* Warehouse Copilot AI Assistant */}
-      <WarehouseCopilot />
+      <div className="print:hidden">
+        <WarehouseCopilot />
+      </div>
     </div>
   );
 }

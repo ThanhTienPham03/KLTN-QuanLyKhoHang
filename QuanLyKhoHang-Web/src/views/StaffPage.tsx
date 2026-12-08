@@ -278,7 +278,7 @@ export default function StaffPage({
                 <th className="px-4 py-3.5">Tài khoản &amp; Email</th>
                 <th className="px-4 py-3.5">Vai trò (Cấp quyền)</th>
                 <th className="px-4 py-3.5">Trạng thái</th>
-                <th className="px-4 py-3.5 text-right">Thao tác</th>
+                <th className="px-4 py-3.5 text-center">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-300 text-xs">

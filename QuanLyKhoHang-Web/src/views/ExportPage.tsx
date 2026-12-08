@@ -1150,10 +1150,10 @@ export default function ExportPage({
                         <th className="p-3.5 w-12 text-center">STT</th>
                         <th className="p-3.5 min-w-[180px]">Sản phẩm &amp; SKU</th>
                         <th className="p-3.5 w-24">Danh mục</th>
-                        <th className="p-3.5 w-32 text-right">Đơn giá xuất</th>
+                        <th className="p-3.5 w-32 text-center">Đơn giá xuất</th>
                         <th className="p-3.5 w-28 text-center">Số lượng</th>
                         <th className="p-3.5 min-w-[200px]">Mã Serial / IMEI xuất</th>
-                        <th className="p-3.5 w-36 text-right">Thành tiền</th>
+                        <th className="p-3.5 w-36 text-center">Thành tiền</th>
                         <th className="p-3.5 w-14 text-center">Xóa</th>
                       </tr>
                     </thead>
@@ -1363,9 +1363,9 @@ export default function ExportPage({
                 <th className="px-4 py-3.5">Kho xuất</th>
                 <th className="px-4 py-3.5">Nơi nhận / Đơn vị nhận</th>
                 <th className="px-4 py-3.5 text-center">Số lượng</th>
-                <th className="px-4 py-3.5 text-right">Tổng tiền</th>
+                <th className="px-4 py-3.5 text-center">Tổng tiền</th>
                 <th className="px-4 py-3.5 text-center">Trạng thái</th>
-                <th className="px-4 py-3.5 text-right">Thao tác</th>
+                <th className="px-4 py-3.5 text-center">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-300">

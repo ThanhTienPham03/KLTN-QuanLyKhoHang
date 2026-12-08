@@ -5,11 +5,13 @@ import fit.iuh.edu.vn.QuanLyKhoHang.dto.product.ProductResponse;
 import fit.iuh.edu.vn.QuanLyKhoHang.entity.Category;
 import fit.iuh.edu.vn.QuanLyKhoHang.entity.Employee;
 import fit.iuh.edu.vn.QuanLyKhoHang.entity.Product;
+import fit.iuh.edu.vn.QuanLyKhoHang.entity.Supplier;
 import fit.iuh.edu.vn.QuanLyKhoHang.enums.ProductStatus;
 import fit.iuh.edu.vn.QuanLyKhoHang.exception.BadRequestException;
 import fit.iuh.edu.vn.QuanLyKhoHang.exception.ResourceNotFoundException;
 import fit.iuh.edu.vn.QuanLyKhoHang.repository.CategoryRepository;
 import fit.iuh.edu.vn.QuanLyKhoHang.repository.ProductRepository;
+import fit.iuh.edu.vn.QuanLyKhoHang.repository.SupplierRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,20 +25,33 @@ public class ProductService {
 
     private final ProductRepository productRepository;
     private final CategoryRepository categoryRepository;
+    private final SupplierRepository supplierRepository;
+    private final WarehouseEventPublisher eventPublisher;
 
-    public ProductService(ProductRepository productRepository, CategoryRepository categoryRepository) {
+    public ProductService(ProductRepository productRepository,
+                          CategoryRepository categoryRepository,
+                          SupplierRepository supplierRepository,
+                          WarehouseEventPublisher eventPublisher) {
         this.productRepository = productRepository;
         this.categoryRepository = categoryRepository;
+        this.supplierRepository = supplierRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     public List<ProductResponse> getAllProducts(String keyword, Long categoryId, ProductStatus status) {
+        return getAllProducts(keyword, categoryId, null, status);
+    }
+
+    public List<ProductResponse> getAllProducts(String keyword, Long categoryId, Long supplierId, ProductStatus status) {
         List<Product> products;
 
-        // Nếu có keyword, tìm theo keyword trước, sau đó lọc thêm category/status nếu cần
+        // Nếu có keyword, tìm theo keyword trước, sau đó lọc thêm category/supplier/status nếu cần
         if (keyword != null && !keyword.trim().isEmpty()) {
             products = productRepository.searchByKeywordWithCategory(keyword.trim());
         } else if (categoryId != null) {
             products = productRepository.findByCategoryIdWithCategory(categoryId);
+        } else if (supplierId != null) {
+            products = productRepository.findBySupplierIdWithCategory(supplierId);
         } else if (status != null) {
             products = productRepository.findByStatus(status);
         } else {
@@ -48,6 +63,8 @@ public class ProductService {
         return products.stream()
                 .filter(p -> categoryId == null
                         || (p.getCategory() != null && p.getCategory().getId().equals(categoryId)))
+                .filter(p -> supplierId == null
+                        || (p.getSupplier() != null && p.getSupplier().getId().equals(supplierId)))
                 .filter(p -> status == null || p.getStatus() == status)
                 .map(p -> {
                     boolean hasTx = productIdsWithTransactions.contains(p.getId())
@@ -114,11 +131,19 @@ public class ProductService {
                 .orElseThrow(
                         () -> new ResourceNotFoundException("Không tìm thấy danh mục với ID: " + req.getCategoryId()));
 
+        Supplier supplier = null;
+        if (req.getSupplierId() != null) {
+            supplier = supplierRepository.findById(req.getSupplierId())
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Không tìm thấy nhà cung cấp với ID: " + req.getSupplierId()));
+        }
+
         // Tồn kho ban đầu luôn là 0. Tồn kho chỉ được gia tăng qua phiếu nhập kho đã phê duyệt
         Product product = Product.builder()
                 .productCode(cleanSku)
                 .productName(req.getName().trim())
                 .category(category)
+                .supplier(supplier)
                 .unit("Cái")
                 .stock(0)
                 .unitPrice(req.getImportPrice() != null ? req.getImportPrice() : java.math.BigDecimal.ZERO)
@@ -130,6 +155,15 @@ public class ProductService {
         product.setRequireImei(req.isRequireImei());
 
         Product saved = productRepository.save(product);
+        eventPublisher.publish(
+                "PRODUCT_CREATED",
+                "PRODUCT",
+                saved.getId(),
+                saved.getSku(),
+                saved.getStatus() != null ? saved.getStatus().name() : "MOI",
+                "Sản phẩm mới " + saved.getName() + " (" + saved.getSku() + ") vừa được thêm",
+                currentUser
+        );
         return mapToResponse(saved, false);
     }
 
@@ -153,9 +187,17 @@ public class ProductService {
                 .orElseThrow(
                         () -> new ResourceNotFoundException("Không tìm thấy danh mục với ID: " + req.getCategoryId()));
 
+        Supplier supplier = product.getSupplier();
+        if (req.getSupplierId() != null) {
+            supplier = supplierRepository.findById(req.getSupplierId())
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Không tìm thấy nhà cung cấp với ID: " + req.getSupplierId()));
+        }
+
         product.setSku(cleanSku);
         product.setName(req.getName().trim());
         product.setCategory(category);
+        product.setSupplier(supplier);
         product.setRequireImei(req.isRequireImei());
         product.setImportPrice(req.getImportPrice());
         product.setSalePriceValue(req.getSalePrice());
@@ -165,6 +207,15 @@ public class ProductService {
         Product saved = productRepository.save(product);
         boolean hasTx = (saved.getStock() != null && saved.getStock() > 0)
                 || productRepository.hasTransactions(id);
+        eventPublisher.publish(
+                "PRODUCT_UPDATED",
+                "PRODUCT",
+                saved.getId(),
+                saved.getSku(),
+                saved.getStatus() != null ? saved.getStatus().name() : null,
+                "Thông tin sản phẩm " + saved.getName() + " (" + saved.getSku() + ") vừa được cập nhật",
+                currentUser
+        );
         return mapToResponse(saved, hasTx);
     }
 
@@ -177,6 +228,15 @@ public class ProductService {
         Product saved = productRepository.save(product);
         boolean hasTx = (saved.getStock() != null && saved.getStock() > 0)
                 || productRepository.hasTransactions(id);
+        eventPublisher.publish(
+                "PRODUCT_STATUS_CHANGED",
+                "PRODUCT",
+                saved.getId(),
+                saved.getSku(),
+                saved.getStatus() != null ? saved.getStatus().name() : null,
+                "Trạng thái sản phẩm " + saved.getName() + " vừa được cập nhật",
+                currentUser
+        );
         return mapToResponse(saved, hasTx);
     }
 
@@ -192,7 +252,18 @@ public class ProductService {
                     + ") đã phát sinh nhập/xuất kho hoặc có lịch sử giao dịch. Không thể xóa khỏi cơ sở dữ liệu!");
         }
 
+        String deletedSku = product.getSku();
+        String deletedName = product.getName();
         productRepository.delete(product);
+        eventPublisher.publish(
+                "PRODUCT_DELETED",
+                "PRODUCT",
+                id,
+                deletedSku,
+                "DELETED",
+                "Sản phẩm " + deletedName + " (" + deletedSku + ") đã bị xóa khỏi danh mục",
+                currentUser
+        );
     }
 
     public ProductResponse mapToResponse(Product p) {
@@ -208,6 +279,8 @@ public class ProductService {
                 .name(p.getName())
                 .categoryId(p.getCategory() != null ? p.getCategory().getId() : null)
                 .categoryName(p.getCategory() != null ? p.getCategory().getName() : null)
+                .supplierId(p.getSupplier() != null ? p.getSupplier().getId() : null)
+                .supplierName(p.getSupplier() != null ? p.getSupplier().getSupplierName() : null)
                 .requireImei(p.isRequireImei())
                 .stock(p.getStock())
                 .importPrice(p.getImportPrice())

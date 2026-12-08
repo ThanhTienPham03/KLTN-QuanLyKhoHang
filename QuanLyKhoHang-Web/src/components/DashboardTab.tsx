@@ -498,7 +498,7 @@ export default function DashboardTab({ approvals, onNavigate, onOpenTraceModal }
                   <th className="py-3.5 px-4">Chi tiết &amp; Đối tác</th>
                   <th className="py-3.5 px-4">Số lượng</th>
                   <th className="py-3.5 px-4">Trạng thái</th>
-                  <th className="py-3.5 px-5 text-right">Chi tiết</th>
+                  <th className="py-3.5 px-5 text-center">Chi tiết</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-300">

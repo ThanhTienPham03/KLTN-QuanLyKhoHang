@@ -43,6 +43,8 @@ export interface Product {
   category?: string;
   categoryId?: number | string;
   categoryName?: string;
+  supplierId?: number | string;
+  supplierName?: string;
   unit?: string;
   minStockLevel?: number;
   importPrice?: number;
@@ -206,6 +208,8 @@ export interface ToastMessage {
   type: ToastType;
 }
 
+export type WebSocketStatus = 'disconnected' | 'connecting' | 'connected';
+
 export interface AppContextType {
   // Navigation
   page: string;
@@ -225,6 +229,8 @@ export interface AppContextType {
 
   // UI State
   loading: boolean;
+  wsStatus: WebSocketStatus;
+  markLocalMutation: () => void;
 
   // Data
   products: Product[];
@@ -245,7 +251,7 @@ export interface AppContextType {
   setIsMonthLocked: React.Dispatch<React.SetStateAction<boolean>>;
 
   // Actions
-  refreshData: () => Promise<void>;
+  refreshData: (silent?: boolean) => Promise<void>;
   createProduct: (data: any) => Promise<any>;
   updateProduct: (id: any, data: any) => Promise<any>;
   updateProductStatus: (id: any, status: any) => Promise<any>;

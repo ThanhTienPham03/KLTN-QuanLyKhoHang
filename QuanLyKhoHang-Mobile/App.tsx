@@ -8,6 +8,11 @@ import UniversalQRScanScreen from './src/screens/UniversalQRScanScreen';
 import SerialTraceScreen from './src/screens/SerialTraceScreen';
 import { authStorage } from './src/api/authStorage';
 import { authApi } from './src/api/authApi';
+import {
+  createMobileWarehouseSocketClient,
+  WarehouseEventPayload,
+  WebSocketStatus,
+} from './src/api/warehouseSocket';
 import { User } from './src/types';
 
 export default function App() {
@@ -15,6 +20,8 @@ export default function App() {
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [currentScreen, setCurrentScreen] = useState<'login' | 'home' | 'scan_universal_qr' | 'serial_trace'>('login');
   const [traceInitialSerial, setTraceInitialSerial] = useState<string>('');
+  const [wsStatus, setWsStatus] = useState<WebSocketStatus>('disconnected');
+  const [lastEvent, setLastEvent] = useState<WarehouseEventPayload | null>(null);
 
   useEffect(() => {
     const checkAuthStatus = async () => {
@@ -39,6 +46,37 @@ export default function App() {
 
     checkAuthStatus();
   }, []);
+
+  useEffect(() => {
+    if (!currentUser) {
+      setWsStatus('disconnected');
+      return;
+    }
+
+    let active = true;
+    let socketClient: { disconnect: () => void } | null = null;
+
+    const initSocket = async () => {
+      const token = await authStorage.getToken();
+      if (!active || !token) return;
+      socketClient = createMobileWarehouseSocketClient({
+        token,
+        onStatusChange: (status) => {
+          if (active) setWsStatus(status);
+        },
+        onEvent: (event) => {
+          if (active) setLastEvent(event);
+        },
+      });
+    };
+
+    void initSocket();
+
+    return () => {
+      active = false;
+      socketClient?.disconnect();
+    };
+  }, [currentUser]);
 
   const handleLoginSuccess = (user: User) => {
     setCurrentUser(user);
@@ -74,6 +112,8 @@ export default function App() {
         {currentUser && currentScreen === 'home' && (
           <HomeScreen
             currentUser={currentUser}
+            wsStatus={wsStatus}
+            lastEvent={lastEvent}
             onLogout={handleLogout}
             onOpenUniversalQRScanner={() => setCurrentScreen('scan_universal_qr')}
             onOpenSerialTrace={(serial?: string) => {
@@ -96,6 +136,7 @@ export default function App() {
         {currentUser && currentScreen === 'serial_trace' && (
           <SerialTraceScreen
             initialSerial={traceInitialSerial}
+            lastEvent={lastEvent}
             onBack={() => {
               setTraceInitialSerial('');
               setCurrentScreen('home');

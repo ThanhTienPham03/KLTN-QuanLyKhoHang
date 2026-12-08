@@ -12,19 +12,30 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { receiptApi } from '../api/receiptApi';
+import { WarehouseEventPayload, WebSocketStatus } from '../api/warehouseSocket';
 import { DashboardStats, User } from '../types';
 
 interface Props {
   onOpenUniversalQRScanner: () => void;
   onOpenSerialTrace: (serial?: string) => void;
   currentUser?: User | null;
+  wsStatus?: WebSocketStatus;
+  lastEvent?: WarehouseEventPayload | null;
   onLogout?: () => void;
 }
 
-export default function HomeScreen({ onOpenUniversalQRScanner, onOpenSerialTrace, currentUser, onLogout }: Props) {
+export default function HomeScreen({
+  onOpenUniversalQRScanner,
+  onOpenSerialTrace,
+  currentUser,
+  wsStatus = 'disconnected',
+  lastEvent,
+  onLogout,
+}: Props) {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [liveNotice, setLiveNotice] = useState<string | null>(null);
 
   const fetchStats = useCallback(async () => {
     try {
@@ -42,6 +53,16 @@ export default function HomeScreen({ onOpenUniversalQRScanner, onOpenSerialTrace
   useEffect(() => {
     fetchStats();
   }, [fetchStats]);
+
+  useEffect(() => {
+    if (!lastEvent) return;
+    void fetchStats();
+    if (lastEvent.message && lastEvent.eventType !== 'AUDIT_LOG_UPDATED') {
+      setLiveNotice(lastEvent.message);
+      const timer = setTimeout(() => setLiveNotice(null), 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [lastEvent, fetchStats]);
 
   const onRefresh = useCallback(async () => {
     setIsRefreshing(true);
@@ -113,11 +134,50 @@ export default function HomeScreen({ onOpenUniversalQRScanner, onOpenSerialTrace
           </Text>
         </View>
 
-        <View style={styles.systemStatusBadge}>
-          <View style={styles.pulseDot} />
-          <Text style={styles.systemStatusText}>Trực tuyến</Text>
+        <View
+          style={[
+            styles.systemStatusBadge,
+            wsStatus === 'connecting' && {
+              backgroundColor: 'rgba(245, 158, 11, 0.14)',
+              borderColor: 'rgba(245, 158, 11, 0.35)',
+            },
+            wsStatus === 'disconnected' && {
+              backgroundColor: 'rgba(148, 163, 184, 0.14)',
+              borderColor: 'rgba(148, 163, 184, 0.3)',
+            },
+          ]}
+        >
+          <View
+            style={[
+              styles.pulseDot,
+              wsStatus === 'connecting' && { backgroundColor: '#f59e0b' },
+              wsStatus === 'disconnected' && { backgroundColor: '#94a3b8' },
+            ]}
+          />
+          <Text
+            style={[
+              styles.systemStatusText,
+              wsStatus === 'connecting' && { color: '#fbbf24' },
+              wsStatus === 'disconnected' && { color: '#94a3b8' },
+            ]}
+          >
+            {wsStatus === 'connected'
+              ? 'Realtime'
+              : wsStatus === 'connecting'
+                ? 'Đang kết nối...'
+                : 'Ngoại tuyến'}
+          </Text>
         </View>
       </View>
+
+      {liveNotice && (
+        <View style={styles.liveNoticeBanner}>
+          <Ionicons name="sync-circle" size={16} color="#0284c7" />
+          <Text style={styles.liveNoticeText} numberOfLines={2}>
+            {liveNotice}
+          </Text>
+        </View>
+      )}
 
       {/* ================= MAIN SCROLLABLE CONTENT (LIGHT CANVAS #F8FAFC) ================= */}
       <ScrollView
@@ -265,7 +325,7 @@ export default function HomeScreen({ onOpenUniversalQRScanner, onOpenSerialTrace
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.traceShortcutTitle}>Truy Vết Nguồn Gốc IMEI / Serial</Text>
-              <Text style={styles.traceShortcutSub}>Nhập hoặc quét mã máy để xem NCC &amp; lịch sử</Text>
+              <Text style={styles.traceShortcutSub}>Chọn từ danh sách, nhập tên/mã hoặc quét IMEI</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color="#2563eb" />
           </TouchableOpacity>
@@ -395,12 +455,11 @@ export default function HomeScreen({ onOpenUniversalQRScanner, onOpenSerialTrace
               </View>
             </View>
             <Text style={styles.moduleDesc}>
-              Nhập hoặc quét mã IMEI/Serial để xác minh Nhà cung cấp chính thức, phiếu nhập kho gốc,
-              phiếu xuất giao khách và lịch sử thẻ kho điện tử.
+              Chọn trực tiếp thiết bị trong danh sách, nhập tên/mã hoặc quét IMEI/Serial để xác minh Nhà cung cấp, phiếu nhập kho, phiếu xuất giao khách và lịch sử thẻ kho.
             </Text>
             <View style={styles.moduleCardBottom}>
               <Text style={[styles.moduleLinkText, { color: '#d97706' }]}>
-                Mở tra cứu &amp; quét IMEI / Serial
+                Mở tra cứu &amp; truy vết IMEI / Serial
               </Text>
               <Ionicons name="chevron-forward" size={16} color="#d97706" />
             </View>
@@ -543,6 +602,22 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: '#34d399',
     fontWeight: '700',
+  },
+  liveNoticeBanner: {
+    backgroundColor: '#e0f2fe',
+    borderBottomWidth: 1,
+    borderBottomColor: '#bae6fd',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  liveNoticeText: {
+    flex: 1,
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#0369a1',
   },
   // Canvas (Body)
   canvas: {

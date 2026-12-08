@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
   StyleSheet,
   Text,
@@ -10,31 +10,105 @@ import {
   Modal,
   Platform,
   Vibration,
+  RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { receiptApi } from '../api/receiptApi';
-import { SerialTraceResponse } from '../types';
+import { WarehouseEventPayload } from '../api/warehouseSocket';
+import { SerialTraceResponse, ImeiListItem } from '../types';
 import SerialTraceResultView from '../components/SerialTraceResultView';
 
 interface Props {
   onBack: () => void;
   initialSerial?: string;
+  lastEvent?: WarehouseEventPayload | null;
 }
 
-export default function SerialTraceScreen({ onBack, initialSerial = '' }: Props) {
+type StatusFilter = 'ALL' | 'IN_STOCK' | 'EXPORTED' | 'PENDING';
+
+export default function SerialTraceScreen({ onBack, initialSerial = '', lastEvent }: Props) {
   const [serialInput, setSerialInput] = useState(initialSerial);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [traceData, setTraceData] = useState<SerialTraceResponse | null>(null);
   const [recentSerials, setRecentSerials] = useState<string[]>([]);
 
-  // Camera Scanner Modal
+  // Danh sách Serial/IMEI từ hệ thống để chọn trực tiếp không cần quét
+  const [allSerials, setAllSerials] = useState<ImeiListItem[]>([]);
+  const [listLoading, setListLoading] = useState<boolean>(true);
+  const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
+
+  // Camera Scanner Modal (tùy chọn)
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [torch, setTorch] = useState(false);
   const [permission, requestPermission] = useCameraPermissions();
   const scanLockRef = useRef(false);
+
+  const loadAllSerials = useCallback(async () => {
+    try {
+      const list = await receiptApi.getAllImeis();
+      setAllSerials(list);
+    } finally {
+      setListLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadAllSerials();
+  }, [loadAllSerials]);
+
+  useEffect(() => {
+    if (lastEvent) {
+      void loadAllSerials();
+    }
+  }, [lastEvent, loadAllSerials]);
+
+  const onRefreshList = useCallback(async () => {
+    setIsRefreshing(true);
+    await loadAllSerials();
+    setIsRefreshing(false);
+  }, [loadAllSerials]);
+
+  const statusCounts = useMemo(() => {
+    let inStock = 0;
+    let exported = 0;
+    let pending = 0;
+    for (const item of allSerials) {
+      const raw = (item.rawStatus || '').toUpperCase();
+      if (raw === 'IN_STOCK' || item.status === 'Trong kho') inStock++;
+      else if (raw === 'EXPORTED' || item.status === 'Đã xuất') exported++;
+      else pending++;
+    }
+    return { all: allSerials.length, inStock, exported, pending };
+  }, [allSerials]);
+
+  const filteredSerials = useMemo(() => {
+    const q = serialInput.trim().toLowerCase();
+    return allSerials.filter((item) => {
+      const raw = (item.rawStatus || '').toUpperCase();
+      if (statusFilter === 'IN_STOCK' && raw !== 'IN_STOCK' && item.status !== 'Trong kho') return false;
+      if (statusFilter === 'EXPORTED' && raw !== 'EXPORTED' && item.status !== 'Đã xuất') return false;
+      if (
+        statusFilter === 'PENDING' &&
+        raw !== 'PENDING_IN' &&
+        raw !== 'PENDING_OUT' &&
+        item.status !== 'Chờ duyệt'
+      ) {
+        return false;
+      }
+
+      if (!q) return true;
+      return (
+        (item.imei || '').toLowerCase().includes(q) ||
+        (item.name || '').toLowerCase().includes(q) ||
+        (item.sku || '').toLowerCase().includes(q) ||
+        (item.supplier || '').toLowerCase().includes(q)
+      );
+    });
+  }, [allSerials, serialInput, statusFilter]);
 
   const handleTrace = async (codeOverride?: string) => {
     const raw = (codeOverride ?? serialInput).trim();
@@ -142,8 +216,12 @@ export default function SerialTraceScreen({ onBack, initialSerial = '' }: Props)
             <TextInput
               style={styles.searchInput}
               value={serialInput}
-              onChangeText={setSerialInput}
-              placeholder="Nhập mã IMEI (15 số) hoặc Serial..."
+              onChangeText={(val) => {
+                setSerialInput(val);
+                if (traceData) setTraceData(null);
+                if (error) setError(null);
+              }}
+              placeholder="Tìm tên máy, SKU hoặc nhập IMEI/Serial..."
               placeholderTextColor="#94a3b8"
               autoCapitalize="characters"
               autoCorrect={false}
@@ -154,6 +232,7 @@ export default function SerialTraceScreen({ onBack, initialSerial = '' }: Props)
               <TouchableOpacity
                 onPress={() => {
                   setSerialInput('');
+                  setTraceData(null);
                   setError(null);
                 }}
                 style={styles.clearBtn}
@@ -177,11 +256,39 @@ export default function SerialTraceScreen({ onBack, initialSerial = '' }: Props)
           </TouchableOpacity>
         </View>
 
-        <TouchableOpacity style={styles.scanPromptBtn} onPress={handleOpenScanner} activeOpacity={0.8}>
-          <MaterialCommunityIcons name="camera-iris" size={18} color="#059669" />
-          <Text style={styles.scanPromptText}>Quét mã vạch / QR trên hộp máy bằng Camera</Text>
-          <Ionicons name="chevron-forward" size={16} color="#059669" />
-        </TouchableOpacity>
+        {/* Bộ lọc nhanh trạng thái (chọn xem ngay không cần quét) */}
+        {!traceData && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filterStrip}
+          >
+            {(
+              [
+                { key: 'ALL', label: `Tất cả (${statusCounts.all})` },
+                { key: 'IN_STOCK', label: `Trong kho (${statusCounts.inStock})` },
+                { key: 'EXPORTED', label: `Đã xuất (${statusCounts.exported})` },
+                ...(statusCounts.pending > 0
+                  ? [{ key: 'PENDING', label: `Chờ duyệt (${statusCounts.pending})` }]
+                  : []),
+              ] as Array<{ key: StatusFilter; label: string }>
+            ).map((tab) => {
+              const active = statusFilter === tab.key;
+              return (
+                <TouchableOpacity
+                  key={tab.key}
+                  style={[styles.filterChip, active && styles.filterChipActive]}
+                  onPress={() => setStatusFilter(tab.key)}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[styles.filterChipText, active && styles.filterChipTextActive]}>
+                    {tab.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        )}
 
         {recentSerials.length > 0 && (
           <ScrollView
@@ -209,6 +316,14 @@ export default function SerialTraceScreen({ onBack, initialSerial = '' }: Props)
         contentContainerStyle={styles.bodyContent}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={onRefreshList}
+            colors={['#2563eb']}
+            tintColor="#2563eb"
+          />
+        }
       >
         {loading && (
           <View style={styles.stateBox}>
@@ -229,18 +344,108 @@ export default function SerialTraceScreen({ onBack, initialSerial = '' }: Props)
         )}
 
         {!loading && !error && !traceData && (
-          <View style={styles.emptyBox}>
-            <View style={styles.emptyIconCircle}>
-              <MaterialCommunityIcons name="shield-search" size={40} color="#2563eb" />
+          <View style={styles.listSection}>
+            <View style={styles.listHeaderRow}>
+              <Text style={styles.listHeaderTitle}>
+                Danh sách Serial / IMEI ({filteredSerials.length})
+              </Text>
+              <Text style={styles.listHeaderHint}>Chạm để truy vết ngay</Text>
             </View>
-            <Text style={styles.emptyTitle}>Sẵn sàng truy vết nguồn gốc thiết bị</Text>
-            <Text style={styles.emptyDesc}>
-              Nhập mã IMEI/Serial ở trên hoặc mở Camera để quét trực tiếp mã vạch trên vỏ hộp. Hệ thống sẽ hiển thị đầy đủ Nhà cung cấp, Phiếu nhập, Phiếu xuất và Lịch sử thẻ kho.
-            </Text>
+
+            {listLoading ? (
+              <View style={styles.stateBox}>
+                <ActivityIndicator size="small" color="#2563eb" />
+                <Text style={styles.stateDesc}>Đang tải danh sách thiết bị từ kho...</Text>
+              </View>
+            ) : filteredSerials.length === 0 ? (
+              <View style={styles.emptyBox}>
+                <View style={styles.emptyIconCircle}>
+                  <MaterialCommunityIcons name="shield-search" size={36} color="#2563eb" />
+                </View>
+                <Text style={styles.emptyTitle}>Không có Serial/IMEI khớp bộ lọc</Text>
+                <Text style={styles.emptyDesc}>
+                  Thử xóa từ khóa tìm kiếm hoặc bấm "Truy vết" nếu bạn vừa nhập chính xác mã IMEI cần tra cứu.
+                </Text>
+              </View>
+            ) : (
+              filteredSerials.map((item) => {
+                const raw = (item.rawStatus || '').toUpperCase();
+                const isInStock = raw === 'IN_STOCK' || item.status === 'Trong kho';
+                const isExported = raw === 'EXPORTED' || item.status === 'Đã xuất';
+
+                return (
+                  <TouchableOpacity
+                    key={`${item.id}-${item.imei}`}
+                    style={styles.serialCard}
+                    onPress={() => handleTrace(item.imei)}
+                    activeOpacity={0.78}
+                  >
+                    <View style={styles.serialCardTop}>
+                      <View style={styles.serialCodePill}>
+                        <MaterialCommunityIcons name="barcode" size={14} color="#2563eb" />
+                        <Text style={styles.serialCodeText} numberOfLines={1}>
+                          {item.imei}
+                        </Text>
+                      </View>
+                      <View
+                        style={[
+                          styles.statusPill,
+                          isInStock
+                            ? styles.statusPillInStock
+                            : isExported
+                              ? styles.statusPillExported
+                              : styles.statusPillPending,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.statusPillText,
+                            isInStock
+                              ? { color: '#047857' }
+                              : isExported
+                                ? { color: '#4338ca' }
+                                : { color: '#b45309' },
+                          ]}
+                        >
+                          {item.status || (isInStock ? 'Trong kho' : isExported ? 'Đã xuất' : 'Chờ duyệt')}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <Text style={styles.serialProductName} numberOfLines={2}>
+                      {item.name || item.sku}
+                    </Text>
+
+                    <View style={styles.serialCardMeta}>
+                      <Text style={styles.serialMetaText} numberOfLines={1}>
+                        SKU: <Text style={styles.serialMetaBold}>{item.sku}</Text>
+                        {item.supplier ? `  •  NCC: ${item.supplier}` : ''}
+                      </Text>
+                      <Ionicons name="chevron-forward" size={16} color="#94a3b8" />
+                    </View>
+                  </TouchableOpacity>
+                );
+              })
+            )}
           </View>
         )}
 
-        {!loading && !error && traceData && <SerialTraceResultView data={traceData} />}
+        {!loading && !error && traceData && (
+          <View style={{ gap: 12 }}>
+            <TouchableOpacity
+              style={styles.backToListBtn}
+              onPress={() => {
+                setTraceData(null);
+                setError(null);
+              }}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="arrow-back" size={16} color="#2563eb" />
+              <Text style={styles.backToListText}>Quay lại danh sách Serial / IMEI</Text>
+            </TouchableOpacity>
+            <SerialTraceResultView data={traceData} />
+          </View>
+        )}
 
         <View style={{ height: 28 }} />
       </ScrollView>
@@ -429,6 +634,142 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: '#047857',
+  },
+  filterStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingTop: 2,
+  },
+  filterChip: {
+    backgroundColor: '#f1f5f9',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  filterChipActive: {
+    backgroundColor: '#2563eb',
+    borderColor: '#2563eb',
+  },
+  filterChipText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  filterChipTextActive: {
+    color: '#ffffff',
+  },
+  listSection: {
+    gap: 10,
+  },
+  listHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 2,
+  },
+  listHeaderTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#1e293b',
+  },
+  listHeaderHint: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#2563eb',
+  },
+  serialCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 14,
+    padding: 13,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    gap: 6,
+  },
+  serialCardTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  serialCodePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#eff6ff',
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    flexShrink: 1,
+  },
+  serialCodeText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#1d4ed8',
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+  },
+  statusPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  statusPillInStock: {
+    backgroundColor: '#ecfdf5',
+    borderColor: '#a7f3d0',
+  },
+  statusPillExported: {
+    backgroundColor: '#eef2ff',
+    borderColor: '#c7d2fe',
+  },
+  statusPillPending: {
+    backgroundColor: '#fffbeb',
+    borderColor: '#fde68a',
+  },
+  statusPillText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+  },
+  serialProductName: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  serialCardMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  serialMetaText: {
+    flex: 1,
+    fontSize: 11.5,
+    color: '#64748b',
+  },
+  serialMetaBold: {
+    fontWeight: '700',
+    color: '#334155',
+  },
+  backToListBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    backgroundColor: '#eff6ff',
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  backToListText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#2563eb',
   },
   recentStrip: {
     flexDirection: 'row',

@@ -284,7 +284,7 @@ export default function SuppliersPage({
                 <th className="px-4 py-3.5 border-b border-slate-300">Tên Nhà cung cấp</th>
                 <th className="px-4 py-3.5 border-b border-slate-300">Số điện thoại</th>
                 <th className="px-4 py-3.5 border-b border-slate-300">Địa chỉ</th>
-                <th className="px-4 py-3.5 border-b border-slate-300 text-right">Thao tác</th>
+                <th className="px-4 py-3.5 border-b border-slate-300 text-center">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-300 text-xs">

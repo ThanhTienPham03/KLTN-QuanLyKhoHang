@@ -27,6 +27,23 @@ interface AuditLogPageProps {
   showAlert: (msg: string) => void;
 }
 
+type LogCategory = 'NHAP_KHO' | 'XUAT_KHO' | 'DANG_NHAP' | 'DIEU_CHINH';
+
+function classifyLogAction(action?: string, entityName?: string): LogCategory {
+  const act = (action || '').toUpperCase();
+  const ent = (entityName || '').toUpperCase();
+  if (ent === 'AUTH' || act.includes('DANG_NHAP') || act.includes('LOGIN')) {
+    return 'DANG_NHAP';
+  }
+  if (act === 'NHAP_KHO' || act.includes('NHAP_KHO') || act.includes('RECEIPT')) {
+    return 'NHAP_KHO';
+  }
+  if (act === 'XUAT_KHO' || act.includes('XUAT_KHO') || act.includes('ISSUE')) {
+    return 'XUAT_KHO';
+  }
+  return 'DIEU_CHINH';
+}
+
 export default function AuditLogPage({ auditLogs, showAlert }: AuditLogPageProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterAction, setFilterAction] = useState<'ALL' | 'NHAP_KHO' | 'XUAT_KHO' | 'DANG_NHAP' | 'DIEU_CHINH'>('ALL');
@@ -53,12 +70,12 @@ export default function AuditLogPage({ auditLogs, showAlert }: AuditLogPageProps
     let otherCount = 0;
 
     auditLogs.forEach((l) => {
-      const act = (l.action || '').toUpperCase();
-      if (act.includes('NHAP') || act.includes('RECEIPT')) {
+      const category = classifyLogAction(l.action, l.entityName);
+      if (category === 'NHAP_KHO') {
         receiptCount++;
-      } else if (act.includes('XUAT') || act.includes('ISSUE')) {
+      } else if (category === 'XUAT_KHO') {
         issueCount++;
-      } else if (act.includes('DANG_NHAP') || act.includes('LOGIN')) {
+      } else if (category === 'DANG_NHAP') {
         loginCount++;
       } else {
         otherCount++;
@@ -72,11 +89,8 @@ export default function AuditLogPage({ auditLogs, showAlert }: AuditLogPageProps
   const filteredLogs = useMemo(() => {
     return auditLogs.filter((log) => {
       // Lọc theo loại hành động
-      const act = (log.action || '').toUpperCase();
-      if (filterAction === 'NHAP_KHO' && !act.includes('NHAP') && !act.includes('RECEIPT')) return false;
-      if (filterAction === 'XUAT_KHO' && !act.includes('XUAT') && !act.includes('ISSUE')) return false;
-      if (filterAction === 'DANG_NHAP' && !act.includes('DANG_NHAP') && !act.includes('LOGIN')) return false;
-      if (filterAction === 'DIEU_CHINH' && !act.includes('DIEU') && !act.includes('ADJUST') && !act.includes('BIEN_DONG')) return false;
+      const category = classifyLogAction(log.action, log.entityName);
+      if (filterAction !== 'ALL' && category !== filterAction) return false;
 
       // Tìm kiếm từ khóa
       if (!searchTerm.trim()) return true;
@@ -106,9 +120,9 @@ export default function AuditLogPage({ auditLogs, showAlert }: AuditLogPageProps
     }
   };
 
-  const getActionBadge = (action: string) => {
-    const act = (action || '').toUpperCase();
-    if (act.includes('NHAP') || act.includes('RECEIPT')) {
+  const getActionBadge = (action?: string, entityName?: string) => {
+    const category = classifyLogAction(action, entityName);
+    if (category === 'NHAP_KHO') {
       return {
         label: 'NHẬP KHO',
         borderColor: 'border-l-emerald-500',
@@ -117,7 +131,7 @@ export default function AuditLogPage({ auditLogs, showAlert }: AuditLogPageProps
         iconColor: 'text-emerald-600',
       };
     }
-    if (act.includes('XUAT') || act.includes('ISSUE')) {
+    if (category === 'XUAT_KHO') {
       return {
         label: 'XUẤT KHO',
         borderColor: 'border-l-indigo-500',
@@ -126,7 +140,7 @@ export default function AuditLogPage({ auditLogs, showAlert }: AuditLogPageProps
         iconColor: 'text-indigo-600',
       };
     }
-    if (act.includes('DANG_NHAP') || act.includes('LOGIN')) {
+    if (category === 'DANG_NHAP') {
       return {
         label: 'ĐĂNG NHẬP',
         borderColor: 'border-l-sky-500',
@@ -265,7 +279,7 @@ export default function AuditLogPage({ auditLogs, showAlert }: AuditLogPageProps
             </div>
           ) : (
             displayedLogs.map((log) => {
-              const badge = getActionBadge(log.action);
+              const badge = getActionBadge(log.action, log.entityName);
               const Icon = badge.icon;
               const isExpanded = expandedLogIds.has(log.id);
               const hasSerials = Array.isArray(log.serials) && log.serials.length > 0;

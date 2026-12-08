@@ -22,6 +22,8 @@ public class ProductRequest {
     @NotNull(message = "Danh mục không được để trống")
     private Long categoryId;
 
+    private Long supplierId;
+
     @Builder.Default
     private boolean requireImei = true;
 

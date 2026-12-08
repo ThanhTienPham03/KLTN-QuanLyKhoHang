@@ -1,5 +1,5 @@
 import { getApiBaseUrl } from './config';
-import { DeliveryQRPayload, SerialTraceResponse, DashboardStats } from '../types';
+import { DeliveryQRPayload, SerialTraceResponse, DashboardStats, ImeiListItem } from '../types';
 import { authStorage } from './authStorage';
 
 async function getAuthHeaders(): Promise<Record<string, string>> {
@@ -149,6 +149,32 @@ export const receiptApi = {
         throw new Error('Kết nối tới máy chủ quá thời gian chờ. Vui lòng kiểm tra lại IP server.');
       }
       throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  },
+
+  /**
+   * Lấy danh sách toàn bộ mã Serial/IMEI trong hệ thống để tra cứu & truy vết không cần quét
+   */
+  async getAllImeis(): Promise<ImeiListItem[]> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      const url = `${getApiBaseUrl()}/receipts/imeis`;
+      const authHeaders = await getAuthHeaders();
+      const res = await fetch(url, {
+        headers: { Accept: 'application/json', ...authHeaders },
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        return [];
+      }
+      const json = await res.json();
+      const list = json?.data ?? json;
+      return Array.isArray(list) ? list : [];
+    } catch {
+      return [];
     } finally {
       clearTimeout(timer);
     }

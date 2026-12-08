@@ -4,6 +4,7 @@ import { Product } from '../types';
 export interface ProductQueryParams {
   keyword?: string;
   categoryId?: number | string;
+  supplierId?: number | string;
   status?: string;
 }
 
@@ -12,6 +13,7 @@ export const productApi = {
     const query = new URLSearchParams();
     if (params.keyword) query.append('keyword', params.keyword);
     if (params.categoryId) query.append('categoryId', String(params.categoryId));
+    if (params.supplierId) query.append('supplierId', String(params.supplierId));
     if (params.status) query.append('status', params.status);
     const qs = query.toString();
     return api.get<Product[]>(`/products${qs ? `?${qs}` : ''}`);
