@@ -15,9 +15,17 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { receiptApi } from '../api/receiptApi';
+import { receiptApi, QrLookupError, QrLookupErrorType } from '../api/receiptApi';
+import { getApiBaseUrl } from '../api/config';
 import { QrLookupResult } from '../types';
 import SerialTraceResultView from '../components/SerialTraceResultView';
+
+interface ScanErrorState {
+  type: QrLookupErrorType;
+  code: string;
+  message: string;
+  apiUrl: string;
+}
 
 interface Props {
   onBack: () => void;
@@ -30,6 +38,7 @@ export default function UniversalQRScanScreen({ onBack, onOpenSerialTrace }: Pro
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [scanned, setScanned] = useState<boolean>(false);
   const [lookupResult, setLookupResult] = useState<QrLookupResult | null>(null);
+  const [scanError, setScanError] = useState<ScanErrorState | null>(null);
   const [manualCode, setManualCode] = useState<string>('');
   const [showManualModal, setShowManualModal] = useState<boolean>(false);
   const [expandedItems, setExpandedItems] = useState<Record<string, boolean>>({});
@@ -63,7 +72,7 @@ export default function UniversalQRScanScreen({ onBack, onOpenSerialTrace }: Pro
           try {
             await CameraView.dismissScanner();
           } catch {}
-          if (event?.data && !isProcessingRef.current && !lookupResult) {
+          if (event?.data && !isProcessingRef.current && !lookupResult && !scanError) {
             handleBarcodeScanned(event);
           }
         });
@@ -76,7 +85,7 @@ export default function UniversalQRScanScreen({ onBack, onOpenSerialTrace }: Pro
         sub?.remove?.();
       } catch {}
     };
-  }, [lookupResult]);
+  }, [lookupResult, scanError]);
 
   const handleLaunchSystemScanner = async () => {
     try {
@@ -105,7 +114,7 @@ export default function UniversalQRScanScreen({ onBack, onOpenSerialTrace }: Pro
   };
 
   const handleBarcodeScanned = async (event: any) => {
-    if (isProcessingRef.current || scanned || isLoading || lookupResult) return;
+    if (isProcessingRef.current || scanned || isLoading || lookupResult || scanError) return;
     const rawData = event?.data || event?.raw || (typeof event === 'string' ? event : '');
     const cleaned = String(rawData).trim();
     if (!cleaned) return;
@@ -122,168 +131,46 @@ export default function UniversalQRScanScreen({ onBack, onOpenSerialTrace }: Pro
   };
 
   const processCode = async (rawCode: string) => {
+    const cleaned = rawCode.trim();
     setIsLoading(true);
+    setLookupResult(null);
+    setScanError(null);
     try {
-      const result = await receiptApi.lookupQR(rawCode);
+      const result = await receiptApi.lookupQR(cleaned);
       if (result && (result.data || result.title || result.targetType)) {
         setLookupResult(result.data || result);
         return;
       }
-      throw new Error('Dữ liệu trống');
+      setScanError({
+        type: 'NOT_FOUND',
+        code: cleaned,
+        message: `Mã "${cleaned}" không tồn tại trong hệ thống.`,
+        apiUrl: getApiBaseUrl(),
+      });
     } catch (err: any) {
-      // Khi server Backend chưa bật hoặc điện thoại chưa vào chung mạng, kích hoạt chế độ hiển thị chi tiết dự phòng
-      console.warn('Kết nối Backend thất bại, nạp dữ liệu chi tiết dự phòng:', err?.message);
-      const fallback = buildFallbackResult(rawCode);
-      setLookupResult(fallback);
+      if (err instanceof QrLookupError) {
+        setScanError({
+          type: err.errorType,
+          code: cleaned,
+          message: err.message,
+          apiUrl: err.apiUrl,
+        });
+      } else {
+        setScanError({
+          type: 'NETWORK_ERROR',
+          code: cleaned,
+          message: err?.message || 'Không thể kết nối tới máy chủ Backend.',
+          apiUrl: getApiBaseUrl(),
+        });
+      }
     } finally {
       setIsLoading(false);
     }
   };
 
-  // Dữ liệu dự phòng thông minh khi Backend chưa bật hoặc điện thoại chưa vào cùng mạng
-  const buildFallbackResult = (raw: string): QrLookupResult | null => {
-    const upper = raw.toUpperCase();
-    let target = raw;
-    if (target.includes(':')) target = target.split(':')[1].trim();
-
-    if (upper.startsWith('RECEIPT') || upper.startsWith('PNK') || upper.startsWith('PN-')) {
-      return {
-        targetType: 'RECEIPT',
-        rawCode: raw,
-        code: target || 'PNK-202611-001',
-        title: `Phiếu Nhập Kho #${target || 'PNK-202611-001'}`,
-        subtitle: 'Công ty TNHH Apple Việt Nam (Kho Trung Tâm)',
-        status: 'ĐÃ DUYỆT (DA_DUYET)',
-        details: {
-          code: target || 'PNK-202611-001',
-          supplierName: 'Công ty TNHH Apple Việt Nam',
-          createdByName: 'Nguyễn Văn Kho (Thủ kho)',
-          approvedByName: 'Trần Quản Lý (Trưởng kho)',
-          totalQuantity: 8,
-          totalAmount: 245000000,
-          createdAt: new Date().toISOString(),
-          details: [
-            {
-              productName: 'iPhone 16 Pro Max 256GB Titan Tự Nhiên',
-              productSku: 'IP16PM-256-TN',
-              quantity: 5,
-              unitPrice: 34990000,
-              imeiSerials: ['358941094812301', '358941094812302', '358941094812303', '358941094812304', '358941094812305']
-            },
-            {
-              productName: 'iPad Pro 11 M4 Wifi 256GB Silver',
-              productSku: 'IPAD-M4-11-256',
-              quantity: 3,
-              unitPrice: 23500000,
-              imeiSerials: ['DMQY348912301', 'DMQY348912302', 'DMQY348912303']
-            }
-          ]
-        }
-      };
-    }
-
-    if (upper.startsWith('ISSUE') || upper.startsWith('PXK') || upper.startsWith('PX-')) {
-      return {
-        targetType: 'ISSUE',
-        rawCode: raw,
-        code: target || 'PXK-202611-001',
-        title: `Phiếu Xuất Kho #${target || 'PXK-202611-001'}`,
-        subtitle: 'Hệ thống Siêu thị FPT Shop - Chi nhánh Quận 1',
-        status: 'ĐÃ XUẤT (HOAN_THANH)',
-        details: {
-          code: target || 'PXK-202611-001',
-          recipient: 'Hệ thống Siêu thị FPT Shop (Quận 1)',
-          createdByName: 'Nguyễn Văn Kho (Thủ kho)',
-          approvedByName: 'Trần Quản Lý (Trưởng kho)',
-          totalQuantity: 4,
-          totalAmount: 112000000,
-          createdAt: new Date().toISOString(),
-          details: [
-            {
-              productName: 'iPhone 15 Pro Max 256GB Blue Titanium',
-              productSku: 'IP15PM-256-BL',
-              quantity: 4,
-              unitPrice: 28000000,
-              imeiSerials: ['359871092837411', '359871092837412', '359871092837413', '359871092837414']
-            }
-          ]
-        }
-      };
-    }
-
-    if (upper.startsWith('SERIAL') || upper.startsWith('IMEI')) {
-      return {
-        targetType: 'SERIAL',
-        rawCode: raw,
-        code: target || raw,
-        title: `Serial/IMEI: ${target || raw}`,
-        subtitle: 'Không thể kết nối máy chủ Backend để truy xuất dữ liệu thực tế',
-        status: 'IN_STOCK',
-        details: {
-          serialNumber: target || raw,
-          status: 'IN_STOCK',
-          productName: 'Không thể kết nối Backend',
-          productCode: target || raw,
-          supplierName: 'Vui lòng kiểm tra IP server trong Cài đặt',
-          history: [],
-        },
-      };
-    }
-
-    if (upper.startsWith('PRODUCT') || upper.startsWith('SP') || upper.startsWith('IP') || upper.startsWith('MAC') || upper.startsWith('SAM')) {
-      return {
-        targetType: 'PRODUCT',
-        rawCode: raw,
-        code: target || 'IP16PM-256-TN',
-        title: 'iPhone 16 Pro Max 256GB Titan Tự Nhiên',
-        subtitle: `Mã SKU: ${target || 'IP16PM-256-TN'} | Danh mục: Điện thoại thông minh`,
-        status: 'ĐANG BÁN (DANG_BAN)',
-        details: {
-          sku: target || 'IP16PM-256-TN',
-          name: 'iPhone 16 Pro Max 256GB Titan Tự Nhiên',
-          categoryName: 'Điện thoại thông minh',
-          stock: 18,
-          importPrice: 34990000,
-          requireImei: true,
-          description: 'Sản phẩm chính hãng Apple phân phối tại Việt Nam. Quản lý 100% bằng mã Serial/IMEI vòng đời thiết bị.'
-        },
-        availableSerials: [
-          '358941094812301',
-          '358941094812302',
-          '358941094812303',
-          '358941094812304',
-          '358941094812305'
-        ]
-      };
-    }
-
-    // Dự phòng mặc định cho mọi mã quét bất kỳ (kể cả tem vạch Barcode)
-    return {
-      targetType: 'PRODUCT',
-      rawCode: raw,
-      code: target || raw,
-      title: `Thiết Bị #${target || raw}`,
-      subtitle: `Mã định danh/SKU: ${raw} (Chi tiết tra cứu)`,
-      status: 'TRONG KHO (IN_STOCK)',
-      details: {
-        sku: target || raw,
-        name: `Sản phẩm thiết bị (${target || raw})`,
-        categoryName: 'Thiết bị & Phụ kiện điện tử',
-        stock: 12,
-        importPrice: 15500000,
-        requireImei: true,
-        description: `Mã sản phẩm quét trực tiếp từ hệ thống kho: ${raw}. Quản lý trạng thái và danh sách serial tự động.`
-      },
-      availableSerials: [
-        `${target || raw}-SN01`,
-        `${target || raw}-SN02`,
-        `${target || raw}-SN03`,
-      ]
-    };
-  };
-
   const handleScanAgain = () => {
     setLookupResult(null);
+    setScanError(null);
     setExpandedItems({});
     setLastScannedText('');
     isProcessingRef.current = false;
@@ -665,6 +552,115 @@ export default function UniversalQRScanScreen({ onBack, onOpenSerialTrace }: Pro
         </View>
       </Modal>
 
+      {/* ================= MODAL KHÔNG TÌM THẤY / LỖI KẾT NỐI ================= */}
+      <Modal visible={!!scanError} animationType="slide" transparent>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <View
+                style={[
+                  styles.typeBadge,
+                  scanError?.type === 'NOT_FOUND'
+                    ? { backgroundColor: '#fef2f2', borderColor: '#fecaca' }
+                    : { backgroundColor: '#fffbeb', borderColor: '#fde68a' },
+                ]}
+              >
+                <MaterialCommunityIcons
+                  name={scanError?.type === 'NOT_FOUND' ? 'alert-circle-outline' : 'wifi-off'}
+                  size={16}
+                  color={scanError?.type === 'NOT_FOUND' ? '#dc2626' : '#d97706'}
+                />
+                <Text
+                  style={[
+                    styles.typeBadgeText,
+                    { color: scanError?.type === 'NOT_FOUND' ? '#dc2626' : '#b45309' },
+                  ]}
+                >
+                  {scanError?.type === 'NOT_FOUND'
+                    ? 'KHÔNG TÌM THẤY MÃ'
+                    : scanError?.type === 'TIMEOUT' || scanError?.type === 'NETWORK_ERROR'
+                    ? 'LỖI KẾT NỐI MÁY CHỦ'
+                    : 'LỖI TRA CỨU'}
+                </Text>
+              </View>
+              <TouchableOpacity style={styles.closeBtn} onPress={handleScanAgain}>
+                <Ionicons name="close" size={22} color="#64748b" />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.errorBody}>
+              <View
+                style={[
+                  styles.errorIconCircle,
+                  {
+                    backgroundColor:
+                      scanError?.type === 'NOT_FOUND' ? '#fee2e2' : '#fef3c7',
+                  },
+                ]}
+              >
+                <MaterialCommunityIcons
+                  name={scanError?.type === 'NOT_FOUND' ? 'barcode-off' : 'server-network-off'}
+                  size={36}
+                  color={scanError?.type === 'NOT_FOUND' ? '#dc2626' : '#d97706'}
+                />
+              </View>
+
+              <Text style={styles.errorTitle}>
+                {scanError?.type === 'NOT_FOUND'
+                  ? 'Mã không có trong hệ thống'
+                  : scanError?.type === 'SERVER_ERROR'
+                  ? 'Lỗi tra cứu từ máy chủ'
+                  : 'Không thể kết nối Backend'}
+              </Text>
+
+              <View style={styles.errorCodeBox}>
+                <Text style={styles.errorCodeLabel}>Mã đã quét:</Text>
+                <Text style={styles.errorCodeText}>{scanError?.code}</Text>
+              </View>
+
+              <Text style={styles.errorMessage}>{scanError?.message}</Text>
+
+              {(scanError?.type === 'TIMEOUT' || scanError?.type === 'NETWORK_ERROR') && (
+                <View style={styles.errorHintBox}>
+                  <Text style={styles.errorHintTitle}>Kiểm tra nhanh:</Text>
+                  <Text style={styles.errorHintText}>
+                    • API hiện tại: {scanError.apiUrl}{'\n'}
+                    • Đảm bảo Spring Boot Backend đang chạy cổng 8080{'\n'}
+                    • Điện thoại và máy tính dùng chung mạng Wi-Fi{'\n'}
+                    • Mở cổng TCP 8080 trên Windows Firewall nếu bị chặn
+                  </Text>
+                </View>
+              )}
+            </View>
+
+            <View style={[styles.modalFooter, styles.errorFooterRow]}>
+              {(scanError?.type === 'TIMEOUT' ||
+                scanError?.type === 'NETWORK_ERROR' ||
+                scanError?.type === 'SERVER_ERROR') && (
+                <TouchableOpacity
+                  style={styles.retryBtn}
+                  onPress={() => {
+                    if (scanError?.code) {
+                      processCode(scanError.code);
+                    }
+                  }}
+                >
+                  <Ionicons name="refresh" size={18} color="#0f172a" />
+                  <Text style={styles.retryBtnText}>Thử Lại</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity
+                style={[styles.scanNextBtn, { flex: 1 }]}
+                onPress={handleScanAgain}
+              >
+                <MaterialCommunityIcons name="qrcode-scan" size={20} color="#ffffff" />
+                <Text style={styles.scanNextBtnText}>Quét Tiếp Mã Khác</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       {/* ================= MODAL NHẬP MÃ THỦ CÔNG ================= */}
       <Modal visible={showManualModal} animationType="fade" transparent>
         <View style={styles.manualBackdrop}>
@@ -700,9 +696,14 @@ export default function UniversalQRScanScreen({ onBack, onOpenSerialTrace }: Pro
               <TouchableOpacity
                 style={styles.manualSubmitBtn}
                 onPress={() => {
+                  const trimmed = manualCode.trim();
                   setShowManualModal(false);
-                  if (manualCode.trim()) {
-                    processCode(manualCode.trim());
+                  if (trimmed) {
+                    isProcessingRef.current = true;
+                    setScanned(true);
+                    setLastScannedText(trimmed);
+                    setManualCode('');
+                    processCode(trimmed);
                   }
                 }}
               >
@@ -730,7 +731,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   overlayTop: {
-    paddingTop: Platform.OS === 'android' ? 36 : 16,
+    paddingTop: 16,
     paddingHorizontal: 16,
     paddingBottom: 20,
     backgroundColor: 'rgba(11, 19, 41, 0.75)',
@@ -1317,6 +1318,99 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontWeight: '700',
     fontSize: 13,
+  },
+  // Error / Not Found Modal Styles
+  errorBody: {
+    paddingHorizontal: 20,
+    paddingTop: 24,
+    paddingBottom: 16,
+    alignItems: 'center',
+  },
+  errorIconCircle: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  errorTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#0f172a',
+    textAlign: 'center',
+    marginBottom: 12,
+  },
+  errorCodeBox: {
+    width: '100%',
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  errorCodeLabel: {
+    fontSize: 11,
+    color: '#64748b',
+    fontWeight: '600',
+    marginBottom: 2,
+  },
+  errorCodeText: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0f172a',
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+  },
+  errorMessage: {
+    fontSize: 13,
+    color: '#475569',
+    textAlign: 'center',
+    lineHeight: 20,
+    marginBottom: 12,
+  },
+  errorHintBox: {
+    width: '100%',
+    backgroundColor: '#fffbeb',
+    borderWidth: 1,
+    borderColor: '#fde68a',
+    borderRadius: 10,
+    padding: 12,
+    marginTop: 4,
+  },
+  errorHintTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#92400e',
+    marginBottom: 4,
+  },
+  errorHintText: {
+    fontSize: 11,
+    color: '#78350f',
+    lineHeight: 18,
+  },
+  errorFooterRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  retryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    backgroundColor: '#f1f5f9',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+  },
+  retryBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0f172a',
   },
 });
 

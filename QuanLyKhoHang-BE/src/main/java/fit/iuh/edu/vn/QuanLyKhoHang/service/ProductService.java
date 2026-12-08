@@ -97,12 +97,6 @@ public class ProductService {
                 opt = productRepository.findByIdWithCategory(numId);
             } catch (NumberFormatException ignored) {}
         }
-        if (opt.isEmpty()) {
-            List<Product> matches = productRepository.searchByKeywordWithCategory(clean);
-            if (!matches.isEmpty()) {
-                opt = java.util.Optional.of(matches.get(0));
-            }
-        }
         Product product = opt.orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm với mã/barcode: " + identifier));
         boolean hasTx = (product.getStock() != null && product.getStock() > 0)
                 || productRepository.hasTransactions(product.getId());

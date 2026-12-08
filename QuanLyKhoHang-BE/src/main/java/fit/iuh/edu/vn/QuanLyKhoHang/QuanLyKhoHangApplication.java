@@ -7,8 +7,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 @SpringBootApplication
 public class QuanLyKhoHangApplication {
     public static void main(String[] args) {
-        // Tải biến môi trường bảo mật từ file .env trước khi Spring Boot khởi tạo
-        // context
+        // Tải biến môi trường bảo mật từ file .env trước khi Spring Boot khởi tạo context
         DotenvLoader.load();
         SpringApplication.run(QuanLyKhoHangApplication.class, args);
     }

@@ -496,7 +496,7 @@ const styles = StyleSheet.create({
   topNav: {
     backgroundColor: '#0f172a',
     paddingHorizontal: 16,
-    paddingTop: Platform.OS === 'android' ? 36 : 12,
+    paddingTop: 12,
     paddingBottom: 14,
     flexDirection: 'row',
     alignItems: 'center',

@@ -7,6 +7,22 @@ async function getAuthHeaders(): Promise<Record<string, string>> {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
+export type QrLookupErrorType = 'NOT_FOUND' | 'TIMEOUT' | 'NETWORK_ERROR' | 'SERVER_ERROR';
+
+export class QrLookupError extends Error {
+  errorType: QrLookupErrorType;
+  status?: number;
+  apiUrl: string;
+
+  constructor(errorType: QrLookupErrorType, message: string, apiUrl: string, status?: number) {
+    super(message);
+    this.name = 'QrLookupError';
+    this.errorType = errorType;
+    this.status = status;
+    this.apiUrl = apiUrl;
+  }
+}
+
 export const receiptApi = {
   /**
    * Tạo phiếu nhập kho từ Payload mã QR của NCC (Bước 1 quy trình)
@@ -184,9 +200,10 @@ export const receiptApi = {
    * Quét mã QR tra cứu thông minh tức thì: Phiếu nhập, Phiếu xuất, Sản phẩm, Serial/IMEI
    */
   async lookupQR(code: string): Promise<any> {
-    const url = `${getApiBaseUrl()}/qr/lookup?code=${encodeURIComponent(code.trim())}`;
+    const baseUrl = getApiBaseUrl();
+    const url = `${baseUrl}/qr/lookup?code=${encodeURIComponent(code.trim())}`;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2500);
+    const timer = setTimeout(() => controller.abort(), 8000);
 
     try {
       const res = await fetch(url, {
@@ -199,22 +216,63 @@ export const receiptApi = {
       clearTimeout(timer);
 
       if (!res.ok) {
-        let msg = 'Không thể tra cứu thông tin mã QR này';
+        let msg =
+          res.status === 404
+            ? `Mã "${code.trim()}" không tồn tại trong hệ thống.`
+            : `Lỗi máy chủ (${res.status}) khi tra cứu mã.`;
         try {
           const errJson = await res.json();
-          msg = errJson.message || msg;
+          if (errJson?.message) msg = errJson.message;
         } catch {
           const text = await res.text();
           if (text) msg = text;
         }
-        throw new Error(msg);
+        const errorType: QrLookupErrorType = res.status === 404 ? 'NOT_FOUND' : 'SERVER_ERROR';
+        throw new QrLookupError(errorType, msg, baseUrl, res.status);
       }
 
       const json = await res.json();
-      return json.data || json;
+      if (json && json.success === false) {
+        throw new QrLookupError(
+          'NOT_FOUND',
+          json.message || `Mã "${code.trim()}" không tồn tại trong hệ thống.`,
+          baseUrl,
+          404
+        );
+      }
+
+      const payload = json?.data ?? json;
+      if (!payload || (!payload.targetType && !payload.title)) {
+        throw new QrLookupError(
+          'NOT_FOUND',
+          `Mã "${code.trim()}" không tồn tại trong hệ thống.`,
+          baseUrl,
+          404
+        );
+      }
+      return payload;
     } catch (e: any) {
       clearTimeout(timer);
-      throw e;
+      if (e instanceof QrLookupError) {
+        throw e;
+      }
+      const rawMsg = String(e?.message || '');
+      const isTimeout =
+        e?.name === 'AbortError' ||
+        rawMsg.toLowerCase().includes('abort') ||
+        rawMsg.toLowerCase().includes('cancel');
+      if (isTimeout) {
+        throw new QrLookupError(
+          'TIMEOUT',
+          `Quá thời gian kết nối tới Backend (${baseUrl}). Vui lòng kiểm tra Spring Boot đã chạy chưa, điện thoại cùng Wi-Fi và Windows Firewall đã mở cổng 8080.`,
+          baseUrl
+        );
+      }
+      throw new QrLookupError(
+        'NETWORK_ERROR',
+        `Không thể kết nối tới Backend (${baseUrl}): ${rawMsg || 'Lỗi mạng'}`,
+        baseUrl
+      );
     }
   },
 

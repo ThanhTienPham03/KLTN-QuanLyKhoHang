@@ -8,9 +8,9 @@ import {
   ScrollView,
   Alert,
   ActivityIndicator,
-  SafeAreaView,
   Platform,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { DeliveryQRPayload, DeliveryQRItem } from '../types';
@@ -183,7 +183,7 @@ export default function ScanDeliveryQRScreen({ onBack, onSuccess }: Props) {
       />
 
       {/* Top Overlay Header */}
-      <SafeAreaView style={styles.topBar}>
+      <SafeAreaView style={styles.topBar} edges={['top']}>
         <TouchableOpacity style={styles.iconCircleBtn} onPress={onBack}>
           <Ionicons name="arrow-back" size={24} color="#ffffff" />
         </TouchableOpacity>
@@ -510,7 +510,7 @@ const styles = StyleSheet.create({
   },
   topBar: {
     position: 'absolute',
-    top: Platform.OS === 'android' ? 36 : 12,
+    top: 12,
     left: 16,
     right: 16,
     flexDirection: 'row',
