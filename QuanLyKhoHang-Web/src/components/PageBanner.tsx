@@ -96,7 +96,7 @@ export default function PageBanner({
                 return (
                   <div
                     key={idx}
-                    className={`inline-flex items-center space-x-2 px-3 py-1.5 rounded-xl border text-xs font-semibold backdrop-blur-xs transition-all ${colorCls}`}
+                    className={`inline-flex items-center space-x-2 px-3 py-1.5 rounded-xl border text-xs font-semibold backdrop-blur-sm transition-all ${colorCls}`}
                   >
                     {StatIcon && <StatIcon className="w-3.5 h-3.5 shrink-0" />}
                     <span className="text-slate-300 text-[11px] font-normal">{stat.label}:</span>

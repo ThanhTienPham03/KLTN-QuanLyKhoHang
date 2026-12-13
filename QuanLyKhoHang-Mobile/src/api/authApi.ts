@@ -68,6 +68,8 @@ export const authApi = {
     const token = await authStorage.getToken();
     if (!token) return null;
 
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
     try {
       const url = `${getApiBaseUrl()}/auth/me`;
       const res = await fetch(url, {
@@ -75,13 +77,20 @@ export const authApi = {
           'Accept': 'application/json',
           'Authorization': `Bearer ${token}`,
         },
+        signal: controller.signal,
       });
 
+      if (res.status === 401 || res.status === 403) {
+        await authStorage.clearAuth();
+        return null;
+      }
       if (!res.ok) return null;
       const json = await res.json();
       return json.data || json;
     } catch {
-      return null;
+      throw new Error('NETWORK_ERROR');
+    } finally {
+      clearTimeout(timer);
     }
   },
 

@@ -1,5 +1,6 @@
 package fit.iuh.edu.vn.QuanLyKhoHang.service;
 
+import fit.iuh.edu.vn.QuanLyKhoHang.dto.report.AccountingNxtReportDTO;
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.report.DashboardStatsDTO;
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.report.InventoryReportDTO;
 import fit.iuh.edu.vn.QuanLyKhoHang.entity.*;
@@ -9,6 +10,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -21,17 +24,27 @@ public class ReportService {
     private final GoodsIssueRepository goodsIssueRepository;
     private final SupplierRepository supplierRepository;
     private final EmployeeRepository employeeRepository;
+    private final InventoryValuationService inventoryValuationService;
 
     public ReportService(ProductRepository productRepository,
                           GoodsReceiptRepository goodsReceiptRepository,
                           GoodsIssueRepository goodsIssueRepository,
                           SupplierRepository supplierRepository,
-                          EmployeeRepository employeeRepository) {
+                          EmployeeRepository employeeRepository,
+                          InventoryValuationService inventoryValuationService) {
         this.productRepository = productRepository;
         this.goodsReceiptRepository = goodsReceiptRepository;
         this.goodsIssueRepository = goodsIssueRepository;
         this.supplierRepository = supplierRepository;
         this.employeeRepository = employeeRepository;
+        this.inventoryValuationService = inventoryValuationService;
+    }
+
+    public AccountingNxtReportDTO getAccountingNxtReport(Integer year, Integer month) {
+        LocalDate now = LocalDate.now();
+        int targetYear = year != null ? year : now.getYear();
+        int targetMonth = month != null ? month : now.getMonthValue();
+        return inventoryValuationService.calculateAccountingNxt(targetYear, targetMonth, true);
     }
 
     /**
@@ -53,12 +66,19 @@ public class ReportService {
         long totalSuppliers = supplierRepository.count();
         long totalEmployees = employeeRepository.count();
 
-        long monthImportCount = goodsReceiptRepository.countByStatus(ReceiptStatus.DA_DUYET);
-        long monthExportCount = goodsIssueRepository.countByStatus(ReceiptStatus.DA_DUYET);
+        LocalDateTime startOfMonth = LocalDate.now().withDayOfMonth(1).atStartOfDay();
+        LocalDateTime endOfMonth = startOfMonth.plusMonths(1);
 
-        // SUM aggregate trực tiếp trong DB
-        BigDecimal monthImportTotal = goodsReceiptRepository.sumLineTotalByStatus(ReceiptStatus.DA_DUYET);
-        BigDecimal monthExportTotal = goodsIssueRepository.sumLineTotalByStatus(ReceiptStatus.DA_DUYET);
+        long monthImportCount = goodsReceiptRepository.countByStatusAndDateRange(
+                ReceiptStatus.DA_DUYET, startOfMonth, endOfMonth);
+        long monthExportCount = goodsIssueRepository.countByStatusAndDateRange(
+                ReceiptStatus.DA_DUYET, startOfMonth, endOfMonth);
+
+        // SUM aggregate trực tiếp trong DB theo kỳ tháng hiện tại
+        BigDecimal monthImportTotal = goodsReceiptRepository.sumLineTotalByStatusAndDateRange(
+                ReceiptStatus.DA_DUYET, startOfMonth, endOfMonth);
+        BigDecimal monthExportTotal = goodsIssueRepository.sumLineTotalByStatusAndDateRange(
+                ReceiptStatus.DA_DUYET, startOfMonth, endOfMonth);
 
         return DashboardStatsDTO.builder()
                 .totalProducts(totalProducts)

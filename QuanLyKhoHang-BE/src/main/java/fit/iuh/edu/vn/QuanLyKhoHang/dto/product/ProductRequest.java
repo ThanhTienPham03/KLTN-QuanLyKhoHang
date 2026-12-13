@@ -1,6 +1,7 @@
 package fit.iuh.edu.vn.QuanLyKhoHang.dto.product;
 
 import fit.iuh.edu.vn.QuanLyKhoHang.enums.ProductStatus;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.*;
@@ -27,9 +28,11 @@ public class ProductRequest {
     @Builder.Default
     private boolean requireImei = true;
 
+    @DecimalMin(value = "0", message = "Giá nhập không được nhỏ hơn 0")
     private BigDecimal importPrice;
 
     // Giá bán ra — không bắt buộc, mặc định null nếu chưa thiết lập
+    @DecimalMin(value = "0", message = "Giá bán không được nhỏ hơn 0")
     private BigDecimal salePrice;
 
     @Builder.Default

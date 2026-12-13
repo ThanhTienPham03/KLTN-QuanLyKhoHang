@@ -24,6 +24,10 @@ public class InventoryTransactionService {
         return inventoryTransactionRepository.findByProductIdOrderByTransactionDateDesc(productId);
     }
 
+    public List<InventoryTransaction> getTransactionsByUser(Long userId) {
+        return inventoryTransactionRepository.findByEmployeeIdOrderByTransactionDateDesc(userId);
+    }
+
     public List<InventoryTransaction> getTransactionsByDateRange(LocalDateTime startDate, LocalDateTime endDate) {
         return inventoryTransactionRepository.findByDateRange(startDate, endDate);
     }

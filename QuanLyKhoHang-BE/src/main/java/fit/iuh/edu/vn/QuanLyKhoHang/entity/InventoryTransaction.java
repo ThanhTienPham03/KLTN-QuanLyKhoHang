@@ -1,5 +1,6 @@
 package fit.iuh.edu.vn.QuanLyKhoHang.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import fit.iuh.edu.vn.QuanLyKhoHang.enums.TransactionType;
 import jakarta.persistence.*;
@@ -34,10 +35,12 @@ public class InventoryTransaction {
     @JoinColumn(name = "employee_id", nullable = false)
     private Employee employee;
 
+    @JsonIgnore
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "receipt_detail_id")
     private GoodsReceiptDetail receiptDetail;
 
+    @JsonIgnore
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "issue_detail_id")
     private GoodsIssueDetail issueDetail;

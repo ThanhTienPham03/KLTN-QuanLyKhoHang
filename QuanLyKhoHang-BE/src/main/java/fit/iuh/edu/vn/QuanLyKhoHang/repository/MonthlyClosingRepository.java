@@ -22,7 +22,8 @@ public interface MonthlyClosingRepository extends JpaRepository<MonthlyClosing, 
     @Query("SELECT mc FROM MonthlyClosing mc " +
            "LEFT JOIN FETCH mc.closedBy " +
            "LEFT JOIN FETCH mc.details d " +
-           "LEFT JOIN FETCH d.product " +
+           "LEFT JOIN FETCH d.product p " +
+           "LEFT JOIN FETCH p.category " +
            "WHERE mc.closingYear = :year AND mc.closingMonth = :month")
     Optional<MonthlyClosing> findByYearAndMonthWithDetails(@Param("year") Integer year, @Param("month") Integer month);
 }

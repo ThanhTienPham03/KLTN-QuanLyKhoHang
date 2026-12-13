@@ -262,7 +262,7 @@ export default function NotificationBell({
                             type="button"
                             onClick={(e) => handleQuickApprove(ticket, e)}
                             disabled={approvingId === ticket.id}
-                            className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold rounded-lg shadow-xs transition flex items-center space-x-1 cursor-pointer disabled:opacity-60"
+                            className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold rounded-lg shadow-sm transition flex items-center space-x-1 cursor-pointer disabled:opacity-60"
                             title="Duyệt nhanh"
                           >
                             <Check className="w-3 h-3" />
@@ -290,7 +290,7 @@ export default function NotificationBell({
             <button
               type="button"
               onClick={handleGoToApprovals}
-              className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center space-x-1 shadow-xs cursor-pointer active:scale-95"
+              className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center space-x-1 shadow-sm cursor-pointer active:scale-95"
             >
               <span>Xem tất cả ({count})</span>
               <ExternalLink className="w-3 h-3" />

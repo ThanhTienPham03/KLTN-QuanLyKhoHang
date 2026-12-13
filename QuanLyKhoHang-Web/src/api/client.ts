@@ -1,9 +1,10 @@
-// Base API client using native fetch with JWT authorization and unified error handling
+// Base API client using native fetch with HttpOnly Cookie JWT authorization and unified error handling
 
 const BASE_URL = '/api';
 
 export interface RequestOptions extends RequestInit {
   headers?: Record<string, string>;
+  skipAuthEvent?: boolean;
 }
 
 export interface ApiCustomError extends Error {
@@ -13,17 +14,20 @@ export interface ApiCustomError extends Error {
 }
 
 export async function request<T = any>(endpoint: string, options: RequestOptions = {}): Promise<T> {
-  const token = localStorage.getItem('techwms_token') || localStorage.getItem('token');
+  const { skipAuthEvent, headers: optionHeaders, ...fetchOptions } = options;
+
+  const isFormData = typeof FormData !== 'undefined' && fetchOptions.body instanceof FormData;
+  const hasBody = fetchOptions.body !== undefined && fetchOptions.body !== null;
 
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
+    ...(hasBody && !isFormData ? { 'Content-Type': 'application/json' } : {}),
     'Accept': 'application/json',
-    ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
-    ...(options.headers || {}),
+    ...(optionHeaders || {}),
   };
 
   const config: RequestInit = {
-    ...options,
+    credentials: 'include',
+    ...fetchOptions,
     headers,
   };
 
@@ -47,10 +51,12 @@ export async function request<T = any>(endpoint: string, options: RequestOptions
 
     if (!response.ok) {
       if (
-        response.status === 401 ||
-        (response.status === 403 && (!token || (data && typeof data === 'object' && (data.status === 401 || data.message?.includes('hết hạn') || data.message?.includes('đăng nhập')))))
+        !skipAuthEvent &&
+        (response.status === 401 ||
+          (response.status === 403 && data && typeof data === 'object' && (data.status === 401 || data.message?.includes('hết hạn') || data.message?.includes('đăng nhập'))))
       ) {
         localStorage.removeItem('techwms_token');
+        localStorage.removeItem('token');
         localStorage.removeItem('techwms_user');
         window.dispatchEvent(new Event('techwms_logout'));
       }
@@ -64,8 +70,8 @@ export async function request<T = any>(endpoint: string, options: RequestOptions
     // Spring Boot returns ApiResponse { success, message, data, timestamp }
     return data && typeof data === 'object' && 'data' in data ? data.data : data;
   } catch (err: any) {
-    if (err.name === 'TypeError' && err.message?.includes('fetch')) {
-      const error: ApiCustomError = new Error('Không thể kết nối đến máy chủ Backend (http://localhost:8080). Vui lòng kiểm tra xem Backend Spring Boot đã được khởi động chưa!');
+    if (err instanceof TypeError || err?.name === 'TypeError') {
+      const error: ApiCustomError = new Error('Không thể kết nối đến máy chủ Backend. Vui lòng kiểm tra kết nối mạng hoặc trạng thái máy chủ!');
       error.isNetworkError = true;
       throw error;
     }

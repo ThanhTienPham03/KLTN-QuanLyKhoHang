@@ -17,11 +17,12 @@ import {
   Download,
   RefreshCw,
 } from 'lucide-react';
-import { Product, Receipt } from '../types';
+import { AccountingNxtReport, Product, Receipt } from '../types';
 import PageBanner from '../components/PageBanner';
 import ExportConfirmModal from '../components/common/ExportConfirmModal';
 import { useApp } from '../context/AppContext';
 import { monthLockApi } from '../api/monthLockApi';
+import { reportApi } from '../api/reportApi';
 
 interface ReportsPageProps {
   showAlert?: (msg: string) => void;
@@ -32,9 +33,8 @@ interface ReportsPageProps {
 export default function ReportsPage({ showAlert, products = [], approvals = [] }: ReportsPageProps) {
   const { monthLocks = [] } = useApp();
 
-  const now = new Date();
-  const currentMonth = now.getMonth() + 1;
-  const currentYear = now.getFullYear();
+  const currentMonth = useMemo(() => new Date().getMonth() + 1, []);
+  const currentYear = useMemo(() => new Date().getFullYear(), []);
 
   // State chọn Tháng và Năm
   const [selectedMonth, setSelectedMonth] = useState<number>(currentMonth);
@@ -57,6 +57,10 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
   const [lockedDetails, setLockedDetails] = useState<any[] | null>(null);
   const [isLoadingLockedDetails, setIsLoadingLockedDetails] = useState<boolean>(false);
 
+  // Báo cáo Nhập - Xuất - Tồn kế toán (Giá xuất bình quân từ Backend)
+  const [accountingReport, setAccountingReport] = useState<AccountingNxtReport | null>(null);
+  const [isLoadingReport, setIsLoadingReport] = useState<boolean>(false);
+
   // Kiểm tra xem kỳ được chọn có bị khóa sổ không
   const isPeriodLocked = useMemo(() => {
     return monthLocks.some((l: any) => {
@@ -69,10 +73,32 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
 
   const isCurrentPeriod = selectedYear === currentYear && selectedMonth === currentMonth;
 
-  // Lấy chi tiết snapshot nếu kỳ đã chốt sổ
+  // Tải báo cáo NXT kế toán theo phương pháp Bình quân từ Backend
   useEffect(() => {
     let isMounted = true;
-    if (isPeriodLocked) {
+    setIsLoadingReport(true);
+    reportApi
+      .getAccountingNxtReport(selectedYear, selectedMonth)
+      .then((res) => {
+        if (!isMounted) return;
+        setAccountingReport(res || null);
+      })
+      .catch(() => {
+        if (!isMounted) return;
+        setAccountingReport(null);
+      })
+      .finally(() => {
+        if (isMounted) setIsLoadingReport(false);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedYear, selectedMonth, products, approvals, monthLocks]);
+
+  // Lấy chi tiết snapshot dự phòng nếu endpoint accounting-nxt chưa khả dụng
+  useEffect(() => {
+    let isMounted = true;
+    if (isPeriodLocked && !accountingReport) {
       setIsLoadingLockedDetails(true);
       monthLockApi
         .getDetails(selectedYear, selectedMonth)
@@ -95,7 +121,7 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
     return () => {
       isMounted = false;
     };
-  }, [selectedYear, selectedMonth, isPeriodLocked]);
+  }, [selectedYear, selectedMonth, isPeriodLocked, accountingReport]);
 
   // Hàm trích xuất Date từ phiếu kho chuẩn xác
   const getTicketDate = (ticket: any): Date | null => {
@@ -138,8 +164,15 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
       if (!isNaN(d.getTime())) return d;
     }
 
-    // 2. Dự phòng: Trích xuất từ mã phiếu PN-YYMMDD-XXXX hoặc PX-YYMMDD-XXXX
+    // 2. Dự phòng: Trích xuất từ mã phiếu PN-YYMMDD-XXXX, PNK-YYYYMMDD-XXXX, PX-YYMMDD-XXXX, PXK-YYYYMMDD-XXXX
     const code = String(ticket.code || ticket.id || '');
+    const longCodeMatch = code.match(/P[NX]K?-(\d{4})(\d{2})(\d{2})/i);
+    if (longCodeMatch) {
+      const year = parseInt(longCodeMatch[1], 10);
+      const month = parseInt(longCodeMatch[2], 10) - 1;
+      const day = parseInt(longCodeMatch[3], 10);
+      return new Date(year, month, day);
+    }
     const codeMatch = code.match(/P[NX]-(\d{2})(\d{2})(\d{2})/i);
     if (codeMatch) {
       const year = 2000 + parseInt(codeMatch[1], 10);
@@ -151,8 +184,18 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
     return null;
   };
 
-  // Thống kê tổng số phiếu trong tháng được chọn
+  // Thống kê tổng số phiếu trong tháng được chọn (ưu tiên số liệu chuẩn từ Backend)
   const { selectedMonthImportTicketsCount, selectedMonthExportTicketsCount, selectedMonthTicketsCount } = useMemo(() => {
+    if (accountingReport) {
+      const imp = Number(accountingReport.importTicketsCount ?? 0);
+      const exp = Number(accountingReport.exportTicketsCount ?? 0);
+      return {
+        selectedMonthImportTicketsCount: imp,
+        selectedMonthExportTicketsCount: exp,
+        selectedMonthTicketsCount: Number(accountingReport.ticketsCount ?? imp + exp),
+      };
+    }
+
     const startOfSelectedMonth = new Date(selectedYear, selectedMonth - 1, 1, 0, 0, 0, 0);
     const endOfSelectedMonth = new Date(selectedYear, selectedMonth, 0, 23, 59, 59, 999);
 
@@ -202,9 +245,28 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
     };
   }, [approvals, selectedYear, selectedMonth]);
 
-  // Tính toán số liệu báo cáo Nhập - Xuất - Tồn theo tháng và năm
+  // Tính toán số liệu báo cáo Nhập - Xuất - Tồn theo tháng và năm (ưu tiên dữ liệu WAC từ Backend)
   const allReportData = useMemo(() => {
-    // Nếu kỳ này đã chốt sổ và có snapshot trong DB, dùng snapshot chính thức
+    if (accountingReport && Array.isArray(accountingReport.rows)) {
+      return accountingReport.rows.map((r) => ({
+        sku: r.sku || '',
+        name: r.name || 'Sản phẩm',
+        category: r.categoryName || 'Khác',
+        unitPrice: Number(r.closingUnitCost ?? r.issuedUnitCost ?? 0),
+        beginningStock: Number(r.openingQuantity ?? 0),
+        openingValue: Number(r.openingValue ?? 0),
+        importedQty: Number(r.receivedQuantity ?? 0),
+        receivedValue: Number(r.receivedValue ?? 0),
+        exportedQty: Number(r.issuedQuantity ?? 0),
+        issuedUnitCost: Number(r.issuedUnitCost ?? 0),
+        issuedValue: Number(r.issuedValue ?? 0),
+        endingStock: Number(r.closingQuantity ?? 0),
+        totalValue: Number(r.closingValue ?? 0),
+        isFrozen: Boolean(r.frozen),
+      }));
+    }
+
+    // Dự phòng nếu kỳ đã chốt sổ và có snapshot từ monthLockApi
     if (lockedDetails && lockedDetails.length > 0) {
       return lockedDetails.map((detail: any) => {
         const prod = detail.product || {};
@@ -229,22 +291,30 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
           'Khác';
         const unitPrice = Number(
           prod.unitPrice ||
-            prod.price ||
-            prod.importPrice ||
-            (matchedProd as any)?.unitPrice ||
-            matchedProd?.importPrice ||
-            matchedProd?.price ||
-            0
+          prod.price ||
+          prod.importPrice ||
+          (matchedProd as any)?.unitPrice ||
+          matchedProd?.importPrice ||
+          matchedProd?.price ||
+          0
         );
+        const openingQty = detail.openingQuantity ?? 0;
+        const receivedQty = detail.totalReceived ?? 0;
+        const issuedQty = detail.totalIssued ?? 0;
+        const issuedUnitCost = Number(detail.issuedUnitCost ?? unitPrice);
 
         return {
           sku: pSku,
           name: pName,
           category: pCat,
           unitPrice,
-          beginningStock: detail.openingQuantity ?? 0,
-          importedQty: detail.totalReceived ?? 0,
-          exportedQty: detail.totalIssued ?? 0,
+          beginningStock: openingQty,
+          openingValue: detail.openingValue != null ? Number(detail.openingValue) : openingQty * unitPrice,
+          importedQty: receivedQty,
+          receivedValue: detail.receivedValue != null ? Number(detail.receivedValue) : receivedQty * unitPrice,
+          exportedQty: issuedQty,
+          issuedUnitCost,
+          issuedValue: detail.issuedValue != null ? Number(detail.issuedValue) : issuedQty * issuedUnitCost,
           endingStock: detail.closingQuantity ?? 0,
           totalValue: detail.closingValue ? Number(detail.closingValue) : (detail.closingQuantity ?? 0) * unitPrice,
           isFrozen: true,
@@ -252,7 +322,7 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
       });
     }
 
-    // Nếu kỳ chưa chốt sổ (hoặc đang mở), tính toán động theo chứng từ trong tháng
+    // Nếu kỳ chưa chốt sổ (dự phòng tính ở client khi backend chưa phản hồi)
     const startOfSelectedMonth = new Date(selectedYear, selectedMonth - 1, 1, 0, 0, 0, 0);
     const endOfSelectedMonth = new Date(selectedYear, selectedMonth, 0, 23, 59, 59, 999);
 
@@ -277,18 +347,23 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
 
         const items = ticket.items || ticket.details || (ticket as any).receiptDetails || [];
         if (isApproved && items.length > 0) {
-          const itemInTicket = items.find((it: any) => {
+          const matchedItems = items.filter((it: any) => {
             const iSku = String(it.sku || it.productSku || it.productCode || '').trim().toLowerCase();
             const targetSku = String(pSku).trim().toLowerCase();
             return iSku && iSku === targetSku;
           });
 
-          if (itemInTicket) {
-            const count = Number(
-              (itemInTicket as any).qty ||
-              itemInTicket.quantity ||
-              (itemInTicket.imeis || (itemInTicket as any).imeiSerials)?.length ||
-              1
+          if (matchedItems.length > 0) {
+            const count = matchedItems.reduce(
+              (sum: number, it: any) =>
+                sum +
+                Number(
+                  it.qty ||
+                  it.quantity ||
+                  (it.imeis || it.imeiSerials)?.length ||
+                  1
+                ),
+              0
             );
             const ticketCode = String(ticket.id || ticket.code || '');
             const isImport =
@@ -308,13 +383,10 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
             if (ticketDate) {
               const ticketTime = ticketDate.getTime();
 
-              // Phát sinh trong tháng được chọn
               if (ticketTime >= startOfSelectedMonth.getTime() && ticketTime <= endOfSelectedMonth.getTime()) {
                 if (isImport) importedQty += count;
                 else if (isExport) exportedQty += count;
-              }
-              // Phát sinh sau tháng được chọn (trong các tháng tương lai so với tháng được chọn)
-              else if (ticketTime > endOfSelectedMonth.getTime()) {
+              } else if (ticketTime > endOfSelectedMonth.getTime()) {
                 if (isImport) futureImports += count;
                 else if (isExport) futureExports += count;
               }
@@ -324,9 +396,7 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
       });
 
       const currentStock = Number(prod.stock || prod.currentStock || 0);
-      // Tồn cuối của tháng được chọn = tồn hiện tại - nhập tương lai + xuất tương lai
       const endingStock = Math.max(0, currentStock - futureImports + futureExports);
-      // Tồn đầu của tháng được chọn = tồn cuối - nhập trong tháng + xuất trong tháng
       const beginningStock = Math.max(0, endingStock - importedQty + exportedQty);
 
       return {
@@ -335,14 +405,18 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
         category: prod.category || prod.categoryName || 'Chung',
         unitPrice,
         beginningStock,
+        openingValue: beginningStock * unitPrice,
         importedQty,
+        receivedValue: importedQty * unitPrice,
         exportedQty,
+        issuedUnitCost: unitPrice,
+        issuedValue: exportedQty * unitPrice,
         endingStock,
         totalValue: endingStock * unitPrice,
         isFrozen: false,
       };
     });
-  }, [products, approvals, selectedYear, selectedMonth, lockedDetails, now]);
+  }, [accountingReport, products, approvals, selectedYear, selectedMonth, lockedDetails]);
 
   // Danh sách danh mục để filter
   const categoryList = useMemo(() => {
@@ -370,7 +444,12 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
   const totalImported = allReportData.reduce((sum, r) => sum + r.importedQty, 0);
   const totalExported = allReportData.reduce((sum, r) => sum + r.exportedQty, 0);
   const totalBeginningStock = allReportData.reduce((sum, r) => sum + r.beginningStock, 0);
+  const totalOpeningValue = allReportData.reduce((sum, r) => sum + (r.openingValue || 0), 0);
+  const totalReceivedValue = allReportData.reduce((sum, r) => sum + (r.receivedValue || 0), 0);
+  const totalIssuedValue = allReportData.reduce((sum, r) => sum + (r.issuedValue || 0), 0);
   const totalValuation = allReportData.reduce((sum, r) => sum + r.totalValue, 0);
+  const valuationMethodLabel =
+    accountingReport?.valuationMethodLabel || 'Bình quân cuối kỳ';
 
   // Điều hướng chuyển tháng
   const handlePrevMonth = () => {
@@ -407,11 +486,14 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
       'Mã SKU',
       'Tên sản phẩm',
       'Danh mục',
-      'Tồn đầu kỳ (Đầu tháng)',
-      'Nhập trong kỳ (Tháng)',
-      'Xuất trong kỳ (Tháng)',
-      'Tồn cuối kỳ (Cuối tháng)',
-      'Đơn giá (VNĐ)',
+      'Tồn đầu kỳ (SL)',
+      'Giá trị đầu kỳ (VNĐ)',
+      'Nhập trong kỳ (SL)',
+      'Giá trị nhập (VNĐ)',
+      'Xuất trong kỳ (SL)',
+      'Đơn giá xuất bình quân (VNĐ)',
+      'Giá trị xuất kho (VNĐ)',
+      'Tồn cuối kỳ (SL)',
       'Giá trị tồn kho (VNĐ)',
     ];
 
@@ -420,16 +502,19 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
       `"${r.name.replace(/"/g, '""')}"`,
       `"${(r.category || '').replace(/"/g, '""')}"`,
       r.beginningStock,
+      r.openingValue || 0,
       r.importedQty,
+      r.receivedValue || 0,
       r.exportedQty,
+      r.issuedUnitCost || 0,
+      r.issuedValue || 0,
       r.endingStock,
-      r.unitPrice,
       r.totalValue,
     ]);
 
     const titleRow = `"BÁO CÁO NHẬP - XUẤT - TỒN (NXT) - THÁNG ${selectedMonth}/${selectedYear}"`;
-    const statusRow = `"Trạng thái: ${isPeriodLocked ? 'ĐÃ KHÓA SỔ KỲ KẾ TOÁN' : 'KỲ KHO ĐANG MỞ'}"`;
-    const summaryRow = `"Tổng tồn đầu: ${totalBeginningStock}","Tổng nhập: +${totalImported}","Tổng xuất: -${totalExported}","Tổng tồn cuối: ${totalEndingStock}"`;
+    const statusRow = `"Trạng thái: ${isPeriodLocked ? 'ĐÃ KHÓA SỔ KỲ KẾ TOÁN' : 'KỲ KHO ĐANG MỞ'} | Phương pháp giá xuất: ${valuationMethodLabel}"`;
+    const summaryRow = `"Tổng tồn đầu: ${totalBeginningStock}","Tổng nhập: +${totalImported}","Tổng xuất: -${totalExported}","Tổng giá trị xuất: ${totalIssuedValue}","Tổng tồn cuối: ${totalEndingStock}","Tổng giá trị tồn: ${totalValuation}"`;
 
     const csvContent =
       '\uFEFF' +
@@ -443,6 +528,7 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
 
     showAlert?.(`Đã xuất báo cáo Nhập - Xuất - Tồn Tháng ${selectedMonth}/${selectedYear} ra file CSV/Excel thành công!`);
   };
@@ -455,9 +541,13 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
         month: selectedMonth,
         year: selectedYear,
         isPeriodLocked,
+        valuationMethodLabel,
         totalBeginningStock,
+        totalOpeningValue,
         totalImported,
+        totalReceivedValue,
         totalExported,
+        totalIssuedValue,
         totalEndingStock,
         totalValuation,
         ticketsCount: selectedMonthTicketsCount,
@@ -498,38 +588,38 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
       {/* Hero Banner Chuyên Nghiệp */}
       <div className="print:hidden">
         <PageBanner
-        badge="KẾ TOÁN KHO • BÁO CÁO NHẬP - XUẤT - TỒN (NXT)"
-        badgeDotColor="bg-purple-400"
-        title={`Báo Cáo Nhập - Xuất - Tồn Tháng ${selectedMonth}/${selectedYear}`}
-        icon={FileSpreadsheet}
-        iconGradient="from-purple-600 via-indigo-600 to-blue-600"
-        stats={[
-          { label: `Tổng phiếu (T${selectedMonth})`, value: `${selectedMonthTicketsCount} phiếu`, icon: FileText, color: 'indigo' },
-          { label: `Tổng nhập (T${selectedMonth})`, value: `+${totalImported} máy`, icon: ArrowDownRight, color: 'emerald' },
-          { label: `Tổng xuất (T${selectedMonth})`, value: `-${totalExported} máy`, icon: ArrowUpRight, color: 'amber' },
-          { label: `Tồn cuối (T${selectedMonth})`, value: `${totalEndingStock} máy`, icon: Boxes, color: 'blue' },
-        ]}
-        actions={
-          <div className="flex items-center space-x-2">
-            <button
-              onClick={() => setExportConfirmModal({ isOpen: true, type: 'EXCEL' })}
-              className="bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 rounded-xl text-xs font-semibold shadow-md shadow-emerald-600/30 flex items-center space-x-1.5 transition cursor-pointer active:scale-95"
-              title="Xuất file Excel CSV"
-            >
-              <Download className="w-4 h-4" />
-              <span>Xuất Excel</span>
-            </button>
-            <button
-              onClick={() => setExportConfirmModal({ isOpen: true, type: 'PDF' })}
-              className="bg-rose-600 hover:bg-rose-500 text-white px-3.5 py-2 rounded-xl text-xs font-semibold shadow-md shadow-rose-600/30 flex items-center space-x-1.5 transition cursor-pointer active:scale-95"
-              title="Xuất file PDF"
-            >
-              <FileText className="w-4 h-4" />
-              <span>Xuất PDF</span>
-            </button>
-          </div>
-        }
-      />
+          badge="KẾ TOÁN KHO • BÁO CÁO NHẬP - XUẤT - TỒN (NXT)"
+          badgeDotColor="bg-purple-400"
+          title={`Báo Cáo Nhập - Xuất - Tồn Tháng ${selectedMonth}/${selectedYear}`}
+          icon={FileSpreadsheet}
+          iconGradient="from-purple-600 via-indigo-600 to-blue-600"
+          stats={[
+            { label: `Tổng phiếu (T${selectedMonth})`, value: `${selectedMonthTicketsCount} phiếu`, icon: FileText, color: 'indigo' },
+            { label: `Tổng nhập (T${selectedMonth})`, value: `+${totalImported} máy`, icon: ArrowDownRight, color: 'emerald' },
+            { label: `Tổng xuất (T${selectedMonth})`, value: `-${totalExported} máy`, icon: ArrowUpRight, color: 'amber' },
+            { label: `Tồn cuối (T${selectedMonth})`, value: `${totalEndingStock} máy`, icon: Boxes, color: 'blue' },
+          ]}
+          actions={
+            <div className="flex items-center space-x-2">
+              <button
+                onClick={() => setExportConfirmModal({ isOpen: true, type: 'EXCEL' })}
+                className="bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 rounded-xl text-xs font-semibold shadow-md shadow-emerald-600/30 flex items-center space-x-1.5 transition cursor-pointer active:scale-95"
+                title="Xuất file Excel CSV"
+              >
+                <Download className="w-4 h-4" />
+                <span>Xuất Excel</span>
+              </button>
+              <button
+                onClick={() => setExportConfirmModal({ isOpen: true, type: 'PDF' })}
+                className="bg-rose-600 hover:bg-rose-500 text-white px-3.5 py-2 rounded-xl text-xs font-semibold shadow-md shadow-rose-600/30 flex items-center space-x-1.5 transition cursor-pointer active:scale-95"
+                title="Xuất file PDF"
+              >
+                <FileText className="w-4 h-4" />
+                <span>Xuất PDF</span>
+              </button>
+            </div>
+          }
+        />
       </div>
 
       {/* Card Chọn Kỳ Báo Cáo Tháng / Năm */}
@@ -623,11 +713,10 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
 
             {/* Badge Trạng Thái Khóa/Mở */}
             <div
-              className={`flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-black border ${
-                isPeriodLocked
-                  ? 'bg-amber-50 border-amber-300 text-amber-800'
-                  : 'bg-emerald-50 border-emerald-300 text-emerald-800'
-              }`}
+              className={`flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-black border ${isPeriodLocked
+                ? 'bg-amber-50 border-amber-300 text-amber-800'
+                : 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                }`}
             >
               {isPeriodLocked ? (
                 <>
@@ -644,28 +733,45 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
           </div>
         </div>
 
-        {/* Thông báo trạng thái kỳ */}
-        <div className="mt-4">
+        {/* Thông báo trạng thái kỳ & phương pháp tính giá */}
+        <div className="mt-4 space-y-2">
           {isPeriodLocked ? (
             <div className="bg-amber-50/60 border border-amber-200 rounded-xl p-3 text-xs text-amber-900 flex items-center justify-between">
               <div className="flex items-center space-x-2">
                 <Lock className="w-4 h-4 text-amber-600 shrink-0" />
                 <span>
-                  <b>Kỳ Tháng {selectedMonth}/{selectedYear} đã được chốt sổ:</b> Toàn bộ số liệu tồn đầu, nhập, xuất và tồn cuối đã được đóng băng cố định để phục vụ báo cáo kế toán & kiểm toán.
+                  <b>Kỳ Tháng {selectedMonth}/{selectedYear} đã được chốt sổ:</b> Toàn bộ số liệu tồn đầu, nhập, xuất, đơn giá xuất bình quân và tồn cuối đã được đóng băng cố định để phục vụ báo cáo kế toán & kiểm toán.
                 </span>
               </div>
-              {isLoadingLockedDetails && (
+              {(isLoadingLockedDetails || isLoadingReport) && (
                 <span className="text-[11px] text-amber-600 font-semibold animate-pulse">Đang tải snapshot...</span>
               )}
             </div>
           ) : (
-            <div className="bg-emerald-50/60 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-900 flex items-center space-x-2">
-              <Unlock className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>
-                <b>Kỳ Tháng {selectedMonth}/{selectedYear} đang mở sổ:</b> Ghi nhận <b>{selectedMonthTicketsCount} phiếu đã duyệt</b> ({selectedMonthImportTicketsCount} phiếu nhập • {selectedMonthExportTicketsCount} phiếu xuất). Số liệu biến động NXT được tính toán tự động theo thời gian thực từ tất cả phiếu nhập/xuất kho đã được Quản lý duyệt trong tháng này.
-              </span>
+            <div className="bg-emerald-50/60 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-900 flex items-center justify-between gap-2">
+              <div className="flex items-center space-x-2">
+                <Unlock className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>
+                  <b>Kỳ Tháng {selectedMonth}/{selectedYear} đang mở sổ:</b> Ghi nhận <b>{selectedMonthTicketsCount} phiếu đã duyệt</b> ({selectedMonthImportTicketsCount} phiếu nhập • {selectedMonthExportTicketsCount} phiếu xuất). Số liệu biến động NXT & đơn giá xuất bình quân được tính toán tự động từ chứng từ đã duyệt.
+                </span>
+              </div>
+              {isLoadingReport && (
+                <span className="text-[11px] text-emerald-700 font-semibold animate-pulse shrink-0">Đang cập nhật...</span>
+              )}
             </div>
           )}
+
+          <div className="bg-indigo-50/60 border border-indigo-200 rounded-xl px-3 py-2 text-xs text-indigo-900 flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center space-x-2">
+              <DollarSign className="w-4 h-4 text-indigo-600 shrink-0" />
+              <span>
+                Phương pháp tính giá xuất kho: <b>{valuationMethodLabel}</b>
+              </span>
+            </div>
+            <span className="text-[11px] text-indigo-700 font-mono">
+              ĐG xuất BQ = (GT tồn đầu + GT nhập) / (SL đầu + SL nhập)
+            </span>
+          </div>
         </div>
 
         {/* 4 Thẻ Tổng Quan Chỉ Số Tháng Này */}
@@ -675,7 +781,9 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
               Tồn đầu kỳ (01/{selectedMonth < 10 ? `0${selectedMonth}` : selectedMonth})
             </span>
             <p className="text-xl font-black text-slate-800 mt-1">{totalBeginningStock} máy</p>
-            <span className="text-[10px] text-slate-400">Số lượng lũy kế từ tháng trước</span>
+            <span className="text-[11px] text-slate-600 font-semibold">
+              Giá trị: {formatVND(totalOpeningValue)}
+            </span>
           </div>
 
           <div className="bg-emerald-50/70 border border-emerald-200 p-4 rounded-xl">
@@ -683,18 +791,22 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
               Tổng nhập duyệt (Tháng {selectedMonth})
             </span>
             <p className="text-xl font-black text-emerald-800 mt-1">+{totalImported} máy</p>
-            <span className="text-[10px] text-emerald-600 font-medium">
-              {selectedMonthImportTicketsCount > 0 ? `${selectedMonthImportTicketsCount} phiếu nhập kho đã duyệt` : 'Chưa có phiếu nhập'}
+            <span className="text-[11px] text-emerald-700 font-semibold">
+              {selectedMonthImportTicketsCount > 0
+                ? `${selectedMonthImportTicketsCount} phiếu • ${formatVND(totalReceivedValue)}`
+                : `Giá trị: ${formatVND(totalReceivedValue)}`}
             </span>
           </div>
 
           <div className="bg-amber-50/70 border border-amber-200 p-4 rounded-xl">
             <span className="text-[11px] font-bold text-amber-700 uppercase tracking-wider">
-              Tổng xuất duyệt (Tháng {selectedMonth})
+              Tổng xuất & Giá vốn (Tháng {selectedMonth})
             </span>
             <p className="text-xl font-black text-amber-800 mt-1">-{totalExported} máy</p>
-            <span className="text-[10px] text-amber-600 font-medium">
-              {selectedMonthExportTicketsCount > 0 ? `${selectedMonthExportTicketsCount} phiếu xuất kho đã duyệt` : 'Chưa có phiếu xuất'}
+            <span className="text-[11px] text-amber-700 font-semibold">
+              {selectedMonthExportTicketsCount > 0
+                ? `${selectedMonthExportTicketsCount} phiếu • ${formatVND(totalIssuedValue)}`
+                : `Giá vốn xuất: ${formatVND(totalIssuedValue)}`}
             </span>
           </div>
 
@@ -703,7 +815,7 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
               Tồn cuối kỳ (Cuối T{selectedMonth})
             </span>
             <p className="text-xl font-black text-blue-800 mt-1">{totalEndingStock} máy</p>
-            <span className="text-[10px] text-blue-600 font-medium">
+            <span className="text-[11px] text-blue-700 font-semibold">
               ≈ {formatVND(totalValuation)}
             </span>
           </div>
@@ -751,29 +863,32 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
           <table className="w-full text-left text-sm border-collapse">
             <thead className="bg-slate-100/80 text-blue-700 uppercase text-xs font-bold tracking-wider">
               <tr>
-                <th className="px-4 py-3.5 w-12 text-center border-b border-r border-slate-300">STT</th>
-                <th className="px-4 py-3.5 border-b border-r border-slate-300">Mã SKU</th>
-                <th className="px-4 py-3.5 border-b border-r border-slate-300">Tên sản phẩm</th>
-                <th className="px-4 py-3.5 border-b border-r border-slate-300">Danh mục</th>
-                <th className="px-4 py-3.5 border-b border-r border-slate-300 text-center bg-slate-100/60">
-                  Tồn đầu kỳ (T{selectedMonth})
+                <th className="px-3.5 py-3.5 w-12 text-center border-b border-r border-slate-300">STT</th>
+                <th className="px-3.5 py-3.5 border-b border-r border-slate-300">Mã SKU</th>
+                <th className="px-3.5 py-3.5 border-b border-r border-slate-300">Tên sản phẩm</th>
+                <th className="px-3.5 py-3.5 border-b border-r border-slate-300">Danh mục</th>
+                <th className="px-3.5 py-3.5 border-b border-r border-slate-300 text-center bg-slate-100/60">
+                  Tồn đầu (T{selectedMonth})
                 </th>
-                <th className="px-4 py-3.5 border-b border-r border-slate-300 text-center text-emerald-700 bg-emerald-50/40">
-                  Nhập trong kỳ
+                <th className="px-3.5 py-3.5 border-b border-r border-slate-300 text-center text-emerald-700 bg-emerald-50/40">
+                  Nhập kỳ
                 </th>
-                <th className="px-4 py-3.5 border-b border-r border-slate-300 text-center text-amber-700 bg-amber-50/40">
-                  Xuất trong kỳ
+                <th className="px-3.5 py-3.5 border-b border-r border-slate-300 text-center text-amber-700 bg-amber-50/40">
+                  Xuất kỳ
                 </th>
-                <th className="px-4 py-3.5 border-b border-r border-slate-300 text-center text-blue-700 bg-blue-50/60">
-                  Tồn cuối kỳ (T{selectedMonth})
+                <th className="px-3.5 py-3.5 border-b border-r border-slate-300 text-right text-amber-800 bg-amber-50/60 whitespace-nowrap">
+                  Giá trị xuất Bình quân
                 </th>
-                <th className="px-4 py-3.5 border-b border-slate-300 text-center">Giá trị tồn (VNĐ)</th>
+                <th className="px-3.5 py-3.5 border-b border-r border-slate-300 text-center text-blue-700 bg-blue-50/60">
+                  Tồn cuối (T{selectedMonth})
+                </th>
+                <th className="px-3.5 py-3.5 border-b border-slate-300 text-right whitespace-nowrap">Giá trị tồn (VNĐ)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-300 text-xs">
               {filteredData.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="p-8 text-center text-slate-400">
+                  <td colSpan={10} className="p-8 text-center text-slate-400">
                     Không tìm thấy sản phẩm nào phù hợp với bộ lọc trong Tháng {selectedMonth}/{selectedYear}.
                   </td>
                 </tr>
@@ -783,33 +898,51 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
                     key={row.sku}
                     className={`${idx % 2 === 1 ? 'bg-blue-100/70' : 'bg-white'} hover:bg-blue-200/50 transition`}
                   >
-                    <td className="px-4 py-3.5 border-r border-slate-300 text-center text-slate-400 font-mono font-medium">
+                    <td className="px-3.5 py-3 border-r border-slate-300 text-center text-slate-400 font-mono font-medium">
                       {idx + 1}
                     </td>
-                    <td className="px-4 py-3.5 border-r border-slate-300 font-mono font-bold text-sm text-blue-600 whitespace-nowrap">
+                    <td className="px-3.5 py-3 border-r border-slate-300 font-mono font-bold text-sm text-blue-600 whitespace-nowrap">
                       {row.sku}
                     </td>
-                    <td className="px-4 py-3.5 border-r border-slate-300 font-semibold text-slate-800">
+                    <td className="px-3.5 py-3 border-r border-slate-300 font-semibold text-slate-800">
                       {row.name}
                     </td>
-                    <td className="px-4 py-3.5 border-r border-slate-300 text-slate-500 font-medium whitespace-nowrap">
+                    <td className="px-3.5 py-3 border-r border-slate-300 text-slate-500 font-medium whitespace-nowrap">
                       <span className="bg-slate-100 text-slate-700 px-2.5 py-1 rounded-md text-xs">
                         {row.category || 'Mặc định'}
                       </span>
                     </td>
-                    <td className="px-4 py-3.5 border-r border-slate-300 text-center font-mono font-semibold text-slate-600 bg-slate-50/30">
-                      {row.beginningStock}
+                    <td className="px-3.5 py-3 border-r border-slate-300 text-center font-mono bg-slate-50/30">
+                      <div className="font-semibold text-slate-700">{row.beginningStock}</div>
+                      <div className="text-[10px] text-slate-400 whitespace-nowrap">
+                        {formatVND(row.openingValue || 0)}
+                      </div>
                     </td>
-                    <td className="px-4 py-3.5 border-r border-slate-300 text-center font-mono font-black text-emerald-600 bg-emerald-50/20">
-                      {row.importedQty > 0 ? `+${row.importedQty}` : '0'}
+                    <td className="px-3.5 py-3 border-r border-slate-300 text-center font-mono bg-emerald-50/20">
+                      <div className="font-black text-emerald-600">
+                        {row.importedQty > 0 ? `+${row.importedQty}` : '0'}
+                      </div>
+                      {row.importedQty > 0 && (
+                        <div className="text-[10px] text-emerald-600/80 whitespace-nowrap">
+                          {formatVND(row.receivedValue || 0)}
+                        </div>
+                      )}
                     </td>
-                    <td className="px-4 py-3.5 border-r border-slate-300 text-center font-mono font-black text-amber-600 bg-amber-50/20">
+                    <td className="px-3.5 py-3 border-r border-slate-300 text-center font-mono font-black text-amber-600 bg-amber-50/20">
                       {row.exportedQty > 0 ? `-${row.exportedQty}` : '0'}
                     </td>
-                    <td className="px-4 py-3.5 border-r border-slate-300 text-center font-mono font-black text-blue-700 bg-blue-50/40 text-sm">
+                    <td className="px-3.5 py-3 border-r border-slate-300 text-right font-mono bg-amber-50/30 whitespace-nowrap">
+                      <div className="font-bold text-amber-800">
+                        {formatVND(row.issuedUnitCost || 0)}
+                      </div>
+                      <div className="text-[10px] text-amber-600/90">
+                        Tổng: {formatVND(row.issuedValue || 0)}
+                      </div>
+                    </td>
+                    <td className="px-3.5 py-3 border-r border-slate-300 text-center font-mono font-black text-blue-700 bg-blue-50/40 text-sm">
                       {row.endingStock}
                     </td>
-                    <td className="px-4 py-3.5 text-right font-mono font-semibold text-slate-700 whitespace-nowrap">
+                    <td className="px-3.5 py-3 text-right font-mono font-semibold text-slate-700 whitespace-nowrap">
                       {formatVND(row.totalValue)}
                     </td>
                   </tr>
@@ -823,18 +956,28 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
                     Tổng cộng toàn kho (Tháng {selectedMonth}/{selectedYear}):
                   </td>
                   <td className="p-3.5 border-t border-r border-slate-200 text-center font-mono">
-                    {totalBeginningStock}
+                    <div>{totalBeginningStock}</div>
+                    <div className="text-[10px] font-semibold text-slate-500 whitespace-nowrap">
+                      {formatVND(totalOpeningValue)}
+                    </div>
                   </td>
                   <td className="p-3.5 border-t border-r border-slate-200 text-center font-mono text-emerald-700">
-                    +{totalImported}
+                    <div>+{totalImported}</div>
+                    <div className="text-[10px] font-semibold text-emerald-600 whitespace-nowrap">
+                      {formatVND(totalReceivedValue)}
+                    </div>
                   </td>
                   <td className="p-3.5 border-t border-r border-slate-200 text-center font-mono text-amber-700">
                     -{totalExported}
                   </td>
+                  <td className="p-3.5 border-t border-r border-slate-200 text-right font-mono text-amber-800 whitespace-nowrap">
+                    <div>{formatVND(totalIssuedValue)}</div>
+                    <div className="text-[10px] font-semibold text-amber-600">Tổng thành tiền xuất</div>
+                  </td>
                   <td className="p-3.5 border-t border-r border-slate-200 text-center font-mono text-blue-800 text-sm">
                     {totalEndingStock}
                   </td>
-                  <td className="p-3.5 border-t border-slate-200 text-right font-mono text-blue-800">
+                  <td className="p-3.5 border-t border-slate-200 text-right font-mono text-blue-800 whitespace-nowrap">
                     {formatVND(totalValuation)}
                   </td>
                 </tr>
@@ -844,8 +987,13 @@ export default function ReportsPage({ showAlert, products = [], approvals = [] }
         </div>
 
         {/* Footer ghi chú công thức kế toán */}
-        <div className="mt-4 text-xs text-slate-500">
-          * Công thức: <b>Tồn cuối kỳ = Tồn đầu kỳ + Nhập trong kỳ - Xuất trong kỳ</b> (Áp dụng cho kỳ báo cáo Tháng {selectedMonth}/{selectedYear}).
+        <div className="mt-4 text-xs text-slate-500 space-y-1">
+          <p>
+            * Số lượng: <b>Tồn cuối kỳ = Tồn đầu kỳ + Nhập trong kỳ - Xuất trong kỳ</b> (Kỳ Tháng {selectedMonth}/{selectedYear}).
+          </p>
+          <p>
+            * Giá xuất bình quân cuối kỳ: <b>ĐG xuất BQ = (Giá trị tồn đầu + Giá trị nhập trong kỳ) / (SL tồn đầu + SL nhập trong kỳ)</b>; <b>Giá trị xuất = SL xuất × ĐG xuất BQ</b>; <b>Giá trị tồn cuối = Giá trị tồn đầu + Giá trị nhập - Giá trị xuất</b>.
+          </p>
         </div>
 
         {/* Khu vực ký xác nhận chỉ hiển thị khi in / xuất PDF */}

@@ -28,6 +28,7 @@ public class ProductSerial {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "product_id", nullable = false)
+    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler", "category", "supplier"})
     private Product product;
 
     @Column(name = "serial_number", nullable = false, unique = true, length = 100)

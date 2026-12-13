@@ -199,7 +199,7 @@ export default function LoginScreen({ onLoginSuccess }: Props) {
       </KeyboardAvoidingView>
 
       {/* Modal Cấu hình Server IP */}
-      <Modal visible={isConfigOpen} transparent animationType="fade">
+      <Modal visible={isConfigOpen} transparent animationType="fade" onRequestClose={() => setIsConfigOpen(false)}>
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
             <View style={styles.modalHeader}>

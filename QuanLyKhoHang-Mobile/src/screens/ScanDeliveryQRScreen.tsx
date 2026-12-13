@@ -6,16 +6,16 @@ import {
   TouchableOpacity,
   Modal,
   ScrollView,
-  Alert,
   ActivityIndicator,
-  SafeAreaView,
   Platform,
 } from 'react-native';
-import { CameraView, useCameraPermissions } from 'expo-camera';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import PlatformBarcodeScanner, { usePlatformCameraPermission } from '../components/PlatformBarcodeScanner';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { DeliveryQRPayload, DeliveryQRItem } from '../types';
 import { MOCK_DELIVERY_PAYLOADS } from '../mock/deliverySamples';
 import { receiptApi } from '../api/receiptApi';
+import { showPlatformAlert } from '../utils/platformAlert';
 
 interface Props {
   onBack: () => void;
@@ -23,10 +23,11 @@ interface Props {
 }
 
 export default function ScanDeliveryQRScreen({ onBack, onSuccess }: Props) {
-  const [permission, requestPermission] = useCameraPermissions();
+  const [permission, requestPermission] = usePlatformCameraPermission();
   const [torch, setTorch] = useState<boolean>(false);
   const [scannedPayload, setScannedPayload] = useState<DeliveryQRPayload | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [selectedTicketId, setSelectedTicketId] = useState<string | number>('');
   const [selectedTicketCode, setSelectedTicketCode] = useState<string>('');
   const [pendingTickets, setPendingTickets] = useState<any[]>([]);
   const [stepMode, setStepMode] = useState<'create_step1' | 'fill_step3'>('create_step1');
@@ -40,13 +41,13 @@ export default function ScanDeliveryQRScreen({ onBack, onSuccess }: Props) {
         setScannedPayload(parsed as DeliveryQRPayload);
         loadPendingTickets();
       } else {
-        Alert.alert(
+        showPlatformAlert(
           'Mã QR không đúng định dạng',
           'Mã QR này không chứa danh sách kiện hàng hợp lệ từ Nhà cung cấp.'
         );
       }
     } catch {
-      Alert.alert(
+      showPlatformAlert(
         'Không thể đọc QR',
         'Nội dung quét được không phải là chuỗi JSON kiện hàng hợp lệ.'
       );
@@ -65,7 +66,8 @@ export default function ScanDeliveryQRScreen({ onBack, onSuccess }: Props) {
       const tickets = await receiptApi.getPendingImeiReceipts();
       setPendingTickets(tickets);
       if (tickets.length > 0) {
-        setSelectedTicketCode(tickets[0].code || tickets[0].id);
+        setSelectedTicketId(tickets[0].id);
+        setSelectedTicketCode(tickets[0].code || String(tickets[0].id));
       }
     } catch {
       // Bỏ qua lỗi kết nối nền
@@ -78,7 +80,7 @@ export default function ScanDeliveryQRScreen({ onBack, onSuccess }: Props) {
     setIsSubmitting(true);
     try {
       await receiptApi.createReceiptFromQR(scannedPayload, { autoIncludeSerials: true });
-      Alert.alert(
+      showPlatformAlert(
         'Thành công',
         `Đã tạo phiếu nhập kho từ kiện hàng ${scannedPayload.poCode} của ${scannedPayload.nccName}!`,
         [
@@ -93,7 +95,7 @@ export default function ScanDeliveryQRScreen({ onBack, onSuccess }: Props) {
         ]
       );
     } catch (err: any) {
-      Alert.alert('Lỗi tạo phiếu', err.message || 'Không thể kết nối đến máy chủ kho.');
+      showPlatformAlert('Lỗi tạo phiếu', err.message || 'Không thể kết nối đến máy chủ kho.');
     } finally {
       setIsSubmitting(false);
     }
@@ -102,8 +104,8 @@ export default function ScanDeliveryQRScreen({ onBack, onSuccess }: Props) {
   // Xử lý Bước 3: Nạp danh sách Serial/IMEI vào phiếu nhập đang chờ
   const handleFillSerialsToPendingTicket = async () => {
     if (!scannedPayload) return;
-    if (!selectedTicketCode) {
-      Alert.alert('Chưa chọn phiếu', 'Vui lòng chọn phiếu nhập cần nạp Serial/IMEI.');
+    if (!selectedTicketId) {
+      showPlatformAlert('Chưa chọn phiếu', 'Vui lòng chọn phiếu nhập cần nạp Serial/IMEI.');
       return;
     }
     setIsSubmitting(true);
@@ -115,10 +117,10 @@ export default function ScanDeliveryQRScreen({ onBack, onSuccess }: Props) {
           serials: it.imeis || [],
         }));
 
-      await receiptApi.submitSerialsForReceipt(selectedTicketCode, batches);
-      Alert.alert(
+      await receiptApi.submitSerialsForReceipt(selectedTicketId, batches);
+      showPlatformAlert(
         'Hoàn tất nạp IMEI',
-        `Đã nạp toàn bộ danh sách Serial/IMEI từ kiện hàng vào phiếu ${selectedTicketCode}!`,
+        `Đã nạp toàn bộ danh sách Serial/IMEI từ kiện hàng vào phiếu ${selectedTicketCode || selectedTicketId}!`,
         [
           {
             text: 'OK',
@@ -131,7 +133,7 @@ export default function ScanDeliveryQRScreen({ onBack, onSuccess }: Props) {
         ]
       );
     } catch (err: any) {
-      Alert.alert('Lỗi nạp Serial/IMEI', err.message || 'Lỗi khi gửi dữ liệu lên máy chủ.');
+      showPlatformAlert('Lỗi nạp Serial/IMEI', err.message || 'Lỗi khi gửi dữ liệu lên máy chủ.');
     } finally {
       setIsSubmitting(false);
     }
@@ -172,14 +174,12 @@ export default function ScanDeliveryQRScreen({ onBack, onSuccess }: Props) {
   return (
     <View style={styles.container}>
       {/* Live Camera Scanner */}
-      <CameraView
+      <PlatformBarcodeScanner
         style={StyleSheet.absoluteFill}
-        facing="back"
-        enableTorch={torch}
-        barcodeScannerSettings={{
-          barcodeTypes: ['qr'],
-        }}
-        onBarcodeScanned={scannedPayload ? undefined : handleBarcodeScanned}
+        torch={torch}
+        paused={Boolean(scannedPayload)}
+        barcodeTypes={['qr']}
+        onBarcodeScanned={(e) => handleBarcodeScanned({ type: 'qr', data: e.data })}
       />
 
       {/* Top Overlay Header */}
@@ -202,8 +202,8 @@ export default function ScanDeliveryQRScreen({ onBack, onSuccess }: Props) {
       </SafeAreaView>
 
       {/* Viewfinder Target Box */}
-      <View style={styles.viewfinderContainer}>
-        <View style={styles.viewfinderBox}>
+      <View style={styles.viewfinderContainer} pointerEvents="box-none">
+        <View style={styles.viewfinderBox} pointerEvents="none">
           <View style={[styles.corner, styles.cornerTL]} />
           <View style={[styles.corner, styles.cornerTR]} />
           <View style={[styles.corner, styles.cornerBL]} />
@@ -237,7 +237,7 @@ export default function ScanDeliveryQRScreen({ onBack, onSuccess }: Props) {
 
       {/* ================= MODAL HIỂN THỊ CHI TIẾT KIỆN HÀNG SAU KHI QUÉT ================= */}
       {scannedPayload && (
-        <Modal visible={true} transparent={true} animationType="slide">
+        <Modal visible={true} transparent={true} animationType="slide" onRequestClose={() => setScannedPayload(null)}>
           <View style={styles.modalBackdrop}>
             <View style={styles.modalSheet}>
               {/* Header Modal */}
@@ -333,7 +333,7 @@ export default function ScanDeliveryQRScreen({ onBack, onSuccess }: Props) {
                       </View>
                     ) : (
                       pendingTickets.map((ticket: any) => {
-                        const isSelected = selectedTicketCode === (ticket.code || ticket.id);
+                        const isSelected = String(selectedTicketId) === String(ticket.id);
                         return (
                           <TouchableOpacity
                             key={ticket.id}
@@ -341,7 +341,10 @@ export default function ScanDeliveryQRScreen({ onBack, onSuccess }: Props) {
                               styles.ticketOption,
                               isSelected && styles.ticketOptionSelected,
                             ]}
-                            onPress={() => setSelectedTicketCode(ticket.code || ticket.id)}
+                            onPress={() => {
+                              setSelectedTicketId(ticket.id);
+                              setSelectedTicketCode(ticket.code || String(ticket.id));
+                            }}
                           >
                             <Ionicons
                               name={isSelected ? 'radio-button-on' : 'radio-button-off'}

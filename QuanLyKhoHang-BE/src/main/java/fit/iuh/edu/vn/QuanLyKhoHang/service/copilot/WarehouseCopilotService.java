@@ -496,7 +496,7 @@ public class WarehouseCopilotService {
                 thirtyDaysAgo,
                 now);
 
-        int totalOutbound = (sum30Days != null && sum30Days > 0) ? sum30Days : 0;
+        int totalOutbound = (sum30Days != null) ? Math.abs(sum30Days) : 0;
         // Nếu sản phẩm mới chưa có nhiều giao dịch, ước tính tối thiểu theo thị trường
         double avgDailySales = totalOutbound > 0 ? (double) totalOutbound / 30.0 : 5.0;
         int daysUntilStockout = (int) Math.max(1, Math.round(currentStock / avgDailySales));
@@ -544,7 +544,7 @@ public class WarehouseCopilotService {
 
         String spokenText = String.format(
                 "Trong 30 ngày qua, trung bình mỗi ngày xuất %.0f %s. Với lượng tồn còn %d, kho sẽ hết hàng trong %d ngày tới. Đề xuất nhập thêm tối thiểu %d chiếc từ nhà cung cấp %s.",
-                avgDailySales, targetProduct.getProductName(), currentStock, daysUntilStockout, suggestedOrderQty,
+                avgDailySales, targetProduct.getUnit(), currentStock, daysUntilStockout, suggestedOrderQty,
                 supplierName);
 
         Map<String, Object> data = Map.of(

@@ -78,6 +78,8 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
            "p.stock > 0)")
     boolean hasTransactions(@Param("productId") Long productId);
 
+    boolean existsBySupplierId(Long supplierId);
+
     /**
      * Lấy toàn bộ ID sản phẩm đã có phát sinh giao dịch để tránh N+1 query khi hiển thị danh sách
      */

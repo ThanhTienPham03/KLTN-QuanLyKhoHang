@@ -169,12 +169,12 @@ export default function ApprovalsPage({ approvals = [], onApproval, isManager = 
                         >
                           {isImport ? (
                             <>
-                              <ArrowUpRight className="w-3.5 h-3.5" />
+                              <ArrowDownRight className="w-3.5 h-3.5" />
                               <span>Nhập kho</span>
                             </>
                           ) : (
                             <>
-                              <ArrowDownRight className="w-3.5 h-3.5" />
+                              <ArrowUpRight className="w-3.5 h-3.5" />
                               <span>Xuất kho</span>
                             </>
                           )}
@@ -239,6 +239,12 @@ export default function ApprovalsPage({ approvals = [], onApproval, isManager = 
                               <span>Chờ nạp IMEI</span>
                             </>
                           )}
+                          {item.status === 'Chờ duyệt IMEI' && (
+                            <>
+                              <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse" />
+                              <span>Chờ duyệt IMEI</span>
+                            </>
+                          )}
                           {(item.status === 'Đã nhập kho' || item.status === 'Đã duyệt' || item.status === 'Đã xuất kho' || item.rawStatus === 'DA_DUYET') && (
                             <>
                               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
@@ -287,7 +293,7 @@ export default function ApprovalsPage({ approvals = [], onApproval, isManager = 
                                 onClick={() => handleAction(item.id, 'Từ chối')}
                                 disabled={isMonthLocked || isProcessing}
                                 title={isMonthLocked ? 'Mở khóa sổ tháng để từ chối' : 'Từ chối phiếu'}
-                                className="w-8 h-8 rounded-xl flex items-center justify-center bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 hover:border-rose-600 transition-all cursor-pointer shadow-xs active:scale-95 disabled:opacity-50"
+                                className="w-8 h-8 rounded-xl flex items-center justify-center bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 hover:border-rose-600 transition-all cursor-pointer shadow-sm active:scale-95 disabled:opacity-50"
                               >
                                 <X className="w-4 h-4 stroke-[2.5]" />
                               </button>
@@ -298,9 +304,11 @@ export default function ApprovalsPage({ approvals = [], onApproval, isManager = 
                             </span>
                           ) : (
                             <span className="text-xs text-slate-400 font-medium italic">
-                              {item.status === 'Đã xuất kho' || item.type === 'Xuất kho'
+                              {item.status === 'Từ chối' || item.rawStatus === 'TU_CHOI'
+                                ? '✕ Đã đóng phiếu'
+                                : item.status === 'Đã xuất kho' || (item.rawStatus === 'DA_DUYET' && item.type === 'Xuất kho')
                                 ? '✓ Đã xuất kho'
-                                : item.status === 'Đã nhập kho' || item.status === 'Đã duyệt'
+                                : item.status === 'Đã nhập kho' || item.status === 'Đã duyệt' || item.rawStatus === 'DA_DUYET'
                                 ? '✓ Đã nhập kho'
                                 : '✕ Đã đóng phiếu'}
                             </span>
@@ -351,7 +359,7 @@ export default function ApprovalsPage({ approvals = [], onApproval, isManager = 
                                     <div className="flex flex-wrap items-center gap-1.5">
                                       <span className="text-slate-500 text-[11px]">Mã Serial/IMEI:</span>
                                       {(it.imeis || it.imeiSerials).map((code: string) => (
-                                        <span key={code} className="font-mono text-[11px] font-bold bg-white text-blue-700 border border-blue-200 px-2 py-0.5 rounded shadow-2xs">
+                                        <span key={code} className="font-mono text-[11px] font-bold bg-white text-blue-700 border border-blue-200 px-2 py-0.5 rounded shadow-sm">
                                           {code}
                                         </span>
                                       ))}

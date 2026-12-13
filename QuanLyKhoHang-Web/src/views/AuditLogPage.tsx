@@ -287,7 +287,7 @@ export default function AuditLogPage({ auditLogs, showAlert }: AuditLogPageProps
               return (
                 <div
                   key={log.id}
-                  className={`border-l-4 ${badge.borderColor} bg-slate-50/50 hover:bg-slate-50 border border-slate-100 pl-4 pr-4 py-3 rounded-xl transition-all shadow-xs`}
+                  className={`border-l-4 ${badge.borderColor} bg-slate-50/50 hover:bg-slate-50 border border-slate-100 pl-4 pr-4 py-3 rounded-xl transition-all shadow-sm`}
                 >
                   {/* Dòng 1: Header (Người thao tác, loại hành động, thời gian) */}
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">

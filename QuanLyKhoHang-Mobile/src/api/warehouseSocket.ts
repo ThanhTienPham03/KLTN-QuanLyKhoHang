@@ -18,6 +18,7 @@ interface Options {
   token: string;
   onEvent: (event: WarehouseEventPayload) => void;
   onStatusChange?: (status: WebSocketStatus) => void;
+  onReconnectGiveUp?: () => void;
 }
 
 export function createMobileWarehouseSocketClient(options: Options) {
@@ -106,6 +107,9 @@ export function createMobileWarehouseSocketClient(options: Options) {
       if (closedByClient) {
         setStatus('disconnected');
       } else {
+        if (reconnectAttempts >= 2) {
+          options.onReconnectGiveUp?.();
+        }
         setStatus('connecting');
         scheduleReconnect();
       }

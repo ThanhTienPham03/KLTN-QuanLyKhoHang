@@ -180,7 +180,6 @@ export function useProductHandlers({ showAlert }: UseProductHandlersProps) {
             canDelete: true,
           }, ...prev]);
         }
-        showAlert(`Đã thêm sản phẩm mới: ${cleanSku} - ${cleanName}`);
       } else {
         // Cập nhật
         const currentProd = products.find(p => (p.sku || p.productCode) === editingProductSku);
@@ -228,7 +227,6 @@ export function useProductHandlers({ showAlert }: UseProductHandlersProps) {
               : p
           )
         );
-        showAlert(`Đã cập nhật sản phẩm: ${editingProductSku} - ${cleanName}`);
       }
       setIsProductModalOpen(false);
       setEditingProductSku(null);
@@ -292,7 +290,6 @@ export function useProductHandlers({ showAlert }: UseProductHandlersProps) {
           (p.sku || p.productCode) === sku ? { ...p, status: nextDisplayStatus, rawStatus: nextDbStatus } : p
         )
       );
-      showAlert(`${label}: ${sku}`);
     } catch (err: any) {
       showAlert(`Lỗi đổi trạng thái sản phẩm: ${err?.message || 'Có lỗi xảy ra'}`);
     }
@@ -322,7 +319,6 @@ export function useProductHandlers({ showAlert }: UseProductHandlersProps) {
       setProducts(prev =>
         prev.filter(p => String(p.id) !== String(prod.id) && (p.sku || p.productCode) !== pSku)
       );
-      showAlert(`Đã xóa hoàn toàn sản phẩm khỏi CSDL: ${pSku} - ${pName}`);
       setDeleteConfirmModal({
         isOpen: false,
         product: null,
@@ -350,7 +346,6 @@ export function useProductHandlers({ showAlert }: UseProductHandlersProps) {
           (p.sku || p.productCode) === pSku ? { ...p, status: 'stopped', rawStatus: 'NGUNG_BAN' } : p
         )
       );
-      showAlert(`Đã ngừng bán sản phẩm: ${pSku}`);
       setDeleteConfirmModal({
         isOpen: false,
         product: null,

@@ -40,8 +40,21 @@ export default function InventoryPage({
   const [stockStatusFilter, setStockStatusFilter] = useState<string>('ALL'); // ALL | OUT_OF_STOCK | LOW_STOCK | IN_STOCK
   const [sortBy, setSortBy] = useState<string>('STOCK_DESC'); // STOCK_DESC | STOCK_ASC | NAME_ASC
   const [isExportModalOpen, setIsExportModalOpen] = useState<boolean>(false);
-  const { devices: appDevices, setDevices } = useApp();
+  const { devices: appDevices, categories: appCategories = [], setDevices } = useApp();
   const activeDevices = devices && devices.length > 0 ? devices : appDevices;
+
+  const categoryOptions = useMemo(() => {
+    const set = new Set<string>();
+    appCategories.forEach((c: any) => {
+      const name = c?.categoryName || c?.name;
+      if (name) set.add(name);
+    });
+    products.forEach((p) => {
+      const name = p.category || p.categoryName;
+      if (name) set.add(name);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'vi'));
+  }, [appCategories, products]);
 
   // State cho Modal xem danh sách IMEI/Serial của 1 sản phẩm
   const [selectedProductForImei, setSelectedProductForImei] = useState<any>(null);
@@ -105,7 +118,7 @@ export default function InventoryPage({
         if (sortBy === 'NAME_ASC') return (a.name || a.productName || '').localeCompare(b.name || b.productName || '');
         return 0;
       });
-  }, [products, devices, searchTerm, categoryFilter, stockStatusFilter, sortBy]);
+  }, [products, activeDevices, searchTerm, categoryFilter, stockStatusFilter, sortBy]);
 
   // Các chỉ số KPI tổng hợp
   const totalStock = useMemo(() => {
@@ -118,7 +131,10 @@ export default function InventoryPage({
     return products.filter((p) => (Number(p.stock || p.currentStock) || 0) <= 10).length;
   }, [products]);
 
-  const totalImeisRegistered = devices.length;
+  const totalImeisRegistered = useMemo(
+    () => activeDevices.filter((d) => (d.status || 'Trong kho') === 'Trong kho').length,
+    [activeDevices]
+  );
 
   // Xuất file CSV (tương thích Excel tiếng Việt UTF-8 BOM)
   const handleExportCSV = () => {
@@ -181,7 +197,7 @@ export default function InventoryPage({
       {/* Header Chuyên Nghiệp Dành Cho Báo Cáo Tồn Kho */}
       <div className="bg-white p-5 md:p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div className="flex items-center space-x-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-600 flex items-center justify-center shadow-xs shrink-0">
+          <div className="w-12 h-12 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-600 flex items-center justify-center shadow-sm shrink-0">
             <Boxes className="w-6 h-6" />
           </div>
           <div>
@@ -245,11 +261,11 @@ export default function InventoryPage({
           className="border border-slate-200 rounded-xl px-3 py-2.5 text-xs bg-slate-50 text-slate-700 font-semibold outline-none focus:bg-white focus:border-indigo-500 cursor-pointer"
         >
           <option value="ALL">Tất cả danh mục</option>
-          <option value="Smartphone">Smartphone</option>
-          <option value="Laptop / MacBook">Laptop / MacBook</option>
-          <option value="Ổ cứng (SSD / HDD)">Ổ cứng (SSD / HDD)</option>
-          <option value="Card màn hình (VGA)">Card VGA (GPU)</option>
-          <option value="Thiết bị khác (Smartwatch, Router...)">Thiết bị khác</option>
+          {categoryOptions.map((catName) => (
+            <option key={catName} value={catName}>
+              {catName}
+            </option>
+          ))}
         </select>
 
         {/* Lọc trạng thái tồn */}
@@ -431,7 +447,7 @@ export default function InventoryPage({
 
       {/* MODAL: XEM DANH SÁCH MÃ IMEI/SERIAL CỦA MẶT HÀNG */}
       {selectedProductForImei && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-2xl w-full shadow-2xl border border-slate-200 p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150 max-h-[85vh] flex flex-col">
             <div className="flex justify-between items-start border-b border-slate-100 pb-3">
               <div className="flex items-center space-x-3">

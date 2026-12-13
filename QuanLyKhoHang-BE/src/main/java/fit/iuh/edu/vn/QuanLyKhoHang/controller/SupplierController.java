@@ -37,18 +37,18 @@ public class SupplierController {
         return ResponseEntity.ok(ApiResponse.ok(supplierService.getSupplierById(id)));
     }
 
-    @Operation(summary = "Thêm mới đối tác nhà cung cấp")
+    @Operation(summary = "Thêm mới đối tác nhà cung cấp (Quản lý kho)")
     @PostMapping
-    @PreAuthorize("hasAnyRole('QUAN_LY_KHO', 'NHAN_VIEN_KHO')")
+    @PreAuthorize("hasRole('QUAN_LY_KHO')")
     public ResponseEntity<ApiResponse<SupplierDTO>> createSupplier(@Valid @RequestBody SupplierDTO dto) {
         SupplierDTO created = supplierService.createSupplier(dto);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok("Tạo nhà cung cấp thành công", created));
     }
 
-    @Operation(summary = "Cập nhật thông tin nhà cung cấp")
+    @Operation(summary = "Cập nhật thông tin nhà cung cấp (Quản lý kho)")
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('QUAN_LY_KHO', 'NHAN_VIEN_KHO')")
+    @PreAuthorize("hasRole('QUAN_LY_KHO')")
     public ResponseEntity<ApiResponse<SupplierDTO>> updateSupplier(
             @PathVariable Long id,
             @Valid @RequestBody SupplierDTO dto) {

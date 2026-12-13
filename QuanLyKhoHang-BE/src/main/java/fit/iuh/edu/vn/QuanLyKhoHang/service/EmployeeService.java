@@ -56,8 +56,15 @@ public class EmployeeService {
             throw new BadRequestException("Email '" + rawEmail + "' đã tồn tại trong hệ thống! Không thể tạo tài khoản.");
         }
 
-        String rawPassword = (req.getPassword() != null && !req.getPassword().trim().isEmpty())
-                ? req.getPassword() : "123456";
+        String rawPassword;
+        if (req.getPassword() != null && !req.getPassword().trim().isEmpty()) {
+            if (req.getPassword().trim().length() < 6) {
+                throw new BadRequestException("Mật khẩu phải có ít nhất 6 ký tự!");
+            }
+            rawPassword = req.getPassword().trim();
+        } else {
+            rawPassword = "123456";
+        }
 
         Employee employee = Employee.builder()
                 .employeeCode(code)
@@ -131,13 +138,22 @@ public class EmployeeService {
 
     @Transactional
     public void toggleStatus(Long id) {
+        toggleStatus(id, null);
+    }
+
+    @Transactional
+    public void toggleStatus(Long id, Employee currentUser) {
         Employee employee = employeeRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy nhân viên với ID: " + id));
+        if (currentUser != null && currentUser.getId() != null && currentUser.getId().equals(id)) {
+            throw new BadRequestException("Bạn không thể tự khóa tài khoản của chính mình!");
+        }
         employee.setActive(!employee.isActive());
         employeeRepository.save(employee);
         eventPublisher.publish("STAFF_CHANGED", "STAFF", employee.getId(), employee.getEmployeeCode(),
                 employee.isActive() ? "ACTIVE" : "INACTIVE",
-                "Tài khoản " + employee.getFullName() + (employee.isActive() ? " đã được kích hoạt" : " đã bị khóa"));
+                "Tài khoản " + employee.getFullName() + (employee.isActive() ? " đã được kích hoạt" : " đã bị khóa"),
+                currentUser);
     }
 
     @Transactional

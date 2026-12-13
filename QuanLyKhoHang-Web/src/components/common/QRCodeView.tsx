@@ -77,7 +77,7 @@ export default function QRCodeView({
       {subtitle && <p className="text-xs text-slate-500 text-center mt-0.5 mb-3">{subtitle}</p>}
 
       {/* QR Image chuẩn quốc tế */}
-      <div className="p-3 bg-white border border-slate-200 rounded-xl shadow-xs flex items-center justify-center">
+      <div className="p-3 bg-white border border-slate-200 rounded-xl shadow-sm flex items-center justify-center">
         {dataUrl ? (
           <img
             src={dataUrl}

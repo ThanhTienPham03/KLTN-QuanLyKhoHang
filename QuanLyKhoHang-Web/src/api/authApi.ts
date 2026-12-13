@@ -1,13 +1,17 @@
-import { api } from './client';
+import { api, RequestOptions } from './client';
 import { AuthResponse, User } from '../types';
 
 export const authApi = {
-  login: async (username: string, password: string): Promise<AuthResponse> => {
-    return api.post<AuthResponse>('/auth/login', { username, password });
+  login: async (username: string, password: string, rememberMe = true): Promise<AuthResponse> => {
+    return api.post<AuthResponse>('/auth/login', { username, password, rememberMe }, { skipAuthEvent: true });
   },
 
-  getMe: async (): Promise<User> => {
-    return api.get<User>('/auth/me');
+  logout: async (): Promise<void> => {
+    await api.post<void>('/auth/logout', undefined, { skipAuthEvent: true });
+  },
+
+  getMe: async (options?: RequestOptions): Promise<User> => {
+    return api.get<User>('/auth/me', options);
   },
 
   register: async (data: {

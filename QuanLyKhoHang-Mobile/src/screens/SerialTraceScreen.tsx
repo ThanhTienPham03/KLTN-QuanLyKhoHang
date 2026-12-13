@@ -13,7 +13,10 @@ import {
   RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { CameraView, useCameraPermissions } from 'expo-camera';
+import PlatformBarcodeScanner, {
+  usePlatformCameraPermission,
+  useSystemBarcodeListener,
+} from '../components/PlatformBarcodeScanner';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { receiptApi } from '../api/receiptApi';
 import { WarehouseEventPayload } from '../api/warehouseSocket';
@@ -38,19 +41,23 @@ export default function SerialTraceScreen({ onBack, initialSerial = '', lastEven
   // Danh sách Serial/IMEI từ hệ thống để chọn trực tiếp không cần quét
   const [allSerials, setAllSerials] = useState<ImeiListItem[]>([]);
   const [listLoading, setListLoading] = useState<boolean>(true);
+  const [listError, setListError] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
 
   // Camera Scanner Modal (tùy chọn)
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [torch, setTorch] = useState(false);
-  const [permission, requestPermission] = useCameraPermissions();
+  const [permission, requestPermission] = usePlatformCameraPermission();
   const scanLockRef = useRef(false);
 
   const loadAllSerials = useCallback(async () => {
+    setListError(null);
     try {
       const list = await receiptApi.getAllImeis();
       setAllSerials(list);
+    } catch (err: any) {
+      setListError(err?.message || 'Không thể tải danh sách Serial/IMEI từ máy chủ.');
     } finally {
       setListLoading(false);
     }
@@ -147,26 +154,11 @@ export default function SerialTraceScreen({ onBack, initialSerial = '', lastEven
     }
   }, [initialSerial]);
 
-  useEffect(() => {
-    let sub: any;
-    try {
-      if (CameraView.isModernBarcodeScannerAvailable) {
-        sub = CameraView.onModernBarcodeScanned(async (event: any) => {
-          try {
-            await CameraView.dismissScanner();
-          } catch {}
-          if (event?.data && isScannerOpen && !scanLockRef.current) {
-            handleScannedBarcode(event.data);
-          }
-        });
-      }
-    } catch {}
-    return () => {
-      try {
-        sub?.remove?.();
-      } catch {}
-    };
-  }, [isScannerOpen]);
+  useSystemBarcodeListener(isScannerOpen, (event) => {
+    if (isScannerOpen && !scanLockRef.current) {
+      handleScannedBarcode(event.data);
+    }
+  });
 
   const handleOpenScanner = async () => {
     scanLockRef.current = false;
@@ -357,6 +349,23 @@ export default function SerialTraceScreen({ onBack, initialSerial = '', lastEven
                 <ActivityIndicator size="small" color="#2563eb" />
                 <Text style={styles.stateDesc}>Đang tải danh sách thiết bị từ kho...</Text>
               </View>
+            ) : listError ? (
+              <View style={styles.errorBox}>
+                <Ionicons name="alert-circle" size={22} color="#e11d48" />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.errorTitle}>Không thể tải danh sách Serial/IMEI</Text>
+                  <Text style={styles.errorMsg}>{listError}</Text>
+                  <TouchableOpacity
+                    style={{ marginTop: 8, alignSelf: 'flex-start', backgroundColor: '#2563eb', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 }}
+                    onPress={() => {
+                      setListLoading(true);
+                      void loadAllSerials();
+                    }}
+                  >
+                    <Text style={{ color: '#fff', fontSize: 12, fontWeight: '700' }}>Thử lại</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
             ) : filteredSerials.length === 0 ? (
               <View style={styles.emptyBox}>
                 <View style={styles.emptyIconCircle}>
@@ -451,25 +460,22 @@ export default function SerialTraceScreen({ onBack, initialSerial = '', lastEven
       </ScrollView>
 
       {/* Embedded Barcode / QR Camera Modal */}
-      <Modal visible={isScannerOpen} animationType="slide">
+      <Modal visible={isScannerOpen} animationType="slide" onRequestClose={() => setIsScannerOpen(false)}>
         <SafeAreaView style={styles.scannerSafe}>
-          <CameraView
+          <PlatformBarcodeScanner
             style={StyleSheet.absoluteFill}
-            facing="back"
-            enableTorch={torch}
-            barcodeScannerSettings={{
-              barcodeTypes: [
-                'code128',
-                'code39',
-                'code93',
-                'ean13',
-                'ean8',
-                'upc_a',
-                'upc_e',
-                'qr',
-                'datamatrix',
-              ],
-            }}
+            torch={torch}
+            barcodeTypes={[
+              'code128',
+              'code39',
+              'code93',
+              'ean13',
+              'ean8',
+              'upc_a',
+              'upc_e',
+              'qr',
+              'datamatrix',
+            ]}
             onBarcodeScanned={(e) => handleScannedBarcode(e.data)}
           />
 
@@ -490,8 +496,8 @@ export default function SerialTraceScreen({ onBack, initialSerial = '', lastEven
               </TouchableOpacity>
             </View>
 
-            <View style={styles.scannerAimArea}>
-              <View style={styles.aimFrame}>
+            <View style={styles.scannerAimArea} pointerEvents="box-none">
+              <View style={styles.aimFrame} pointerEvents="none">
                 <View style={styles.aimLine} />
               </View>
               <Text style={styles.aimHint}>

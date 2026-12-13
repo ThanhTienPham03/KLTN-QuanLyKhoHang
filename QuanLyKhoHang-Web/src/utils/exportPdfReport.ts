@@ -8,8 +8,12 @@ export interface NxtPdfReportRow {
   name: string;
   category: string;
   beginningStock: number;
+  openingValue?: number;
   importedQty: number;
+  receivedValue?: number;
   exportedQty: number;
+  issuedUnitCost: number;
+  issuedValue: number;
   endingStock: number;
   unitPrice: number;
   totalValue: number;
@@ -19,9 +23,13 @@ export interface NxtPdfReportInput {
   month: number;
   year: number;
   isPeriodLocked: boolean;
+  valuationMethodLabel?: string;
   totalBeginningStock: number;
+  totalOpeningValue?: number;
   totalImported: number;
+  totalReceivedValue?: number;
   totalExported: number;
+  totalIssuedValue: number;
   totalEndingStock: number;
   totalValuation: number;
   ticketsCount: number;
@@ -82,7 +90,7 @@ export async function exportNxtReportPdf(input: NxtPdfReportInput): Promise<stri
 
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
-  const marginX = 12;
+  const marginX = 10;
 
   // Header
   doc.setFont('DejaVuSans', 'bold');
@@ -98,8 +106,9 @@ export async function exportNxtReportPdf(input: NxtPdfReportInput): Promise<stri
   doc.setFontSize(8.5);
   doc.setTextColor(71, 85, 105);
   const statusText = input.isPeriodLocked ? 'ĐÃ KHÓA SỔ KẾ TOÁN' : 'KỲ ĐANG MỞ';
+  const methodLabel = input.valuationMethodLabel || 'Bình quân gia quyền cuối kỳ';
   doc.text(
-    `Trạng thái: ${statusText}   |   Phiếu đã duyệt: ${input.ticketsCount} (${input.importTicketsCount} nhập, ${input.exportTicketsCount} xuất)`,
+    `Trạng thái: ${statusText}   |   Giá xuất: ${methodLabel}   |   Phiếu đã duyệt: ${input.ticketsCount} (${input.importTicketsCount} nhập, ${input.exportTicketsCount} xuất)`,
     marginX,
     24.5
   );
@@ -116,12 +125,13 @@ export async function exportNxtReportPdf(input: NxtPdfReportInput): Promise<stri
   const boxGap = 4;
   const boxWidth = (pageWidth - marginX * 2 - boxGap * 3) / 4;
   const boxY = 30.5;
-  const boxH = 15;
+  const boxH = 17;
 
   const summaryBoxes = [
     {
       label: `TỒN ĐẦU KỲ (01/${input.month < 10 ? `0${input.month}` : input.month})`,
       value: `${input.totalBeginningStock} máy`,
+      subValue: input.totalOpeningValue != null ? formatVnd(input.totalOpeningValue) : '',
       bg: [248, 250, 252] as [number, number, number],
       border: [203, 213, 225] as [number, number, number],
       color: [30, 41, 59] as [number, number, number],
@@ -129,20 +139,23 @@ export async function exportNxtReportPdf(input: NxtPdfReportInput): Promise<stri
     {
       label: `TỔNG NHẬP (THÁNG ${input.month})`,
       value: `+${input.totalImported} máy`,
+      subValue: input.totalReceivedValue != null ? formatVnd(input.totalReceivedValue) : '',
       bg: [236, 253, 245] as [number, number, number],
       border: [167, 243, 208] as [number, number, number],
       color: [4, 120, 87] as [number, number, number],
     },
     {
-      label: `TỔNG XUẤT (THÁNG ${input.month})`,
+      label: `TỔNG XUẤT & GIÁ VỐN (T${input.month})`,
       value: `-${input.totalExported} máy`,
+      subValue: formatVnd(input.totalIssuedValue),
       bg: [255, 251, 235] as [number, number, number],
       border: [253, 230, 138] as [number, number, number],
       color: [180, 83, 9] as [number, number, number],
     },
     {
       label: `TỒN CUỐI (CUỐI T${input.month})`,
-      value: `${input.totalEndingStock} máy (${formatVnd(input.totalValuation)})`,
+      value: `${input.totalEndingStock} máy`,
+      subValue: formatVnd(input.totalValuation),
       bg: [239, 246, 255] as [number, number, number],
       border: [191, 219, 254] as [number, number, number],
       color: [29, 78, 216] as [number, number, number],
@@ -157,13 +170,19 @@ export async function exportNxtReportPdf(input: NxtPdfReportInput): Promise<stri
     doc.roundedRect(x, boxY, boxWidth, boxH, 2, 2, 'FD');
 
     doc.setFont('DejaVuSans', 'bold');
-    doc.setFontSize(7);
+    doc.setFontSize(6.8);
     doc.setTextColor(100, 116, 139);
-    doc.text(box.label, x + 3, boxY + 5);
+    doc.text(box.label, x + 3, boxY + 4.8);
 
-    doc.setFontSize(10);
+    doc.setFontSize(9.5);
     doc.setTextColor(...box.color);
-    doc.text(box.value, x + 3, boxY + 11.5);
+    doc.text(box.value, x + 3, boxY + 10.2);
+
+    if (box.subValue) {
+      doc.setFont('DejaVuSans', 'normal');
+      doc.setFontSize(7.5);
+      doc.text(box.subValue, x + 3, boxY + 14.8);
+    }
   });
 
   // Table
@@ -175,8 +194,8 @@ export async function exportNxtReportPdf(input: NxtPdfReportInput): Promise<stri
     String(r.beginningStock),
     r.importedQty > 0 ? `+${r.importedQty}` : '0',
     r.exportedQty > 0 ? `-${r.exportedQty}` : '0',
+    `${formatVnd(r.issuedUnitCost || r.unitPrice)}\nTổng: ${formatVnd(r.issuedValue)}`,
     String(r.endingStock),
-    formatVnd(r.unitPrice),
     formatVnd(r.totalValue),
   ]);
 
@@ -186,8 +205,8 @@ export async function exportNxtReportPdf(input: NxtPdfReportInput): Promise<stri
     styles: {
       font: 'DejaVuSans',
       fontStyle: 'normal',
-      fontSize: 8,
-      cellPadding: 2.4,
+      fontSize: 7.5,
+      cellPadding: 2,
       textColor: [30, 41, 59],
       lineColor: [203, 213, 225],
       lineWidth: 0.2,
@@ -195,7 +214,7 @@ export async function exportNxtReportPdf(input: NxtPdfReportInput): Promise<stri
     headStyles: {
       font: 'DejaVuSans',
       fontStyle: 'bold',
-      fontSize: 8,
+      fontSize: 7.5,
       fillColor: [30, 58, 138],
       textColor: [255, 255, 255],
       halign: 'center',
@@ -204,7 +223,7 @@ export async function exportNxtReportPdf(input: NxtPdfReportInput): Promise<stri
     footStyles: {
       font: 'DejaVuSans',
       fontStyle: 'bold',
-      fontSize: 8.5,
+      fontSize: 7.8,
       fillColor: [241, 245, 249],
       textColor: [15, 23, 42],
     },
@@ -213,14 +232,14 @@ export async function exportNxtReportPdf(input: NxtPdfReportInput): Promise<stri
     },
     columnStyles: {
       0: { halign: 'center', cellWidth: 10 },
-      1: { halign: 'left', cellWidth: 28 },
+      1: { halign: 'left', cellWidth: 25 },
       2: { halign: 'left', cellWidth: 'auto' },
-      3: { halign: 'left', cellWidth: 34 },
-      4: { halign: 'center', cellWidth: 18 },
-      5: { halign: 'center', cellWidth: 18, textColor: [4, 120, 87] },
-      6: { halign: 'center', cellWidth: 18, textColor: [180, 83, 9] },
-      7: { halign: 'center', cellWidth: 18, textColor: [29, 78, 216], fontStyle: 'bold' },
-      8: { halign: 'right', cellWidth: 28 },
+      3: { halign: 'left', cellWidth: 28 },
+      4: { halign: 'center', cellWidth: 17 },
+      5: { halign: 'center', cellWidth: 16, textColor: [4, 120, 87] },
+      6: { halign: 'center', cellWidth: 16, textColor: [180, 83, 9] },
+      7: { halign: 'right', cellWidth: 38, textColor: [180, 83, 9], fontStyle: 'bold' },
+      8: { halign: 'center', cellWidth: 17, textColor: [29, 78, 216], fontStyle: 'bold' },
       9: { halign: 'right', cellWidth: 32, fontStyle: 'bold' },
     },
     head: [
@@ -232,9 +251,9 @@ export async function exportNxtReportPdf(input: NxtPdfReportInput): Promise<stri
         `Tồn đầu (T${input.month})`,
         'Nhập',
         'Xuất',
+        'Giá trị xuất Bình quân',
         `Tồn cuối (T${input.month})`,
-        'Đơn giá',
-        'Giá trị tồn',
+        'GT tồn cuối',
       ],
     ],
     body: tableRows,
@@ -244,8 +263,8 @@ export async function exportNxtReportPdf(input: NxtPdfReportInput): Promise<stri
         { content: String(input.totalBeginningStock), styles: { halign: 'center' } },
         { content: `+${input.totalImported}`, styles: { halign: 'center', textColor: [4, 120, 87] } },
         { content: `-${input.totalExported}`, styles: { halign: 'center', textColor: [180, 83, 9] } },
+        { content: formatVnd(input.totalIssuedValue), styles: { halign: 'right', textColor: [180, 83, 9] } },
         { content: String(input.totalEndingStock), styles: { halign: 'center', textColor: [29, 78, 216] } },
-        { content: '', styles: { halign: 'right' } },
         { content: formatVnd(input.totalValuation), styles: { halign: 'right', textColor: [29, 78, 216] } },
       ],
     ],

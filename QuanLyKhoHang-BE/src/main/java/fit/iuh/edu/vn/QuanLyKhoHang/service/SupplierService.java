@@ -4,6 +4,8 @@ import fit.iuh.edu.vn.QuanLyKhoHang.dto.supplier.SupplierDTO;
 import fit.iuh.edu.vn.QuanLyKhoHang.entity.Supplier;
 import fit.iuh.edu.vn.QuanLyKhoHang.exception.BadRequestException;
 import fit.iuh.edu.vn.QuanLyKhoHang.exception.ResourceNotFoundException;
+import fit.iuh.edu.vn.QuanLyKhoHang.repository.GoodsReceiptRepository;
+import fit.iuh.edu.vn.QuanLyKhoHang.repository.ProductRepository;
 import fit.iuh.edu.vn.QuanLyKhoHang.repository.SupplierRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,15 +18,23 @@ import java.util.stream.Collectors;
 public class SupplierService {
 
     private final SupplierRepository supplierRepository;
+    private final GoodsReceiptRepository goodsReceiptRepository;
+    private final ProductRepository productRepository;
     private final WarehouseEventPublisher eventPublisher;
 
-    public SupplierService(SupplierRepository supplierRepository, WarehouseEventPublisher eventPublisher) {
+    public SupplierService(SupplierRepository supplierRepository,
+                           GoodsReceiptRepository goodsReceiptRepository,
+                           ProductRepository productRepository,
+                           WarehouseEventPublisher eventPublisher) {
         this.supplierRepository = supplierRepository;
+        this.goodsReceiptRepository = goodsReceiptRepository;
+        this.productRepository = productRepository;
         this.eventPublisher = eventPublisher;
     }
 
     public List<SupplierDTO> getAllSuppliers(Boolean activeOnly) {
-        List<Supplier> suppliers = (activeOnly != null && activeOnly)
+        // Mặc định chỉ trả về nhà cung cấp đang hoạt động để NCC đã xóa/ngừng hợp tác không còn hiện ở danh sách
+        List<Supplier> suppliers = (activeOnly == null || activeOnly)
                 ? supplierRepository.findByActiveTrue()
                 : supplierRepository.findAll();
         return suppliers.stream().map(this::mapToDTO).collect(Collectors.toList());
@@ -98,21 +108,36 @@ public class SupplierService {
     public void deleteSupplier(Long id) {
         Supplier supplier = supplierRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy nhà cung cấp với ID: " + id));
-        supplier.setActive(false);
-        supplierRepository.save(supplier);
+        String supplierCode = supplier.getSupplierCode();
+        String supplierName = supplier.getSupplierName();
+
+        boolean isReferenced = goodsReceiptRepository.existsBySupplierId(id)
+                || productRepository.existsBySupplierId(id);
+        if (isReferenced) {
+            supplier.setActive(false);
+            supplierRepository.save(supplier);
+        } else {
+            supplierRepository.delete(supplier);
+        }
+
         eventPublisher.publish(
                 "SUPPLIER_CHANGED",
                 "SUPPLIER",
-                supplier.getId(),
-                supplier.getSupplierCode(),
+                id,
+                supplierCode,
                 "DELETED",
-                "Nhà cung cấp " + supplier.getSupplierName() + " đã ngừng hợp tác"
+                "Nhà cung cấp " + supplierName + " đã bị xóa"
         );
     }
 
     private String generateSupplierCode() {
         long count = supplierRepository.count() + 1;
-        return String.format("NCC-%03d", count);
+        String candidate = String.format("NCC-%03d", count);
+        while (supplierRepository.existsBySupplierCode(candidate)) {
+            count++;
+            candidate = String.format("NCC-%03d", count);
+        }
+        return candidate;
     }
 
     private SupplierDTO mapToDTO(Supplier s) {

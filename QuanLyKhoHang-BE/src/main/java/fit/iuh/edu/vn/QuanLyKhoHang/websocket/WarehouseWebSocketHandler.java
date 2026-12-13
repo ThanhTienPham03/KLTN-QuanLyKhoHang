@@ -62,9 +62,14 @@ public class WarehouseWebSocketHandler extends TextWebSocketHandler {
         }
         try {
             String json = objectMapper.writeValueAsString(event);
+            boolean managerOnly = event != null && ("STAFF_CHANGED".equals(event.getEventType())
+                    || "AUDIT_LOG_UPDATED".equals(event.getEventType()));
             for (WebSocketSession session : sessions) {
                 if (!session.isOpen()) {
                     sessions.remove(session);
+                    continue;
+                }
+                if (managerOnly && !"QUAN_LY_KHO".equals(session.getAttributes().get(JwtHandshakeInterceptor.ATTR_ROLE))) {
                     continue;
                 }
                 sendSafe(session, json);

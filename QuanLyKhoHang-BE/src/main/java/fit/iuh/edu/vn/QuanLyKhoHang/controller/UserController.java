@@ -65,7 +65,7 @@ public class UserController {
     public ResponseEntity<ApiResponse<Void>> toggleActive(
             @PathVariable Long id,
             @AuthenticationPrincipal Employee currentUser) {
-        employeeService.toggleStatus(id);
+        employeeService.toggleStatus(id, currentUser);
         return ResponseEntity.ok(ApiResponse.ok("Cập nhật trạng thái người dùng thành công", null));
     }
 

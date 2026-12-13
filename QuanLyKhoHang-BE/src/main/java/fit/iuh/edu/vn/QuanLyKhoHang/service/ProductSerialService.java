@@ -4,6 +4,7 @@ import fit.iuh.edu.vn.QuanLyKhoHang.dto.product.BatchAddSerialRequest;
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.product.SerialTraceResponse;
 import fit.iuh.edu.vn.QuanLyKhoHang.entity.*;
 import fit.iuh.edu.vn.QuanLyKhoHang.enums.ImeiStatus;
+import fit.iuh.edu.vn.QuanLyKhoHang.exception.BadRequestException;
 import fit.iuh.edu.vn.QuanLyKhoHang.exception.ResourceNotFoundException;
 import fit.iuh.edu.vn.QuanLyKhoHang.repository.InventoryTransactionRepository;
 import fit.iuh.edu.vn.QuanLyKhoHang.repository.ProductRepository;
@@ -39,9 +40,14 @@ public class ProductSerialService {
                 .collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
     public ProductSerial getBySerialNumber(String serialNumber) {
-        return productSerialRepository.findBySerialNumber(serialNumber.trim().toUpperCase())
+        ProductSerial ps = productSerialRepository.findBySerialNumber(serialNumber.trim().toUpperCase())
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy Serial: " + serialNumber));
+        if (ps.getProduct() != null) {
+            ps.getProduct().getProductCode();
+        }
+        return ps;
     }
 
     @Transactional(readOnly = true)
@@ -107,11 +113,17 @@ public class ProductSerialService {
                 .build();
     }
 
+    @Transactional(readOnly = true)
     public List<ProductSerial> getSerialsByProduct(Long productId, ImeiStatus status) {
-        if (status != null) {
-            return productSerialRepository.findByProductIdAndStatus(productId, status);
-        }
-        return productSerialRepository.findByProductId(productId);
+        List<ProductSerial> list = (status != null)
+                ? productSerialRepository.findByProductIdAndStatus(productId, status)
+                : productSerialRepository.findByProductId(productId);
+        list.forEach(ps -> {
+            if (ps.getProduct() != null) {
+                ps.getProduct().getProductCode();
+            }
+        });
+        return list;
     }
     @Transactional
     public List<ProductSerial> batchAddSerials(BatchAddSerialRequest req) {
@@ -125,6 +137,7 @@ public class ProductSerialService {
         if (product == null) {
             throw new ResourceNotFoundException("Không tìm thấy sản phẩm để nạp mã Serial/IMEI!");
         }
+        product.getProductCode();
 
         List<ProductSerial> newSerials = new ArrayList<>();
         LocalDateTime now = LocalDateTime.now();
@@ -132,6 +145,7 @@ public class ProductSerialService {
         if (req.getSerials() != null) {
             Set<String> seen = new HashSet<>();
             for (String s : req.getSerials()) {
+                if (s == null) continue;
                 String clean = s.trim().toUpperCase();
                 if (clean.isEmpty() || !seen.add(clean)) continue;
                 if (productSerialRepository.existsBySerialNumber(clean)) {
@@ -148,15 +162,14 @@ public class ProductSerialService {
             }
         }
 
-        List<ProductSerial> saved = productSerialRepository.saveAll(newSerials);
-
-        // Đảm bảo số lượng tồn kho (stock) ít nhất bằng số lượng Serial sẵn sàng trong kho
+        // Không cho phép nạp bổ sung vượt quá tồn kho hiện tại (phải lập phiếu nhập kho để tăng tồn)
         long inStockCount = productSerialRepository.countByProductIdAndStatus(product.getId(), ImeiStatus.IN_STOCK);
-        if (product.getStock() == null || product.getStock() < inStockCount) {
-            product.setStock((int) inStockCount);
-            productRepository.save(product);
+        int currentStock = product.getStock() != null ? product.getStock() : 0;
+        if (inStockCount + newSerials.size() > currentStock) {
+            throw new BadRequestException("Số lượng Serial/IMEI nạp bổ sung vượt quá tồn kho hiện tại (" + currentStock
+                    + "). Vui lòng lập phiếu nhập kho để tăng tồn!");
         }
 
-        return saved;
+        return productSerialRepository.saveAll(newSerials);
     }
 }

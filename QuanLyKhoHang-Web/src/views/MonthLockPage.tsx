@@ -123,8 +123,8 @@ export default function MonthLockPage({
 
   // Helper tính giá trị tổng kho hiện tại
   const totalInventoryValue = products.reduce((sum: number, p: any) => {
-    const qty = Number(p.stock || p.quantity || 0);
-    const price = Number(p.unitPrice || p.price || 0);
+    const qty = Number(p.stock ?? p.currentStock ?? p.quantity ?? 0);
+    const price = Number(p.importPrice ?? p.price ?? p.unitPrice ?? 0);
     return sum + qty * price;
   }, 0);
 
@@ -405,7 +405,7 @@ export default function MonthLockPage({
                   value={selectedYear}
                   onChange={(e) => {
                     const val = parseInt(e.target.value, 10);
-                    if (!isNaN(val)) setSelectedYear(val);
+                    if (!isNaN(val)) setSelectedYear(Math.min(2099, Math.max(2000, val)));
                   }}
                   className="w-full text-center text-xs font-bold py-3 px-9 border border-slate-200 rounded-2xl bg-slate-50 hover:bg-white focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition text-slate-800"
                   placeholder="Nhập năm..."
@@ -424,7 +424,7 @@ export default function MonthLockPage({
                 <button
                   type="button"
                   onClick={() => setSelectedYear((y) => Math.max(2000, y - 1))}
-                  className="w-9 h-10.5 rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold flex items-center justify-center text-xs transition cursor-pointer shrink-0"
+                  className="w-9 h-10 rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold flex items-center justify-center text-xs transition cursor-pointer shrink-0"
                   title="Năm trước"
                 >
                   ◀
@@ -448,7 +448,7 @@ export default function MonthLockPage({
                 <button
                   type="button"
                   onClick={() => setSelectedYear((y) => Math.min(2099, y + 1))}
-                  className="w-9 h-10.5 rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold flex items-center justify-center text-xs transition cursor-pointer shrink-0"
+                  className="w-9 h-10 rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold flex items-center justify-center text-xs transition cursor-pointer shrink-0"
                   title="Năm sau"
                 >
                   ▶
@@ -485,7 +485,7 @@ export default function MonthLockPage({
             {isSelectedLocked && (
               <button
                 onClick={() => handleViewDetails(selectedYear, selectedMonth)}
-                className="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold border border-slate-200 shadow-2xs transition inline-flex items-center space-x-1.5 cursor-pointer"
+                className="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold border border-slate-200 shadow-sm transition inline-flex items-center space-x-1.5 cursor-pointer"
               >
                 <Eye className="w-4 h-4 text-slate-500" />
                 <span>Xem số liệu chốt</span>
@@ -597,7 +597,7 @@ export default function MonthLockPage({
                         <div className="inline-flex items-center space-x-2">
                           <button
                             onClick={() => handleViewDetails(y, m)}
-                            className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition text-xs inline-flex items-center space-x-1.5 cursor-pointer shadow-2xs"
+                            className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition text-xs inline-flex items-center space-x-1.5 cursor-pointer shadow-sm"
                           >
                             <Eye className="w-3.5 h-3.5 text-slate-500" />
                             <span>Xem số liệu chốt</span>
@@ -605,7 +605,7 @@ export default function MonthLockPage({
                           <button
                             disabled={isProcessing}
                             onClick={() => requestToggleLock(y, m)}
-                            className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold border border-emerald-200 transition text-xs inline-flex items-center space-x-1.5 cursor-pointer disabled:opacity-50 shadow-2xs"
+                            className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold border border-emerald-200 transition text-xs inline-flex items-center space-x-1.5 cursor-pointer disabled:opacity-50 shadow-sm"
                           >
                             <Unlock className="w-3.5 h-3.5" />
                             <span>Mở khóa kỳ này</span>
@@ -656,7 +656,7 @@ export default function MonthLockPage({
 
       {/* ── 5. Modal Xác Nhận An Toàn (Confirmation Dialog) ─────────── */}
       {confirmModal?.isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-5 animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center space-x-2.5">
@@ -733,7 +733,7 @@ export default function MonthLockPage({
 
       {/* ── 6. Modal Xem Chi Tiết Snapshot Tồn Kho Của Kỳ Đã Chốt ─────── */}
       {detailModal.isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
           <div className="bg-white rounded-3xl max-w-4xl w-full p-6 sm:p-7 shadow-2xl border border-slate-200 space-y-5 animate-in zoom-in-95 duration-200 max-h-[90vh] flex flex-col">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
               <div className="flex items-center space-x-3">
@@ -765,7 +765,7 @@ export default function MonthLockPage({
             ) : detailModal.data?.details && detailModal.data.details.length > 0 ? (
               <div className="overflow-y-auto space-y-4 pr-1">
                 {/* Thống kê nhanh trong snapshot */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-200/70 text-xs">
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-200/70 text-xs">
                   <div>
                     <span className="text-slate-500 font-medium">Người chốt sổ:</span>
                     <p className="font-bold text-slate-800 mt-0.5">
@@ -785,6 +785,14 @@ export default function MonthLockPage({
                     </p>
                   </div>
                   <div>
+                    <span className="text-slate-500 font-medium">Tổng giá trị xuất:</span>
+                    <p className="font-black text-amber-700 mt-0.5">
+                      {formatVND(
+                        detailModal.data.details.reduce((sum: number, it: any) => sum + Number(it.issuedValue || 0), 0)
+                      )}
+                    </p>
+                  </div>
+                  <div>
                     <span className="text-slate-500 font-medium">Tổng giá trị tồn:</span>
                     <p className="font-black text-emerald-700 mt-0.5">
                       {formatVND(
@@ -795,18 +803,19 @@ export default function MonthLockPage({
                 </div>
 
                 {/* Bảng chi tiết sản phẩm */}
-                <div className="border border-slate-300 rounded-2xl overflow-hidden">
+                <div className="border border-slate-300 rounded-2xl overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr className="bg-slate-100/80 border-b border-slate-300 text-blue-700 font-bold uppercase tracking-wider text-xs">
-                        <th className="py-3.5 px-4 w-12 text-center">STT</th>
-                        <th className="py-3.5 px-4">Mã SKU</th>
-                        <th className="py-3.5 px-4">Tên sản phẩm</th>
-                        <th className="py-3.5 px-4 text-center">Tồn đầu kỳ</th>
-                        <th className="py-3.5 px-4 text-center">Tổng nhập</th>
-                        <th className="py-3.5 px-4 text-center">Tổng xuất</th>
-                        <th className="py-3.5 px-4 text-center">Tồn chốt sổ</th>
-                        <th className="py-3.5 px-4 text-center">Giá trị tồn</th>
+                        <th className="py-3.5 px-3 w-12 text-center">STT</th>
+                        <th className="py-3.5 px-3">Mã SKU</th>
+                        <th className="py-3.5 px-3">Tên sản phẩm</th>
+                        <th className="py-3.5 px-3 text-center">Tồn đầu</th>
+                        <th className="py-3.5 px-3 text-center">Tổng nhập</th>
+                        <th className="py-3.5 px-3 text-center">Tổng xuất</th>
+                        <th className="py-3.5 px-3 text-right">Giá trị xuất Bình quân</th>
+                        <th className="py-3.5 px-3 text-center">Tồn chốt</th>
+                        <th className="py-3.5 px-3 text-right">Giá trị tồn</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-300 font-medium">
@@ -815,28 +824,36 @@ export default function MonthLockPage({
                           key={item.id || idx}
                           className={`${idx % 2 === 1 ? 'bg-blue-100/70' : 'bg-white'} hover:bg-blue-200/50 transition`}
                         >
-                          <td className="py-3.5 px-4 text-center text-slate-400 font-mono font-medium">
+                          <td className="py-3 px-3 text-center text-slate-400 font-mono font-medium">
                             {idx + 1}
                           </td>
-                          <td className="py-3.5 px-4 font-mono font-bold text-sm text-blue-600">
+                          <td className="py-3 px-3 font-mono font-bold text-sm text-blue-600 whitespace-nowrap">
                             {item.product?.productCode || item.product?.sku || '—'}
                           </td>
-                          <td className="py-3 px-4 text-slate-800 font-semibold">
+                          <td className="py-3 px-3 text-slate-800 font-semibold">
                             {item.product?.productName || item.product?.name || 'Sản phẩm'}
                           </td>
-                          <td className="py-3 px-4 text-right font-mono text-slate-600">
+                          <td className="py-3 px-3 text-right font-mono text-slate-600">
                             {item.openingQuantity ?? 0}
                           </td>
-                          <td className="py-3 px-4 text-right font-mono text-emerald-600 font-bold">
+                          <td className="py-3 px-3 text-right font-mono text-emerald-600 font-bold">
                             +{item.totalReceived ?? 0}
                           </td>
-                          <td className="py-3 px-4 text-right font-mono text-rose-600 font-bold">
+                          <td className="py-3 px-3 text-right font-mono text-rose-600 font-bold">
                             -{item.totalIssued ?? 0}
                           </td>
-                          <td className="py-3 px-4 text-right font-mono font-black text-slate-900 bg-slate-50/60">
+                          <td className="py-3 px-3 text-right font-mono bg-amber-50/30 whitespace-nowrap">
+                            <div className="font-bold text-amber-800">
+                              {formatVND(Number(item.issuedUnitCost ?? item.product?.unitPrice ?? 0))}
+                            </div>
+                            <div className="text-[10px] text-amber-600">
+                              Tổng: {formatVND(Number(item.issuedValue ?? 0))}
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 text-right font-mono font-black text-slate-900 bg-slate-50/60">
                             {item.closingQuantity ?? 0}
                           </td>
-                          <td className="py-3 px-4 text-right font-mono font-bold text-emerald-700">
+                          <td className="py-3 px-3 text-right font-mono font-bold text-emerald-700 whitespace-nowrap">
                             {formatVND(Number(item.closingValue || 0))}
                           </td>
                         </tr>

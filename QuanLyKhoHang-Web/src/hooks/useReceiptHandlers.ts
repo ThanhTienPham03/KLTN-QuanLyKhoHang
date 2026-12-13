@@ -132,9 +132,10 @@ export function useReceiptHandlers({ setActiveTab, showAlert }: UseReceiptHandle
       const moneyFormatted = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(totalAmount);
       showAlert(`Đã tạo phiếu ${receiptCode} (SL: ${totalQty} chiếc, Tổng: ${moneyFormatted}) thành công! Phiếu đang chờ Quản lý duyệt.`);
       setActiveTab('approvals');
-      return res;
+      return res || true;
     } catch (err: any) {
       showAlert(`Lỗi tạo phiếu: ${err?.message || 'Lỗi máy chủ'}`, 'error');
+      return false;
     }
   };
 
@@ -250,7 +251,14 @@ export function useReceiptHandlers({ setActiveTab, showAlert }: UseReceiptHandle
 
   // ─── Nhà cung cấp ────────────────────────────────────────────────
 
+  const requireManagerForSupplier = (actionLabel: string): boolean => {
+    if (isManager) return true;
+    showAlert(`Chỉ Quản lý kho mới có quyền ${actionLabel} nhà cung cấp!`, 'error');
+    return false;
+  };
+
   const handleAddSupplier = async (supplierData: Partial<Supplier>) => {
+    if (!requireManagerForSupplier('thêm')) return false;
     try {
       await createSupplier({
         code: supplierData?.code?.trim() || undefined,
@@ -264,12 +272,13 @@ export function useReceiptHandlers({ setActiveTab, showAlert }: UseReceiptHandle
       showAlert(`Đã thêm nhà cung cấp "${supplierData.name || supplierData.supplierName}" thành công!`);
       return true;
     } catch (err: any) {
-      showAlert(`Lỗi thêm nhà cung cấp: ${err?.message || 'Không thể lưu'}`);
+      showAlert(`Lỗi thêm nhà cung cấp: ${err?.message || 'Không thể lưu'}`, 'error');
       return false;
     }
   };
 
   const handleUpdateSupplier = async (id: number | string, updatedData: Partial<Supplier>) => {
+    if (!requireManagerForSupplier('chỉnh sửa')) return false;
     try {
       const target = suppliers.find(s => s.id === id || s.dbId === id);
       const targetId = target?.dbId || (typeof id === 'number' ? id : null);
@@ -289,12 +298,13 @@ export function useReceiptHandlers({ setActiveTab, showAlert }: UseReceiptHandle
       showAlert(`Đã cập nhật nhà cung cấp "${updatedData.name || updatedData.supplierName}".`);
       return true;
     } catch (err: any) {
-      showAlert(`Lỗi cập nhật nhà cung cấp: ${err?.message || 'Có lỗi xảy ra'}`);
+      showAlert(`Lỗi cập nhật nhà cung cấp: ${err?.message || 'Có lỗi xảy ra'}`, 'error');
       return false;
     }
   };
 
   const handleDeleteSupplier = async (id: number | string, name?: string) => {
+    if (!requireManagerForSupplier('xóa')) return;
     try {
       const target = suppliers.find(s => s.id === id || s.dbId === id);
       const targetId = target?.dbId || (typeof id === 'number' ? id : null);
@@ -302,7 +312,7 @@ export function useReceiptHandlers({ setActiveTab, showAlert }: UseReceiptHandle
       await deleteSupplier(targetId);
       showAlert(`Đã xóa nhà cung cấp "${name || target?.name || target?.supplierName}".`);
     } catch (err: any) {
-      showAlert(`Lỗi xóa nhà cung cấp: ${err?.message || 'Có lỗi xảy ra'}`);
+      showAlert(`Lỗi xóa nhà cung cấp: ${err?.message || 'Có lỗi xảy ra'}`, 'error');
     }
   };
 

@@ -71,15 +71,18 @@ public class ReceiptController {
 
     @Operation(summary = "Cập nhật mã Serial/IMEI cho phiếu kho")
     @PutMapping("/{id}/imeis")
+    @PreAuthorize("hasAnyRole('QUAN_LY_KHO', 'NHAN_VIEN_KHO')")
     public ResponseEntity<ApiResponse<ReceiptResponse>> updateReceiptImeis(
             @PathVariable Long id,
-            @RequestBody List<ReceiptDetailRequest> details) {
-        ReceiptResponse response = receiptService.updateReceiptImeis(id, details);
+            @RequestBody List<ReceiptDetailRequest> details,
+            @AuthenticationPrincipal Employee currentUser) {
+        ReceiptResponse response = receiptService.updateReceiptImeis(id, details, currentUser);
         return ResponseEntity.ok(ApiResponse.ok("Cập nhật mã Serial/IMEI cho phiếu kho thành công", response));
     }
 
     @Operation(summary = "Hoàn tất nhập kho và cập nhật tồn kho")
     @PutMapping("/{id}/complete-import")
+    @PreAuthorize("hasAnyRole('QUAN_LY_KHO', 'NHAN_VIEN_KHO')")
     public ResponseEntity<ApiResponse<ReceiptResponse>> completeImport(
             @PathVariable Long id,
             @AuthenticationPrincipal Employee currentUser) {

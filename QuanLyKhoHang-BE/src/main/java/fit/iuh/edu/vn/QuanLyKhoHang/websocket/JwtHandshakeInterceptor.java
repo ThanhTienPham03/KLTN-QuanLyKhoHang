@@ -1,9 +1,11 @@
 package fit.iuh.edu.vn.QuanLyKhoHang.websocket;
 
 import fit.iuh.edu.vn.QuanLyKhoHang.entity.Employee;
+import fit.iuh.edu.vn.QuanLyKhoHang.security.JwtCookieHelper;
 import fit.iuh.edu.vn.QuanLyKhoHang.security.JwtUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
@@ -16,10 +18,11 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.server.HandshakeInterceptor;
 
+import java.util.List;
 import java.util.Map;
 
 /**
- * Xác thực JWT từ query param (?token=...) hoặc header Authorization khi client nâng cấp kết nối WebSocket.
+ * Xác thực JWT từ query param (?token=...), header Authorization hoặc HttpOnly Cookie khi client nâng cấp kết nối WebSocket.
  */
 @Slf4j
 @Component
@@ -31,6 +34,9 @@ public class JwtHandshakeInterceptor implements HandshakeInterceptor {
 
     private final JwtUtils jwtUtils;
     private final UserDetailsService userDetailsService;
+
+    @Value("${app.jwt.cookie-name:" + JwtCookieHelper.DEFAULT_COOKIE_NAME + "}")
+    private String jwtCookieName = JwtCookieHelper.DEFAULT_COOKIE_NAME;
 
     @Override
     public boolean beforeHandshake(
@@ -86,9 +92,24 @@ public class JwtHandshakeInterceptor implements HandshakeInterceptor {
                 return paramToken.trim();
             }
         }
-        String authHeader = request.getHeaders().getFirst("Authorization");
-        if (StringUtils.hasText(authHeader) && authHeader.startsWith("Bearer ")) {
-            return authHeader.substring(7).trim();
+        String bearerToken = JwtCookieHelper.extractBearerToken(request.getHeaders().getFirst("Authorization"));
+        if (bearerToken != null) {
+            return bearerToken;
+        }
+        if (request instanceof ServletServerHttpRequest servletRequest) {
+            String cookieToken = JwtCookieHelper.extractTokenFromCookies(servletRequest.getServletRequest(), jwtCookieName);
+            if (cookieToken != null) {
+                return cookieToken;
+            }
+        }
+        List<String> cookieHeaders = request.getHeaders().get("Cookie");
+        if (cookieHeaders != null) {
+            for (String header : cookieHeaders) {
+                String cookieToken = JwtCookieHelper.extractTokenFromCookieHeader(header, jwtCookieName);
+                if (cookieToken != null) {
+                    return cookieToken;
+                }
+            }
         }
         return null;
     }

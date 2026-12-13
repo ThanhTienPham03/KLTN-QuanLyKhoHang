@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, lazy, Suspense } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef, lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useNavigate, useLocation, Link } from 'react-router-dom';
 import { useApp } from './context/AppContext';
 import {
@@ -26,6 +26,7 @@ import {
   AlertTriangle,
   Info,
   Sparkles,
+  X,
   LucideIcon,
 } from 'lucide-react';
 
@@ -121,10 +122,12 @@ const PAGE_META: Record<string, { title: string; category: string; description: 
 export default function App() {
   const {
     currentUser,
+    authChecking,
     isManager,
     logout,
     toast,
     showToast,
+    hideToast,
     products,
     suppliers,
     devices,
@@ -156,6 +159,36 @@ export default function App() {
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [searchQuery, setSearchQuery] = useState('');
   const [isTraceModalOpen, setIsTraceModalOpen] = useState(false);
+  const [traceInitialSerial, setTraceInitialSerial] = useState('');
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const handleGlobalSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = searchQuery.trim();
+    if (!q) return;
+    const upper = q.toUpperCase();
+    if (upper.startsWith('PN') || upper.startsWith('#PN')) {
+      setActiveTab(isManager ? 'approvals' : 'import');
+      return;
+    }
+    if (upper.startsWith('PX') || upper.startsWith('#PX')) {
+      setActiveTab(isManager ? 'approvals' : 'export');
+      return;
+    }
+    setTraceInitialSerial(q);
+    setIsTraceModalOpen(true);
+  };
 
   const toggleGroup = (title: string) =>
     setCollapsedGroups(prev => ({ ...prev, [title]: !prev[title] }));
@@ -163,7 +196,12 @@ export default function App() {
   // ─── Computed Metrics for Navigation Badges ───────────────────────
   const pendingApprovalsCount = useMemo(() => {
     return approvals.filter(
-      a => a.status === 'Chờ duyệt' || a.status === 'Chờ duyệt số lượng' || a.rawStatus === 'CHO_DUYET'
+      a =>
+        a.status === 'Chờ duyệt' ||
+        a.status === 'Chờ duyệt số lượng' ||
+        a.status === 'Chờ nạp IMEI' ||
+        a.rawStatus === 'CHO_DUYET' ||
+        a.rawStatus === 'CHO_NHAP_IMEI'
     ).length;
   }, [approvals]);
 
@@ -213,9 +251,53 @@ export default function App() {
     }
   };
 
-  // ─── Early Return: Login ──────────────────────────────────────────
+  // ─── Early Return: Auth Check & Login ─────────────────────────────
 
-  if (!currentUser) return <LoginPage />;
+  if (authChecking) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+        <div className="flex flex-col items-center space-y-3 text-slate-500">
+          <div className="w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full animate-spin" />
+          <span className="text-xs font-semibold">Đang kiểm tra phiên đăng nhập...</span>
+        </div>
+      </div>
+    );
+  }
+
+  const toastDock = toast ? (
+    <div className="fixed top-5 right-5 z-[60] max-w-sm animate-fade-in shadow-2xl rounded-2xl border bg-slate-900/95 backdrop-blur-md text-white p-4 flex items-start space-x-3 border-slate-700/80 print:hidden">
+      <div className="mt-0.5 shrink-0">
+        {toast.type === 'error' && <AlertCircle className="w-5 h-5 text-rose-400" />}
+        {toast.type === 'warning' && <AlertTriangle className="w-5 h-5 text-amber-400" />}
+        {toast.type === 'info' && <Info className="w-5 h-5 text-blue-400" />}
+        {(!toast.type || toast.type === 'success') && <CheckCircle2 className="w-5 h-5 text-emerald-400" />}
+      </div>
+      <div className="flex-1 pr-1">
+        <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+          {toast.type === 'error' ? 'Lỗi' : toast.type === 'warning' ? 'Cảnh báo' : toast.type === 'info' ? 'Thông tin' : 'Thành công'}
+        </p>
+        <p className="text-xs font-medium text-slate-100 mt-0.5 leading-snug">{toast.msg}</p>
+      </div>
+      <button
+        type="button"
+        onClick={hideToast}
+        aria-label="Đóng thông báo"
+        title="Đóng thông báo"
+        className="text-slate-400 hover:text-white p-1 -mt-1 -mr-1 rounded-lg hover:bg-slate-800 transition-colors shrink-0 cursor-pointer"
+      >
+        <X className="w-4 h-4" />
+      </button>
+    </div>
+  ) : null;
+
+  if (!currentUser) {
+    return (
+      <>
+        <LoginPage />
+        {toastDock}
+      </>
+    );
+  }
 
   // ─── Helpers ──────────────────────────────────────────────────────
 
@@ -418,7 +500,7 @@ export default function App() {
               <button
                 onClick={logout}
                 title="Đăng xuất"
-                className="text-slate-400 hover:text-rose-400 p-2 rounded-xl hover:bg-slate-850 transition-colors shrink-0 cursor-pointer"
+                className="text-slate-400 hover:text-rose-400 p-2 rounded-xl hover:bg-slate-800 transition-colors shrink-0 cursor-pointer"
               >
                 <LogOut className="w-4 h-4" />
               </button>
@@ -441,7 +523,7 @@ export default function App() {
               <button
                 onClick={logout}
                 title="Đăng xuất"
-                className="text-slate-400 hover:text-rose-400 p-2 rounded-xl hover:bg-slate-850 transition-colors cursor-pointer"
+                className="text-slate-400 hover:text-rose-400 p-2 rounded-xl hover:bg-slate-800 transition-colors cursor-pointer"
               >
                 <LogOut className="w-4 h-4" />
               </button>
@@ -467,24 +549,28 @@ export default function App() {
           {/* Search & Actions */}
           <div className="flex items-center space-x-3">
             {/* Quick Command search */}
-            <div className="relative w-44 md:w-72">
+            <form onSubmit={handleGlobalSearchSubmit} className="relative w-44 md:w-72">
               <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
               <input
+                ref={searchInputRef}
                 type="text"
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                placeholder="Tìm mã phiếu, SKU..."
+                placeholder="Tìm mã phiếu, IMEI/Serial..."
                 className="w-full pl-9 pr-12 py-1.5 bg-slate-100 border border-transparent rounded-xl text-xs focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none transition-all placeholder:text-slate-400"
               />
               <div className="absolute right-2.5 top-2 hidden md:flex items-center pointer-events-none">
                 <kbd className="text-[10px] bg-slate-200 text-slate-500 font-mono font-semibold px-1.5 py-0.5 rounded">⌘K</kbd>
               </div>
-            </div>
+            </form>
 
             {/* Tra cứu nguồn gốc thiết bị IMEI */}
             <button
-              onClick={() => setIsTraceModalOpen(true)}
-              className="text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold px-3.5 py-2 rounded-xl border border-indigo-200 flex items-center space-x-2 transition-all shadow-xs cursor-pointer active:scale-95"
+              onClick={() => {
+                setTraceInitialSerial('');
+                setIsTraceModalOpen(true);
+              }}
+              className="text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold px-3.5 py-2 rounded-xl border border-indigo-200 flex items-center space-x-2 transition-all shadow-sm cursor-pointer active:scale-95"
               title="Tra cứu nguồn gốc xuất xứ thiết bị qua mã IMEI/Serial"
             >
               <ShieldCheck className="w-4 h-4 text-indigo-600" />
@@ -502,22 +588,7 @@ export default function App() {
         </header>
 
         {/* Enterprise Toast Notification Dock */}
-        {toast && (
-          <div className="fixed bottom-6 right-6 z-50 max-w-sm animate-fade-in shadow-2xl rounded-2xl border bg-slate-900/95 backdrop-blur-md text-white p-4 flex items-start space-x-3 border-slate-700/80 print:hidden">
-            <div className="mt-0.5 shrink-0">
-              {toast.type === 'error' && <AlertCircle className="w-5 h-5 text-rose-400" />}
-              {toast.type === 'warning' && <AlertTriangle className="w-5 h-5 text-amber-400" />}
-              {toast.type === 'info' && <Info className="w-5 h-5 text-blue-400" />}
-              {(!toast.type || toast.type === 'success') && <CheckCircle2 className="w-5 h-5 text-emerald-400" />}
-            </div>
-            <div className="flex-1 pr-2">
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                {toast.type === 'error' ? 'Lỗi' : toast.type === 'warning' ? 'Cảnh báo' : toast.type === 'info' ? 'Thông tin' : 'Thành công'}
-              </p>
-              <p className="text-xs font-medium text-slate-100 mt-0.5 leading-snug">{toast.msg}</p>
-            </div>
-          </div>
-        )}
+        {toastDock}
 
         {/* ── Page Content (React Router DOM) ──────────────────── */}
         <div className="flex-1 overflow-y-auto p-6 md:p-8 bg-slate-50/70 print-flow print:p-0 print:bg-white">
@@ -525,7 +596,7 @@ export default function App() {
             fallback={
               <div className="flex items-center justify-center h-full">
                 <div className="flex flex-col items-center space-y-3 text-slate-400">
-                  <div className="w-10 h-10 border-3 border-blue-500 border-t-transparent rounded-full animate-spin" />
+                  <div className="w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full animate-spin" />
                   <span className="text-xs font-semibold">Đang tải phân hệ...</span>
                 </div>
               </div>
@@ -709,6 +780,7 @@ export default function App() {
       <SerialTraceModal
         isOpen={isTraceModalOpen}
         onClose={() => setIsTraceModalOpen(false)}
+        initialSerial={traceInitialSerial}
       />
 
       {/* Warehouse Copilot AI Assistant */}

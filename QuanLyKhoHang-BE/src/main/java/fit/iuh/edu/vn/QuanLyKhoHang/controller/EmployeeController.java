@@ -3,6 +3,7 @@ package fit.iuh.edu.vn.QuanLyKhoHang.controller;
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.common.ApiResponse;
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.user.UserRequest;
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.user.UserResponse;
+import fit.iuh.edu.vn.QuanLyKhoHang.entity.Employee;
 import fit.iuh.edu.vn.QuanLyKhoHang.service.EmployeeService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -10,6 +11,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -59,8 +61,10 @@ public class EmployeeController {
 
     @Operation(summary = "Kích hoạt hoặc vô hiệu hóa tài khoản nhân viên")
     @PatchMapping("/{id}/status")
-    public ResponseEntity<ApiResponse<Void>> toggleStatus(@PathVariable Long id) {
-        employeeService.toggleStatus(id);
+    public ResponseEntity<ApiResponse<Void>> toggleStatus(
+            @PathVariable Long id,
+            @AuthenticationPrincipal Employee currentUser) {
+        employeeService.toggleStatus(id, currentUser);
         return ResponseEntity.ok(ApiResponse.ok("Cập nhật trạng thái nhân viên thành công", null));
     }
 }

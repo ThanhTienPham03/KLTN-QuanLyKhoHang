@@ -22,8 +22,7 @@ export function useStaffHandlers({ showAlert }: UseStaffHandlersProps) {
     createUser,
     updateUser,
     deleteUser,
-    login,
-    isManager,
+    logout,
   } = useApp();
 
   const toggleStaffStatus = async (id: number | string) => {
@@ -83,24 +82,10 @@ export function useStaffHandlers({ showAlert }: UseStaffHandlersProps) {
   };
 
   /**
-   * Chuyển nhanh vai trò Quản lý ↔ Nhân viên để kiểm thử phân quyền.
-   * Chỉ dùng trong môi trường development.
+   * Đăng xuất để người dùng đăng nhập bằng tài khoản có vai trò khác.
    */
   const handleQuickToggleRole = async () => {
-    const [targetUser, targetPass] = isManager
-      ? ['nhanvien@techwms.vn', '123456']
-      : ['admin@techwms.vn', '123456'];
-    try {
-      await login(targetUser, targetPass);
-    } catch {
-      // Thử với username ngắn (không có domain)
-      const shortUser = targetUser.split('@')[0];
-      try {
-        await login(shortUser, targetPass);
-      } catch (err: any) {
-        showAlert(`Lỗi chuyển tài khoản: ${err?.message || 'Có lỗi xảy ra'}`);
-      }
-    }
+    await logout();
   };
 
   return {

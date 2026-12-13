@@ -13,13 +13,14 @@ export interface WarehouseEventPayload {
 }
 
 export interface WarehouseSocketClientOptions {
-  token: string;
+  token?: string;
   onEvent: (event: WarehouseEventPayload) => void;
   onStatusChange?: (status: WebSocketStatus) => void;
+  onReconnectGiveUp?: () => void;
 }
 
 /**
- * Kết nối WebSocket thuần tới Spring Boot (/api/ws/events?token=...) với auto-reconnect và heartbeat PING/PONG.
+ * Kết nối WebSocket thuần tới Spring Boot (/api/ws/events) dùng HttpOnly Cookie (hoặc ?token=... nếu có) với auto-reconnect và heartbeat PING/PONG.
  */
 export function createWarehouseSocketClient(options: WarehouseSocketClientOptions) {
   let ws: WebSocket | null = null;
@@ -46,11 +47,12 @@ export function createWarehouseSocketClient(options: WarehouseSocketClientOption
   const buildUrl = () => {
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const host = window.location.host;
-    return `${protocol}//${host}/api/ws/events?token=${encodeURIComponent(options.token)}`;
+    const baseUrl = `${protocol}//${host}/api/ws/events`;
+    return options.token ? `${baseUrl}?token=${encodeURIComponent(options.token)}` : baseUrl;
   };
 
   const connect = () => {
-    if (closedByClient || !options.token) return;
+    if (closedByClient) return;
     clearTimers();
     setStatus('connecting');
 
@@ -98,6 +100,9 @@ export function createWarehouseSocketClient(options: WarehouseSocketClientOption
       if (closedByClient) {
         setStatus('disconnected');
       } else {
+        if (reconnectAttempts >= 2) {
+          options.onReconnectGiveUp?.();
+        }
         setStatus('connecting');
         scheduleReconnect();
       }

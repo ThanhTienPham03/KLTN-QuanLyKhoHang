@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   StyleSheet,
   Text,
@@ -6,12 +6,12 @@ import {
   TouchableOpacity,
   FlatList,
   TextInput,
-  Alert,
-  SafeAreaView,
   Platform,
 } from 'react-native';
-import { CameraView, useCameraPermissions } from 'expo-camera';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import PlatformBarcodeScanner, { usePlatformCameraPermission } from '../components/PlatformBarcodeScanner';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { showPlatformAlert } from '../utils/platformAlert';
 
 interface Props {
   onBack: () => void;
@@ -19,33 +19,42 @@ interface Props {
 }
 
 export default function ScanSingleImeiScreen({ onBack, onConfirmList }: Props) {
-  const [permission, requestPermission] = useCameraPermissions();
+  const [permission, requestPermission] = usePlatformCameraPermission();
   const [torch, setTorch] = useState<boolean>(false);
   const [scannedImeis, setScannedImeis] = useState<string[]>([]);
   const [manualInput, setManualInput] = useState<string>('');
   const [lastScanned, setLastScanned] = useState<string | null>(null);
+  const lastScanRef = useRef<{ code: string; ts: number }>({ code: '', ts: 0 });
 
   const handleBarcodeScanned = ({ data }: { data: string }) => {
     const cleaned = data.trim().toUpperCase();
     if (!cleaned) return;
 
-    if (scannedImeis.includes(cleaned)) {
-      setLastScanned(`Đã quét mã này rồi: ${cleaned}`);
+    const now = Date.now();
+    if (lastScanRef.current.code === cleaned && now - lastScanRef.current.ts < 1200) {
       return;
     }
+    lastScanRef.current = { code: cleaned, ts: now };
 
-    setScannedImeis((prev) => [cleaned, ...prev]);
-    setLastScanned(`✅ Đã nhận: ${cleaned}`);
+    let duplicate = false;
+    setScannedImeis((prev) => {
+      if (prev.includes(cleaned)) {
+        duplicate = true;
+        return prev;
+      }
+      return [cleaned, ...prev];
+    });
+    setLastScanned(duplicate ? `Đã quét mã này rồi: ${cleaned}` : `✅ Đã nhận: ${cleaned}`);
   };
 
   const handleAddManual = () => {
     const cleaned = manualInput.trim().toUpperCase();
     if (!cleaned) return;
     if (scannedImeis.includes(cleaned)) {
-      Alert.alert('Trùng lặp', 'Mã Serial/IMEI này đã có trong danh sách vừa quét.');
+      showPlatformAlert('Trùng lặp', 'Mã Serial/IMEI này đã có trong danh sách vừa quét.');
       return;
     }
-    setScannedImeis((prev) => [cleaned, ...prev]);
+    setScannedImeis((prev) => (prev.includes(cleaned) ? prev : [cleaned, ...prev]));
     setManualInput('');
     setLastScanned(`✅ Đã thêm thủ công: ${cleaned}`);
   };
@@ -56,7 +65,7 @@ export default function ScanSingleImeiScreen({ onBack, onConfirmList }: Props) {
 
   const handleClearAll = () => {
     if (scannedImeis.length === 0) return;
-    Alert.alert('Xóa danh sách', 'Bạn có chắc chắn muốn xóa tất cả mã đã quét không?', [
+    showPlatformAlert('Xóa danh sách', 'Bạn có chắc chắn muốn xóa tất cả mã đã quét không?', [
       { text: 'Hủy', style: 'cancel' },
       { text: 'Xóa hết', style: 'destructive', onPress: () => setScannedImeis([]) },
     ]);
@@ -80,13 +89,10 @@ export default function ScanSingleImeiScreen({ onBack, onConfirmList }: Props) {
     <View style={styles.container}>
       {/* Nửa trên: Camera quét Barcode 1D / 2D */}
       <View style={styles.cameraHalf}>
-        <CameraView
+        <PlatformBarcodeScanner
           style={StyleSheet.absoluteFill}
-          facing="back"
-          enableTorch={torch}
-          barcodeScannerSettings={{
-            barcodeTypes: ['code128', 'code39', 'ean13', 'qr'],
-          }}
+          torch={torch}
+          barcodeTypes={['code128', 'code39', 'ean13', 'qr']}
           onBarcodeScanned={handleBarcodeScanned}
         />
 
@@ -109,7 +115,7 @@ export default function ScanSingleImeiScreen({ onBack, onConfirmList }: Props) {
         </SafeAreaView>
 
         {/* Viewfinder ngắm mã vạch ngang */}
-        <View style={styles.barcodeTargetBox}>
+        <View style={styles.barcodeTargetBox} pointerEvents="box-none">
           <View style={styles.horizontalAimLine} />
         </View>
 
@@ -177,8 +183,9 @@ export default function ScanSingleImeiScreen({ onBack, onConfirmList }: Props) {
               style={styles.confirmBtn}
               onPress={() => {
                 if (onConfirmList) onConfirmList(scannedImeis);
-                Alert.alert('Thành công', `Đã lưu danh sách ${scannedImeis.length} mã Serial/IMEI!`);
-                onBack();
+                showPlatformAlert('Thành công', `Đã lưu danh sách ${scannedImeis.length} mã Serial/IMEI!`, [
+                  { text: 'OK', onPress: onBack },
+                ]);
               }}
             >
               <Ionicons name="checkmark-circle-outline" size={20} color="#ffffff" />

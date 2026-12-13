@@ -109,7 +109,7 @@ class GoodsReceiptAndIssueFixesTest {
                 .details(new ArrayList<>(List.of(detail)))
                 .build();
 
-        when(goodsReceiptRepository.findByIdWithDetails(50L)).thenReturn(Optional.of(receipt));
+        when(goodsReceiptRepository.findByIdWithDetailsForUpdate(50L)).thenReturn(Optional.of(receipt));
         when(monthlyClosingService.isMonthClosed(anyInt(), anyInt())).thenReturn(false);
 
         assertThrows(BadRequestException.class, () -> goodsReceiptService.confirmReceipt(50L, staffUser));
@@ -138,7 +138,7 @@ class GoodsReceiptAndIssueFixesTest {
                 .details(new ArrayList<>(List.of(detail)))
                 .build();
 
-        when(goodsReceiptRepository.findByIdWithDetails(51L)).thenReturn(Optional.of(receipt));
+        when(goodsReceiptRepository.findByIdWithDetailsForUpdate(51L)).thenReturn(Optional.of(receipt));
         when(monthlyClosingService.isMonthClosed(anyInt(), anyInt())).thenReturn(false);
         when(goodsReceiptRepository.save(any(GoodsReceipt.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -171,7 +171,7 @@ class GoodsReceiptAndIssueFixesTest {
                 .details(new ArrayList<>(List.of(detail)))
                 .build();
 
-        when(goodsReceiptRepository.findByIdWithDetails(52L)).thenReturn(Optional.of(receipt));
+        when(goodsReceiptRepository.findByIdWithDetailsForUpdate(52L)).thenReturn(Optional.of(receipt));
         when(monthlyClosingService.isMonthClosed(anyInt(), anyInt())).thenReturn(false);
 
         assertThrows(BadRequestException.class, () -> goodsReceiptService.confirmReceipt(52L, managerUser));
@@ -205,7 +205,7 @@ class GoodsReceiptAndIssueFixesTest {
                 .details(new ArrayList<>(List.of(detail)))
                 .build();
 
-        when(goodsReceiptRepository.findByIdWithDetails(53L)).thenReturn(Optional.of(receipt));
+        when(goodsReceiptRepository.findByIdWithDetailsForUpdate(53L)).thenReturn(Optional.of(receipt));
         when(monthlyClosingService.isMonthClosed(anyInt(), anyInt())).thenReturn(false);
         when(productSerialRepository.findBySerialNumber("IMEI-005")).thenReturn(Optional.empty());
         when(goodsReceiptRepository.save(any(GoodsReceipt.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -244,7 +244,7 @@ class GoodsReceiptAndIssueFixesTest {
                 .details(new ArrayList<>(List.of(detail)))
                 .build();
 
-        when(goodsIssueRepository.findByIdWithDetails(60L)).thenReturn(Optional.of(issue));
+        when(goodsIssueRepository.findByIdWithDetailsForUpdate(60L)).thenReturn(Optional.of(issue));
         when(monthlyClosingService.isMonthClosed(anyInt(), anyInt())).thenReturn(false);
         when(productRepository.decreaseStockIfSufficient(10L, 2)).thenReturn(0);
 
@@ -289,7 +289,7 @@ class GoodsReceiptAndIssueFixesTest {
                 .serialNumber("SN-IP16PM-001")
                 .status(ImeiStatus.IN_STOCK)
                 .build();
-        when(productSerialRepository.findBySerialNumberIn(List.of("SN-IP16PM-001"))).thenReturn(List.of(serial));
+        when(productSerialRepository.findBySerialNumberInForUpdate(List.of("SN-IP16PM-001"))).thenReturn(List.of(serial));
         when(goodsIssueRepository.save(any(GoodsIssue.class))).thenAnswer(inv -> {
             GoodsIssue gi = inv.getArgument(0);
             gi.setId(99L);

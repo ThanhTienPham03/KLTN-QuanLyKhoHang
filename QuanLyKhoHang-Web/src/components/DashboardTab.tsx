@@ -103,23 +103,55 @@ export default function DashboardTab({ approvals, onNavigate, onOpenTraceModal }
     return list.sort((a, b) => b.stock - a.stock).slice(0, 5);
   }, [products, totalStock]);
 
-  // Dữ liệu biểu đồ 7 ngày gần nhất
+  // Dữ liệu biểu đồ 7 ngày trong tuần hiện tại (tính thực tế từ sổ phiếu approvals)
   const weeklyFlowData = useMemo(() => {
     const days = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
-    const today = new Date().getDay(); // 0 is Sunday
-    // Tính toán số lượng máy nhập/xuất trong 7 ngày
-    return days.map((dayLabel, index) => {
-      // Ước tính phân bổ dựa trên số lượng approvals thực tế
-      const dayImport = Math.max(0, Math.round((totalStock * 0.08) + ((index * 3) % 15)));
-      const dayExport = Math.max(0, Math.round((totalStock * 0.06) + ((index * 5) % 12)));
+    const now = new Date();
+    const todayIdx = now.getDay() === 0 ? 6 : now.getDay() - 1; // 0=T2 .. 6=CN
+    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - todayIdx);
+
+    const parseTicketDate = (item: any): Date | null => {
+      const raw = item.receiptDate || item.createdAt;
+      if (!raw) return null;
+      const s = String(raw).trim();
+      const dmy = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+      if (dmy) return new Date(parseInt(dmy[3], 10), parseInt(dmy[2], 10) - 1, parseInt(dmy[1], 10));
+      const ymd = s.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+      if (ymd) return new Date(parseInt(ymd[1], 10), parseInt(ymd[2], 10) - 1, parseInt(ymd[3], 10));
+      const d = new Date(s);
+      return isNaN(d.getTime()) ? null : new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    };
+
+    const buckets = days.map((dayLabel, index) => {
+      const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + index);
       return {
         day: dayLabel,
-        isToday: (index === (today === 0 ? 6 : today - 1)),
-        importQty: dayImport,
-        exportQty: dayExport,
+        key: `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`,
+        isToday: index === todayIdx,
+        importQty: 0,
+        exportQty: 0,
       };
     });
-  }, [totalStock]);
+
+    const bucketMap = new Map(buckets.map((b) => [b.key, b]));
+    approvals.forEach((item: any) => {
+      if (item.rawStatus === 'TU_CHOI' || item.status === 'Từ chối') return;
+      const d = parseTicketDate(item);
+      if (!d) return;
+      const bucket = bucketMap.get(`${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`);
+      if (!bucket) return;
+      const qty =
+        Number(item.totalQuantity) ||
+        (item.items || []).reduce((s: number, it: any) => s + (Number(it.qty ?? it.quantity) || 0), 0);
+      if (item.type === 'Nhập kho' || item.receiptType === 'NHAP_KHO') {
+        bucket.importQty += qty;
+      } else {
+        bucket.exportQty += qty;
+      }
+    });
+
+    return buckets;
+  }, [approvals]);
 
   // Lọc hoạt động gần đây
   const filteredActivities = useMemo(() => {
@@ -455,7 +487,7 @@ export default function DashboardTab({ approvals, onNavigate, onOpenTraceModal }
               <button
                 onClick={() => setActivityFilter('all')}
                 className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                  activityFilter === 'all' ? 'bg-white text-slate-900 shadow-xs font-semibold' : 'text-slate-600 hover:text-slate-900'
+                  activityFilter === 'all' ? 'bg-white text-slate-900 shadow-sm font-semibold' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 Tất cả
@@ -463,7 +495,7 @@ export default function DashboardTab({ approvals, onNavigate, onOpenTraceModal }
               <button
                 onClick={() => setActivityFilter('import')}
                 className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                  activityFilter === 'import' ? 'bg-white text-slate-900 shadow-xs font-semibold' : 'text-slate-600 hover:text-slate-900'
+                  activityFilter === 'import' ? 'bg-white text-slate-900 shadow-sm font-semibold' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 Nhập kho
@@ -471,7 +503,7 @@ export default function DashboardTab({ approvals, onNavigate, onOpenTraceModal }
               <button
                 onClick={() => setActivityFilter('export')}
                 className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                  activityFilter === 'export' ? 'bg-white text-slate-900 shadow-xs font-semibold' : 'text-slate-600 hover:text-slate-900'
+                  activityFilter === 'export' ? 'bg-white text-slate-900 shadow-sm font-semibold' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 Xuất kho
@@ -479,7 +511,7 @@ export default function DashboardTab({ approvals, onNavigate, onOpenTraceModal }
               <button
                 onClick={() => setActivityFilter('pending')}
                 className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                  activityFilter === 'pending' ? 'bg-white text-amber-700 shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900'
+                  activityFilter === 'pending' ? 'bg-white text-amber-700 shadow-sm font-bold' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 Chờ duyệt

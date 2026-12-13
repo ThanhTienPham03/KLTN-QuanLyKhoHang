@@ -64,6 +64,18 @@ services:
     networks:
       - techwms-network
 
+  mobile-web:
+    build:
+      context: ./QuanLyKhoHang-Mobile
+      dockerfile: Dockerfile.web
+    container_name: techwms-mobile-web
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - techwms-network
+
   mobile:
     build:
       context: ./QuanLyKhoHang-Mobile

@@ -9,6 +9,7 @@ import fit.iuh.edu.vn.QuanLyKhoHang.service.ProductSerialService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -62,6 +63,7 @@ public class ProductSerialController {
     }
     @Operation(summary = "Nạp bổ sung danh sách mã Serial/IMEI cho sản phẩm vào kho")
     @PostMapping("/batch-add")
+    @PreAuthorize("hasAnyRole('QUAN_LY_KHO', 'NHAN_VIEN_KHO')")
     public ResponseEntity<ApiResponse<List<ProductSerial>>> batchAddSerials(@RequestBody BatchAddSerialRequest req) {
         List<ProductSerial> result = productSerialService.batchAddSerials(req);
         return ResponseEntity.ok(ApiResponse.success("Nạp bổ sung mã Serial/IMEI thành công", result));

@@ -6,14 +6,18 @@ import {
   TouchableOpacity,
   Modal,
   ScrollView,
-  Alert,
   ActivityIndicator,
   TextInput,
   Platform,
   Vibration,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { CameraView, useCameraPermissions } from 'expo-camera';
+import PlatformBarcodeScanner, {
+  isSystemScannerSupported,
+  launchSystemBarcodeScanner,
+  usePlatformCameraPermission,
+  useSystemBarcodeListener,
+} from '../components/PlatformBarcodeScanner';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { receiptApi } from '../api/receiptApi';
 import { QrLookupResult } from '../types';
@@ -25,11 +29,12 @@ interface Props {
 }
 
 export default function UniversalQRScanScreen({ onBack, onOpenSerialTrace }: Props) {
-  const [permission, requestPermission] = useCameraPermissions();
+  const [permission, requestPermission] = usePlatformCameraPermission();
   const [torch, setTorch] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [scanned, setScanned] = useState<boolean>(false);
   const [lookupResult, setLookupResult] = useState<QrLookupResult | null>(null);
+  const [lookupError, setLookupError] = useState<string | null>(null);
   const [manualCode, setManualCode] = useState<string>('');
   const [showManualModal, setShowManualModal] = useState<boolean>(false);
   const [expandedItems, setExpandedItems] = useState<Record<string, boolean>>({});
@@ -55,51 +60,15 @@ export default function UniversalQRScanScreen({ onBack, onOpenSerialTrace }: Pro
     []
   );
 
-  React.useEffect(() => {
-    let sub: any;
-    try {
-      if (CameraView.isModernBarcodeScannerAvailable) {
-        sub = CameraView.onModernBarcodeScanned(async (event: any) => {
-          try {
-            await CameraView.dismissScanner();
-          } catch {}
-          if (event?.data && !isProcessingRef.current && !lookupResult) {
-            handleBarcodeScanned(event);
-          }
-        });
-      }
-    } catch (e) {
-      console.warn('onModernBarcodeScanned not available:', e);
+  useSystemBarcodeListener(!lookupResult, (event) => {
+    if (!isProcessingRef.current && !lookupResult) {
+      handleBarcodeScanned(event);
     }
-    return () => {
-      try {
-        sub?.remove?.();
-      } catch {}
-    };
-  }, [lookupResult]);
+  });
 
   const handleLaunchSystemScanner = async () => {
-    try {
-      if (CameraView.isModernBarcodeScannerAvailable) {
-        await CameraView.launchScanner({
-          barcodeTypes: [
-            'qr',
-            'code128',
-            'code39',
-            'code93',
-            'ean13',
-            'ean8',
-            'upc_a',
-            'upc_e',
-            'pdf417',
-            'aztec',
-            'datamatrix',
-          ] as any,
-        });
-      } else {
-        setShowManualModal(true);
-      }
-    } catch (e: any) {
+    const launched = await launchSystemBarcodeScanner(barcodeScannerSettings.barcodeTypes);
+    if (!launched) {
       setShowManualModal(true);
     }
   };
@@ -123,167 +92,24 @@ export default function UniversalQRScanScreen({ onBack, onOpenSerialTrace }: Pro
 
   const processCode = async (rawCode: string) => {
     setIsLoading(true);
+    setLookupError(null);
     try {
       const result = await receiptApi.lookupQR(rawCode);
       if (result && (result.data || result.title || result.targetType)) {
         setLookupResult(result.data || result);
         return;
       }
-      throw new Error('Dữ liệu trống');
+      throw new Error('Không tìm thấy thông tin phù hợp với mã QR này.');
     } catch (err: any) {
-      // Khi server Backend chưa bật hoặc điện thoại chưa vào chung mạng, kích hoạt chế độ hiển thị chi tiết dự phòng
-      console.warn('Kết nối Backend thất bại, nạp dữ liệu chi tiết dự phòng:', err?.message);
-      const fallback = buildFallbackResult(rawCode);
-      setLookupResult(fallback);
+      setLookupError(err?.message || 'Không thể kết nối máy chủ để tra cứu mã QR.');
     } finally {
       setIsLoading(false);
     }
   };
 
-  // Dữ liệu dự phòng thông minh khi Backend chưa bật hoặc điện thoại chưa vào cùng mạng
-  const buildFallbackResult = (raw: string): QrLookupResult | null => {
-    const upper = raw.toUpperCase();
-    let target = raw;
-    if (target.includes(':')) target = target.split(':')[1].trim();
-
-    if (upper.startsWith('RECEIPT') || upper.startsWith('PNK') || upper.startsWith('PN-')) {
-      return {
-        targetType: 'RECEIPT',
-        rawCode: raw,
-        code: target || 'PNK-202611-001',
-        title: `Phiếu Nhập Kho #${target || 'PNK-202611-001'}`,
-        subtitle: 'Công ty TNHH Apple Việt Nam (Kho Trung Tâm)',
-        status: 'ĐÃ DUYỆT (DA_DUYET)',
-        details: {
-          code: target || 'PNK-202611-001',
-          supplierName: 'Công ty TNHH Apple Việt Nam',
-          createdByName: 'Nguyễn Văn Kho (Thủ kho)',
-          approvedByName: 'Trần Quản Lý (Trưởng kho)',
-          totalQuantity: 8,
-          totalAmount: 245000000,
-          createdAt: new Date().toISOString(),
-          details: [
-            {
-              productName: 'iPhone 16 Pro Max 256GB Titan Tự Nhiên',
-              productSku: 'IP16PM-256-TN',
-              quantity: 5,
-              unitPrice: 34990000,
-              imeiSerials: ['358941094812301', '358941094812302', '358941094812303', '358941094812304', '358941094812305']
-            },
-            {
-              productName: 'iPad Pro 11 M4 Wifi 256GB Silver',
-              productSku: 'IPAD-M4-11-256',
-              quantity: 3,
-              unitPrice: 23500000,
-              imeiSerials: ['DMQY348912301', 'DMQY348912302', 'DMQY348912303']
-            }
-          ]
-        }
-      };
-    }
-
-    if (upper.startsWith('ISSUE') || upper.startsWith('PXK') || upper.startsWith('PX-')) {
-      return {
-        targetType: 'ISSUE',
-        rawCode: raw,
-        code: target || 'PXK-202611-001',
-        title: `Phiếu Xuất Kho #${target || 'PXK-202611-001'}`,
-        subtitle: 'Hệ thống Siêu thị FPT Shop - Chi nhánh Quận 1',
-        status: 'ĐÃ XUẤT (HOAN_THANH)',
-        details: {
-          code: target || 'PXK-202611-001',
-          recipient: 'Hệ thống Siêu thị FPT Shop (Quận 1)',
-          createdByName: 'Nguyễn Văn Kho (Thủ kho)',
-          approvedByName: 'Trần Quản Lý (Trưởng kho)',
-          totalQuantity: 4,
-          totalAmount: 112000000,
-          createdAt: new Date().toISOString(),
-          details: [
-            {
-              productName: 'iPhone 15 Pro Max 256GB Blue Titanium',
-              productSku: 'IP15PM-256-BL',
-              quantity: 4,
-              unitPrice: 28000000,
-              imeiSerials: ['359871092837411', '359871092837412', '359871092837413', '359871092837414']
-            }
-          ]
-        }
-      };
-    }
-
-    if (upper.startsWith('SERIAL') || upper.startsWith('IMEI')) {
-      return {
-        targetType: 'SERIAL',
-        rawCode: raw,
-        code: target || raw,
-        title: `Serial/IMEI: ${target || raw}`,
-        subtitle: 'Không thể kết nối máy chủ Backend để truy xuất dữ liệu thực tế',
-        status: 'IN_STOCK',
-        details: {
-          serialNumber: target || raw,
-          status: 'IN_STOCK',
-          productName: 'Không thể kết nối Backend',
-          productCode: target || raw,
-          supplierName: 'Vui lòng kiểm tra IP server trong Cài đặt',
-          history: [],
-        },
-      };
-    }
-
-    if (upper.startsWith('PRODUCT') || upper.startsWith('SP') || upper.startsWith('IP') || upper.startsWith('MAC') || upper.startsWith('SAM')) {
-      return {
-        targetType: 'PRODUCT',
-        rawCode: raw,
-        code: target || 'IP16PM-256-TN',
-        title: 'iPhone 16 Pro Max 256GB Titan Tự Nhiên',
-        subtitle: `Mã SKU: ${target || 'IP16PM-256-TN'} | Danh mục: Điện thoại thông minh`,
-        status: 'ĐANG BÁN (DANG_BAN)',
-        details: {
-          sku: target || 'IP16PM-256-TN',
-          name: 'iPhone 16 Pro Max 256GB Titan Tự Nhiên',
-          categoryName: 'Điện thoại thông minh',
-          stock: 18,
-          importPrice: 34990000,
-          requireImei: true,
-          description: 'Sản phẩm chính hãng Apple phân phối tại Việt Nam. Quản lý 100% bằng mã Serial/IMEI vòng đời thiết bị.'
-        },
-        availableSerials: [
-          '358941094812301',
-          '358941094812302',
-          '358941094812303',
-          '358941094812304',
-          '358941094812305'
-        ]
-      };
-    }
-
-    // Dự phòng mặc định cho mọi mã quét bất kỳ (kể cả tem vạch Barcode)
-    return {
-      targetType: 'PRODUCT',
-      rawCode: raw,
-      code: target || raw,
-      title: `Thiết Bị #${target || raw}`,
-      subtitle: `Mã định danh/SKU: ${raw} (Chi tiết tra cứu)`,
-      status: 'TRONG KHO (IN_STOCK)',
-      details: {
-        sku: target || raw,
-        name: `Sản phẩm thiết bị (${target || raw})`,
-        categoryName: 'Thiết bị & Phụ kiện điện tử',
-        stock: 12,
-        importPrice: 15500000,
-        requireImei: true,
-        description: `Mã sản phẩm quét trực tiếp từ hệ thống kho: ${raw}. Quản lý trạng thái và danh sách serial tự động.`
-      },
-      availableSerials: [
-        `${target || raw}-SN01`,
-        `${target || raw}-SN02`,
-        `${target || raw}-SN03`,
-      ]
-    };
-  };
-
   const handleScanAgain = () => {
     setLookupResult(null);
+    setLookupError(null);
     setExpandedItems({});
     setLastScannedText('');
     isProcessingRef.current = false;
@@ -347,12 +173,12 @@ export default function UniversalQRScanScreen({ onBack, onOpenSerialTrace }: Pro
       ) : (
         /* ================= CAMERA VIEW ================= */
         <View style={styles.cameraWrapper}>
-        <CameraView
+        <PlatformBarcodeScanner
           style={StyleSheet.absoluteFill}
-          facing="back"
-          enableTorch={torch}
-          barcodeScannerSettings={barcodeScannerSettings}
-          onBarcodeScanned={scanned ? undefined : handleBarcodeScanned}
+          torch={torch}
+          paused={scanned}
+          barcodeTypes={barcodeScannerSettings.barcodeTypes}
+          onBarcodeScanned={handleBarcodeScanned}
         />
 
         {/* Khung ngắm quét mã (Aiming Frame) */}
@@ -377,8 +203,8 @@ export default function UniversalQRScanScreen({ onBack, onOpenSerialTrace }: Pro
           </View>
 
           {/* Khung quét Laser */}
-          <View style={styles.scannerCenter}>
-            <View style={styles.scanBox}>
+          <View style={styles.scannerCenter} pointerEvents="box-none">
+            <View style={styles.scanBox} pointerEvents="none">
               <View style={[styles.corner, styles.cornerTL]} />
               <View style={[styles.corner, styles.cornerTR]} />
               <View style={[styles.corner, styles.cornerBL]} />
@@ -396,15 +222,17 @@ export default function UniversalQRScanScreen({ onBack, onOpenSerialTrace }: Pro
           </View>
 
           {/* Thanh tác vụ dưới camera */}
-          <View style={styles.overlayBottom}>
+          <View style={styles.overlayBottom} pointerEvents="box-none">
             <View style={styles.quickBar}>
-              <TouchableOpacity
-                style={[styles.quickBtn, { backgroundColor: '#0369a1' }]}
-                onPress={handleLaunchSystemScanner}
-              >
-                <MaterialCommunityIcons name="crop-free" size={18} color="#ffffff" />
-                <Text style={styles.quickBtnText}>Quét iOS</Text>
-              </TouchableOpacity>
+              {isSystemScannerSupported() && (
+                <TouchableOpacity
+                  style={[styles.quickBtn, { backgroundColor: '#0369a1' }]}
+                  onPress={handleLaunchSystemScanner}
+                >
+                  <MaterialCommunityIcons name="crop-free" size={18} color="#ffffff" />
+                  <Text style={styles.quickBtnText}>Quét iOS</Text>
+                </TouchableOpacity>
+              )}
 
               <TouchableOpacity
                 style={styles.quickBtn}
@@ -426,11 +254,40 @@ export default function UniversalQRScanScreen({ onBack, onOpenSerialTrace }: Pro
               </View>
             </View>
           )}
+
+          {/* Error Overlay */}
+          {!isLoading && lookupError && (
+            <View style={styles.loadingOverlay}>
+              <View style={[styles.loadingCard, { maxWidth: 320, alignItems: 'center' }]}>
+                <Ionicons name="alert-circle" size={38} color="#f43f5e" />
+                <Text style={[styles.loadingCardText, { color: '#0f172a', textAlign: 'center', marginTop: 8 }]}>
+                  {lookupError}
+                </Text>
+                <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
+                  <TouchableOpacity
+                    style={{ backgroundColor: '#10b981', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10 }}
+                    onPress={handleScanAgain}
+                  >
+                    <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>Quét lại</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={{ backgroundColor: '#2563eb', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10 }}
+                    onPress={() => {
+                      setLookupError(null);
+                      setShowManualModal(true);
+                    }}
+                  >
+                    <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>Nhập mã</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </View>
+          )}
         </View>
       )}
 
       {/* ================= MODAL HIỂN THỊ CHI TIẾT SAU KHI QUÉT ================= */}
-      <Modal visible={!!lookupResult} animationType="slide" transparent>
+      <Modal visible={!!lookupResult} animationType="slide" transparent onRequestClose={handleScanAgain}>
         <View style={styles.modalBackdrop}>
           <View style={styles.modalContent}>
             {/* Modal Header */}
@@ -666,7 +523,7 @@ export default function UniversalQRScanScreen({ onBack, onOpenSerialTrace }: Pro
       </Modal>
 
       {/* ================= MODAL NHẬP MÃ THỦ CÔNG ================= */}
-      <Modal visible={showManualModal} animationType="fade" transparent>
+      <Modal visible={showManualModal} animationType="fade" transparent onRequestClose={() => setShowManualModal(false)}>
         <View style={styles.manualBackdrop}>
           <View style={styles.manualCard}>
             <View style={styles.manualHeader}>

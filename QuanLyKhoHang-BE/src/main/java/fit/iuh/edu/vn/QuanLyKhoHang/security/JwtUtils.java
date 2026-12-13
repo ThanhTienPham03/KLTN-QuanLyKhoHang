@@ -25,6 +25,10 @@ public class JwtUtils {
     @Value("${app.jwt.expiration-ms}")
     private long jwtExpirationMs;
 
+    public long getJwtExpirationMs() {
+        return jwtExpirationMs;
+    }
+
     private SecretKey getSigningKey() {
         // Dùng trực tiếp bytes của secret — không double-encode Base64
         byte[] keyBytes = jwtSecret.getBytes(java.nio.charset.StandardCharsets.UTF_8);

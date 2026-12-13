@@ -1,6 +1,7 @@
 package fit.iuh.edu.vn.QuanLyKhoHang.controller;
 
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.common.ApiResponse;
+import fit.iuh.edu.vn.QuanLyKhoHang.dto.report.AccountingNxtReportDTO;
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.report.DashboardStatsDTO;
 import fit.iuh.edu.vn.QuanLyKhoHang.dto.report.InventoryReportDTO;
 import fit.iuh.edu.vn.QuanLyKhoHang.service.ReportService;
@@ -9,6 +10,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -34,5 +36,13 @@ public class ReportController {
     @GetMapping("/inventory")
     public ResponseEntity<ApiResponse<List<InventoryReportDTO>>> getInventoryReport() {
         return ResponseEntity.ok(ApiResponse.ok(reportService.getInventoryReport()));
+    }
+
+    @Operation(summary = "Lấy báo cáo tồn kho kế toán (Nhập - Xuất - Tồn) theo phương pháp giá xuất bình quân gia quyền")
+    @GetMapping("/accounting-nxt")
+    public ResponseEntity<ApiResponse<AccountingNxtReportDTO>> getAccountingNxtReport(
+            @RequestParam(required = false) Integer year,
+            @RequestParam(required = false) Integer month) {
+        return ResponseEntity.ok(ApiResponse.ok(reportService.getAccountingNxtReport(year, month)));
     }
 }

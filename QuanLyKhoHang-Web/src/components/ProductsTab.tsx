@@ -230,7 +230,7 @@ export default function ProductsTab({ showAlert }: ProductsTabProps) {
                       <button
                         onClick={() => setQrModalData({
                           isOpen: true,
-                          title: p.name,
+                          title: p.name || p.productName || pSku,
                           subtitle: `SKU: ${pSku} • Tồn kho: ${p.stock ?? 0} cái`,
                           value: `PRODUCT:${pSku}`,
                           badgeText: 'TEM MÃ QR SẢN PHẨM',

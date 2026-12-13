@@ -32,7 +32,7 @@ interface ExportPageProps {
   products?: Product[];
   devices?: DeviceItem[];
   approvals?: Receipt[];
-  onSaveReceipt?: (receiptInfo: any) => Promise<void> | void;
+  onSaveReceipt?: (receiptInfo: any) => Promise<any> | any;
   showAlert?: (msg: string) => void;
   isMonthLocked?: boolean;
   goTo?: (tab: string) => void;
@@ -118,30 +118,53 @@ export default function ExportPage({
 
   // Lắng nghe lệnh áp dụng dự thảo tự động từ Warehouse Copilot AI
   useEffect(() => {
-    const handleApplyDraft = (e: any) => {
-      const draft = e.detail;
+    const applyDraft = (draft: any) => {
       if (!draft) return;
       if (draft.receiptCode) setReceiptCode(draft.receiptCode);
       if (draft.recipient) setCustomerName(draft.recipient);
       if (draft.note) setExportNote(draft.note);
       if (draft.items && draft.items.length > 0) {
-        const formattedItems = draft.items.map((it: any) => ({
-          sku: it.sku,
-          name: it.productName,
-          category: it.categoryName || 'Thiết bị',
-          qty: it.requestedQty,
-          unitPrice: it.unitPrice || 0,
-          totalPrice: it.totalPrice || 0,
-          imeis: [],
-        }));
+        const formattedItems = draft.items.map((it: any) => {
+          const matchedProd = products.find(
+            (p) =>
+              (it.sku && (p.sku === it.sku || p.productCode === it.sku)) ||
+              (it.productId && p.id === it.productId)
+          );
+          return {
+            sku: it.sku || matchedProd?.sku || matchedProd?.productCode || '',
+            name: it.productName || matchedProd?.name || '',
+            category: it.categoryName || matchedProd?.category || 'Thiết bị',
+            qty: it.requestedQty || 1,
+            unitPrice: it.unitPrice || matchedProd?.price || 0,
+            totalPrice: it.totalPrice || (it.requestedQty || 1) * (it.unitPrice || matchedProd?.price || 0),
+            imeis: [],
+          };
+        });
         setPendingItems(formattedItems);
       }
       setIsCreateModalOpen(true);
     };
 
+    try {
+      const pendingRaw = sessionStorage.getItem('techwms_pending_draft_issue');
+      if (pendingRaw) {
+        sessionStorage.removeItem('techwms_pending_draft_issue');
+        applyDraft(JSON.parse(pendingRaw));
+      }
+    } catch {
+      // ignore invalid draft JSON
+    }
+
+    const handleApplyDraft = (e: any) => {
+      try {
+        sessionStorage.removeItem('techwms_pending_draft_issue');
+      } catch {}
+      applyDraft(e.detail);
+    };
+
     window.addEventListener('techwms_apply_draft_issue', handleApplyDraft);
     return () => window.removeEventListener('techwms_apply_draft_issue', handleApplyDraft);
-  }, []);
+  }, [products]);
 
   const trackingMeta = useMemo(() => getProductTrackingMeta(selectedProduct), [selectedProduct]);
   const isSerialized = trackingMeta.isSerialized;
@@ -238,24 +261,24 @@ export default function ExportPage({
       importDate: new Date().toISOString(),
     }));
 
-    setDevices((prev) => [...prev, ...newDeviceItems]);
-
     try {
       await serialApi.batchAddSerials({
         productId: selectedProduct.id,
         productCode: selectedProduct.sku,
         serials: validCodes,
       });
-    } catch (e) {
-      console.warn('Backend batchAddSerials sync:', e);
-    }
 
-    if (showAlert) {
-      showAlert(`Đã nạp thành công ${validCodes.length} mã vào kho cho "${selectedProduct.name}"!`);
+      setDevices((prev) => [...prev, ...newDeviceItems]);
+      if (showAlert) {
+        showAlert(`Đã nạp thành công ${validCodes.length} mã vào kho cho "${selectedProduct.name}"!`);
+      }
+      setManualImeisText('');
+      setIsManualAddModalOpen(false);
+    } catch (e: any) {
+      if (showAlert) {
+        showAlert(`Lỗi nạp mã IMEI/Serial: ${e?.message || 'Không thể đồng bộ lên máy chủ'}`);
+      }
     }
-
-    setManualImeisText('');
-    setIsManualAddModalOpen(false);
   };
 
   // Tìm kiếm phiếu xuất kho
@@ -509,7 +532,7 @@ export default function ExportPage({
       return;
     }
     const prod = products.find((p) => (p.sku || p.productCode) === sku);
-    const maxStock = Number(prod?.stock || (prod as any)?.currentStock) || 9999;
+    const maxStock = Number(prod?.stock ?? (prod as any)?.currentStock ?? 0);
     if (newQty > maxStock) {
       if (showAlert) showAlert(`Tồn kho chỉ còn ${maxStock}. Không thể vượt quá tồn kho!`);
       return;
@@ -557,7 +580,7 @@ export default function ExportPage({
   };
 
   // Xác nhận tạo phiếu xuất hàng gửi Quản lý duyệt
-  const handleSubmitExportReceipt = () => {
+  const handleSubmitExportReceipt = async () => {
     if (isMonthLocked) {
       if (showAlert) showAlert('Kỳ tháng hiện tại đang bị KHÓA SỔ! Không thể tạo phiếu xuất.');
       return;
@@ -597,7 +620,7 @@ export default function ExportPage({
     );
 
     if (onSaveReceipt) {
-      onSaveReceipt({
+      const saved = await onSaveReceipt({
         type: 'export',
         code: receiptCode.trim(),
         receiptCode: receiptCode.trim(),
@@ -614,11 +637,12 @@ export default function ExportPage({
         totalAmount: totalReceiptAmount,
       });
 
-      setPendingItems([]);
-      setExportNote('');
-      setReceiptCode(generateNewExportReceiptCode());
-      setIsCreateModalOpen(false);
-      if (showAlert) showAlert(`Đã tạo phiếu xuất kho ${receiptCode} thành công! Phiếu đang chờ Quản lý duyệt.`);
+      if (saved) {
+        setPendingItems([]);
+        setExportNote('');
+        setReceiptCode(generateNewExportReceiptCode());
+        setIsCreateModalOpen(false);
+      }
     } else if (showAlert) {
       showAlert(`Đã tạo phiếu xuất ${receiptCode} thành công!`);
       setIsCreateModalOpen(false);
@@ -659,7 +683,7 @@ export default function ExportPage({
 
       {/* MODAL: TỰ NHẬP DANH SÁCH MÃ IMEI/SERIAL CÒN THIẾU */}
       {isManualAddModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-xl w-full shadow-2xl border border-slate-200 p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex justify-between items-start border-b border-slate-100 pb-3">
               <div className="flex items-center space-x-3">
@@ -730,7 +754,7 @@ export default function ExportPage({
 
       {/* ===================== MODAL: TẠO PHIẾU XUẤT KHO ===================== */}
       {isCreateModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 md:p-6 overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 md:p-6 overflow-y-auto">
           <div className="bg-slate-100 border border-slate-200 rounded-3xl max-w-6xl w-full max-h-[92vh] overflow-y-auto shadow-2xl p-5 md:p-7 space-y-5 relative animate-in fade-in zoom-in-95 duration-200">
             {/* Header Modal */}
             <div className="flex justify-between items-center pb-3 border-b border-slate-200 bg-white -m-5 md:-m-7 p-5 md:p-7 mb-5 rounded-t-3xl">
@@ -817,7 +841,7 @@ export default function ExportPage({
                       type="date"
                       value={receiptDate}
                       onChange={(e) => setReceiptDate(e.target.value)}
-                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 cursor-pointer shadow-2xs"
+                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 cursor-pointer shadow-sm"
                     />
                   </div>
 
@@ -941,7 +965,7 @@ export default function ExportPage({
                     <select
                       value={selectedSku}
                       onChange={(e) => handleSelectProduct(e.target.value)}
-                      className="w-full bg-white border border-slate-300 hover:border-slate-400 focus:border-blue-500 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-blue-100 transition shadow-2xs cursor-pointer"
+                      className="w-full bg-white border border-slate-300 hover:border-slate-400 focus:border-blue-500 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-blue-100 transition shadow-sm cursor-pointer"
                     >
                       {activeProducts.length === 0 ? (
                         <option value="">-- Không có sản phẩm đang kinh doanh --</option>
@@ -1018,7 +1042,7 @@ export default function ExportPage({
                           </div>
                         </div>
 
-                        <div className="p-3 bg-white border border-slate-200 rounded-xl flex flex-wrap gap-2 max-h-48 overflow-y-auto shadow-2xs">
+                        <div className="p-3 bg-white border border-slate-200 rounded-xl flex flex-wrap gap-2 max-h-48 overflow-y-auto shadow-sm">
                           {availableInStockImeis.map((dev) => {
                             const isSelected = selectedImeisToExport.includes(dev.imei);
                             return (
@@ -1028,7 +1052,7 @@ export default function ExportPage({
                                 onClick={() => toggleSelectImei(dev.imei)}
                                 className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition flex items-center space-x-2 cursor-pointer border select-none ${
                                   isSelected
-                                    ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                                    ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
                                     : 'bg-slate-50 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border-slate-200 hover:border-blue-300'
                                 }`}
                               >
@@ -1059,7 +1083,7 @@ export default function ExportPage({
                           <CurrencyInput
                             value={exportUnitPrice}
                             onValueChange={(_, num) => setExportUnitPrice(num)}
-                            className="w-full h-10 bg-white border border-slate-300 rounded-xl px-3.5 text-xs font-bold font-mono text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 shadow-2xs pr-8"
+                            className="w-full h-10 bg-white border border-slate-300 rounded-xl px-3.5 text-xs font-bold font-mono text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 shadow-sm pr-8"
                           />
                         </div>
 
@@ -1089,13 +1113,6 @@ export default function ExportPage({
                       }}
                       className="space-y-3 pt-1"
                     >
-                      <div className="p-3 bg-blue-50/70 border border-blue-200 rounded-xl text-xs text-blue-800 flex items-center space-x-2">
-                        <Boxes className="w-4 h-4 text-blue-600 shrink-0" />
-                        <span>
-                          Mặt hàng <b>{selectedProduct?.name}</b> là tai nghe / phụ kiện &bull; Quản lý theo <b>số lượng tồn kho</b> (không sử dụng mã IMEI). Vui lòng nhập số lượng cần xuất bên dưới.
-                        </span>
-                      </div>
-
                       <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
                         {/* Số lượng cần xuất */}
                         <div className="sm:col-span-4 space-y-1">
@@ -1106,10 +1123,10 @@ export default function ExportPage({
                             <input
                               type="number"
                               min="1"
-                              max={selectedProduct?.stock || (selectedProduct as any)?.currentStock || 9999}
+                              max={selectedProduct?.stock ?? (selectedProduct as any)?.currentStock ?? 0}
                               value={quantityInput}
                               onChange={(e) => setQuantityInput(Math.max(1, parseInt(e.target.value) || 1))}
-                              className="w-full h-10 bg-white border border-slate-300 rounded-xl px-3.5 text-xs font-bold font-mono text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 shadow-2xs"
+                              className="w-full h-10 bg-white border border-slate-300 rounded-xl px-3.5 text-xs font-bold font-mono text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 shadow-sm"
                             />
                             <span className="absolute right-3 top-2.5 text-xs text-slate-400 font-semibold pointer-events-none">
                               {selectedProduct?.unit || 'chiếc'}
@@ -1123,7 +1140,7 @@ export default function ExportPage({
                           <CurrencyInput
                             value={exportUnitPrice}
                             onValueChange={(_, num) => setExportUnitPrice(num)}
-                            className="w-full h-10 bg-white border border-slate-300 rounded-xl px-3.5 text-xs font-bold font-mono text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 shadow-2xs pr-8"
+                            className="w-full h-10 bg-white border border-slate-300 rounded-xl px-3.5 text-xs font-bold font-mono text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 shadow-sm pr-8"
                           />
                         </div>
 
@@ -1143,7 +1160,7 @@ export default function ExportPage({
                 </div>
 
                 {/* Bảng danh sách hàng hóa trong phiếu xuất */}
-                <div className="overflow-x-auto rounded-xl border border-slate-200 shadow-2xs">
+                <div className="overflow-x-auto rounded-xl border border-slate-200 shadow-sm">
                   <table className="w-full text-left text-sm border-collapse">
                     <thead className="bg-slate-50 text-blue-700 text-xs uppercase font-semibold">
                       <tr>
@@ -1208,7 +1225,7 @@ export default function ExportPage({
                               {(item.imeis || []).map((code: string) => (
                                 <span
                                   key={code}
-                                  className="font-mono text-[11px] font-bold bg-white text-blue-700 border border-blue-200 px-2 py-0.5 rounded shadow-2xs flex items-center space-x-1"
+                                  className="font-mono text-[11px] font-bold bg-white text-blue-700 border border-blue-200 px-2 py-0.5 rounded shadow-sm flex items-center space-x-1"
                                 >
                                   <span>{code}</span>
                                   <button
@@ -1519,7 +1536,7 @@ export default function ExportPage({
                                     {(it.imeis || []).map((code: string) => (
                                       <span
                                         key={code}
-                                        className="font-mono text-[11px] font-bold bg-white text-blue-700 border border-blue-200 px-2 py-0.5 rounded shadow-2xs"
+                                        className="font-mono text-[11px] font-bold bg-white text-blue-700 border border-blue-200 px-2 py-0.5 rounded shadow-sm"
                                       >
                                         {code}
                                       </span>

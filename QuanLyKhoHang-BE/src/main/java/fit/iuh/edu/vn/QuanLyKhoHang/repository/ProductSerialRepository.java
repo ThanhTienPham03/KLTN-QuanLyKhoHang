@@ -2,7 +2,9 @@ package fit.iuh.edu.vn.QuanLyKhoHang.repository;
 
 import fit.iuh.edu.vn.QuanLyKhoHang.entity.ProductSerial;
 import fit.iuh.edu.vn.QuanLyKhoHang.enums.ImeiStatus;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -25,7 +27,19 @@ public interface ProductSerialRepository extends JpaRepository<ProductSerial, Lo
     @Query("SELECT ps FROM ProductSerial ps WHERE ps.serialNumber IN :serials")
     List<ProductSerial> findBySerialNumberIn(@Param("serials") List<String> serials);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT ps FROM ProductSerial ps WHERE ps.serialNumber IN :serials")
+    List<ProductSerial> findBySerialNumberInForUpdate(@Param("serials") List<String> serials);
+
     List<ProductSerial> findByProductId(Long productId);
+
+    @Query("SELECT ps FROM ProductSerial ps " +
+           "LEFT JOIN FETCH ps.product p " +
+           "LEFT JOIN FETCH p.category " +
+           "LEFT JOIN FETCH ps.receiptDetail rd " +
+           "LEFT JOIN FETCH rd.goodsReceipt gr " +
+           "LEFT JOIN FETCH gr.supplier")
+    List<ProductSerial> findAllWithDetails();
 
     @Query("SELECT ps FROM ProductSerial ps " +
            "LEFT JOIN FETCH ps.product p " +
@@ -42,4 +56,3 @@ public interface ProductSerialRepository extends JpaRepository<ProductSerial, Lo
            "WHERE UPPER(TRIM(ps.serialNumber)) = UPPER(TRIM(:serialNumber))")
     Optional<ProductSerial> findBySerialNumberWithTrace(@Param("serialNumber") String serialNumber);
 }
-

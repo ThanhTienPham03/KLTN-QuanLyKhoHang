@@ -135,6 +135,7 @@ export default function StaffPage({
 
   // ─── Handlers Chỉnh sửa & Xóa ────────────────────────────────────────
   const handleOpenEditModal = (st: User) => {
+    if (st.id == null) return;
     setEditFormData({
       id: st.id,
       fullName: st.fullName || st.name || '',
@@ -193,7 +194,7 @@ export default function StaffPage({
   };
 
   const handleConfirmDelete = async () => {
-    if (!deletingStaff || !onDeleteStaff) return;
+    if (!deletingStaff || deletingStaff.id == null || !onDeleteStaff) return;
     setDeleteLoading(true);
     try {
       await onDeleteStaff(deletingStaff.id, deletingStaff.fullName || deletingStaff.username);
@@ -343,8 +344,8 @@ export default function StaffPage({
 
                     {/* Nút Khóa / Mở tài khoản */}
                     <button
-                      onClick={() => onToggleStaff(st.id)}
-                      disabled={st.id === currentUser?.id}
+                      onClick={() => st.id != null && onToggleStaff(st.id)}
+                      disabled={st.id == null || st.id === currentUser?.id}
                       title={st.id === currentUser?.id ? 'Không thể tự khóa tài khoản của chính mình' : st.active ? 'Khóa tài khoản' : 'Mở khóa tài khoản'}
                       className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer border ${
                         st.id === currentUser?.id

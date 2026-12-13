@@ -43,8 +43,8 @@ public class GoodsIssueService {
     @Transactional(readOnly = true)
     public List<GoodsIssueResponse> getAllIssues(ReceiptStatus status) {
         List<GoodsIssue> list = (status != null)
-                ? goodsIssueRepository.findByStatusOrderByIssueDateDesc(status)
-                : goodsIssueRepository.findAllByOrderByIssueDateDesc();
+                ? goodsIssueRepository.findByStatusWithDetailsOrderByIssueDateDesc(status)
+                : goodsIssueRepository.findAllWithDetailsOrderByIssueDateDesc();
         return list.stream().map(this::mapToResponse).collect(Collectors.toList());
     }
 
@@ -86,9 +86,11 @@ public class GoodsIssueService {
                         "' (SKU: " + product.getProductCode() + ") đã NGỪNG BÁN, không thể tạo phiếu xuất kho!");
             }
 
-            if (product.getStock() < itemReq.getQuantity()) {
+            int pendingReserved = goodsIssueRepository.sumQuantityByProductIdAndIssueStatus(product.getId(), ReceiptStatus.CHO_DUYET);
+            int availableStock = (product.getStock() != null ? product.getStock() : 0) - pendingReserved;
+            if (availableStock < itemReq.getQuantity()) {
                 throw new BadRequestException("Sản phẩm '" + product.getProductName() +
-                        "' không đủ tồn kho để xuất (Tồn: " + product.getStock() +
+                        "' không đủ tồn kho khả dụng để xuất (Khả dụng: " + Math.max(0, availableStock) +
                         ", Yêu cầu: " + itemReq.getQuantity() + ")!");
             }
 
@@ -112,8 +114,14 @@ public class GoodsIssueService {
                 }
 
                 List<String> cleanSerials = itemReq.getImeiSerials().stream()
+                        .filter(Objects::nonNull)
                         .map(s -> s.trim().toUpperCase())
+                        .filter(s -> !s.isEmpty())
                         .collect(Collectors.toList());
+
+                if (cleanSerials.size() != itemReq.getQuantity()) {
+                    throw new BadRequestException("Danh sách Serial/IMEI không hợp lệ hoặc thiếu so với số lượng yêu cầu!");
+                }
 
                 Set<String> uniqueSerials = new HashSet<>(cleanSerials);
                 if (uniqueSerials.size() != cleanSerials.size()) {
@@ -125,7 +133,7 @@ public class GoodsIssueService {
                     }
                 }
 
-                List<ProductSerial> serialEntities = productSerialRepository.findBySerialNumberIn(cleanSerials);
+                List<ProductSerial> serialEntities = productSerialRepository.findBySerialNumberInForUpdate(cleanSerials);
                 if (serialEntities.size() != cleanSerials.size()) {
                     throw new BadRequestException("Có số Serial/IMEI không tìm thấy trong hệ thống!");
                 }
@@ -179,13 +187,15 @@ public class GoodsIssueService {
 
     @Transactional
     public GoodsIssueResponse confirmIssue(Long id, Employee approver) {
-        GoodsIssue issue = goodsIssueRepository.findByIdWithDetails(id)
+        GoodsIssue issue = goodsIssueRepository.findByIdWithDetailsForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiếu xuất kho với ID: " + id));
 
-        int issueYear = issue.getIssueDate() != null ? issue.getIssueDate().getYear() : LocalDateTime.now().getYear();
-        int issueMonth = issue.getIssueDate() != null ? issue.getIssueDate().getMonthValue() : LocalDateTime.now().getMonthValue();
-        if (monthlyClosingService.isMonthClosed(issueYear, issueMonth)) {
-            throw new BadRequestException("Kỳ kho tháng " + issueMonth + "/" + issueYear + " đã bị KHÓA SỔ! Không thể thực hiện xuất kho.");
+        LocalDateTime now = LocalDateTime.now();
+        int issueYear = issue.getIssueDate() != null ? issue.getIssueDate().getYear() : now.getYear();
+        int issueMonth = issue.getIssueDate() != null ? issue.getIssueDate().getMonthValue() : now.getMonthValue();
+        if (monthlyClosingService.isMonthClosed(issueYear, issueMonth)
+                || monthlyClosingService.isMonthClosed(now.getYear(), now.getMonthValue())) {
+            throw new BadRequestException("Kỳ kho hiện tại hoặc kỳ của phiếu đã bị KHÓA SỔ! Không thể thực hiện xuất kho.");
         }
 
         if (issue.getStatus() != ReceiptStatus.CHO_DUYET) {
@@ -216,6 +226,12 @@ public class GoodsIssueService {
 
             // Cập nhật trạng thái Serial sang EXPORTED
             for (ProductSerial ps : detail.getSerials()) {
+                if (ps.getStatus() != ImeiStatus.PENDING_OUT
+                        || ps.getIssueDetail() == null
+                        || !detail.getId().equals(ps.getIssueDetail().getId())) {
+                    throw new BadRequestException("Serial/IMEI '" + ps.getSerialNumber()
+                            + "' không còn ở trạng thái chờ xuất hợp lệ cho phiếu này!");
+                }
                 ps.setStatus(ImeiStatus.EXPORTED);
                 serialsToUpdate.add(ps);
 
@@ -264,7 +280,7 @@ public class GoodsIssueService {
 
     @Transactional
     public GoodsIssueResponse cancelIssue(Long id) {
-        GoodsIssue issue = goodsIssueRepository.findByIdWithDetails(id)
+        GoodsIssue issue = goodsIssueRepository.findByIdWithDetailsForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiếu xuất kho với ID: " + id));
 
         int issueYear = issue.getIssueDate() != null ? issue.getIssueDate().getYear() : LocalDateTime.now().getYear();

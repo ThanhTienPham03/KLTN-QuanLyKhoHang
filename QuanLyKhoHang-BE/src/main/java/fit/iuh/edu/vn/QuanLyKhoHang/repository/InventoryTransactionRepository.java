@@ -41,12 +41,30 @@ public interface InventoryTransactionRepository extends JpaRepository<InventoryT
             @Param("endDate") LocalDateTime endDate
     );
 
+    @Query("SELECT it FROM InventoryTransaction it " +
+           "LEFT JOIN FETCH it.product " +
+           "LEFT JOIN FETCH it.employee " +
+           "LEFT JOIN FETCH it.serial " +
+           "WHERE it.employee.id = :employeeId " +
+           "ORDER BY it.transactionDate DESC")
+    List<InventoryTransaction> findByEmployeeIdOrderByTransactionDateDesc(@Param("employeeId") Long employeeId);
+
     @Query("SELECT COALESCE(SUM(it.quantityChange), 0) FROM InventoryTransaction it " +
            "WHERE it.product.id = :productId " +
            "AND it.transactionType = :type " +
            "AND it.transactionDate >= :startDate AND it.transactionDate < :endDate")
     Integer sumQuantityByProductAndTypeAndDateRange(
             @Param("productId") Long productId,
+            @Param("type") TransactionType type,
+            @Param("startDate") LocalDateTime startDate,
+            @Param("endDate") LocalDateTime endDate
+    );
+
+    @Query("SELECT it.product.id, COALESCE(SUM(it.quantityChange), 0) FROM InventoryTransaction it " +
+           "WHERE it.transactionType = :type " +
+           "AND it.transactionDate >= :startDate AND it.transactionDate < :endDate " +
+           "GROUP BY it.product.id")
+    List<Object[]> sumQuantityGroupedByProductAndTypeAndDateRange(
             @Param("type") TransactionType type,
             @Param("startDate") LocalDateTime startDate,
             @Param("endDate") LocalDateTime endDate

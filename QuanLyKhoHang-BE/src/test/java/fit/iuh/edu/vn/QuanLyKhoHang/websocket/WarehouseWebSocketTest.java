@@ -104,5 +104,18 @@ class WarehouseWebSocketTest {
         assertTrue(accepted);
         assertEquals("EMP002", attrs.get(JwtHandshakeInterceptor.ATTR_USERNAME));
         assertEquals("NHAN_VIEN_KHO", attrs.get(JwtHandshakeInterceptor.ATTR_ROLE));
+
+        MockHttpServletRequest cookieReq = new MockHttpServletRequest("GET", "/ws/events");
+        cookieReq.setCookies(new jakarta.servlet.http.Cookie("techwms_token", "valid-jwt"));
+        MockHttpServletResponse cookieRes = new MockHttpServletResponse();
+        Map<String, Object> cookieAttrs = new HashMap<>();
+        boolean cookieAccepted = interceptor.beforeHandshake(
+                new ServletServerHttpRequest(cookieReq),
+                new ServletServerHttpResponse(cookieRes),
+                wsHandler,
+                cookieAttrs);
+        assertTrue(cookieAccepted);
+        assertEquals("EMP002", cookieAttrs.get(JwtHandshakeInterceptor.ATTR_USERNAME));
+        assertEquals("NHAN_VIEN_KHO", cookieAttrs.get(JwtHandshakeInterceptor.ATTR_ROLE));
     }
 }

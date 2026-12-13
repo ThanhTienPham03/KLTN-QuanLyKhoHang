@@ -415,6 +415,11 @@ export default function WarehouseCopilot() {
   };
 
   const handleOpenDraftExport = (draftData: any) => {
+    try {
+      sessionStorage.setItem('techwms_pending_draft_issue', JSON.stringify(draftData));
+    } catch {
+      // ignore storage quota errors
+    }
     navigate('/export');
     window.dispatchEvent(
       new CustomEvent('techwms_apply_draft_issue', {
@@ -469,7 +474,7 @@ export default function WarehouseCopilot() {
           title="Kéo chuột để di chuyển vị trí • Bấm để mở Trợ lý Kho (Ctrl + J)"
         >
           <GripVertical className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-600 shrink-0" />
-          <div className="w-6 h-6 rounded-lg bg-blue-600 flex items-center justify-center text-white font-bold text-xs shadow-xs shrink-0">
+          <div className="w-6 h-6 rounded-lg bg-blue-600 flex items-center justify-center text-white font-bold text-xs shadow-sm shrink-0">
             W
           </div>
           <div className="flex flex-col text-left">
@@ -520,7 +525,7 @@ export default function WarehouseCopilot() {
               {!isDocked && (
                 <GripVertical className="w-4 h-4 text-slate-400 -ml-1.5 hidden sm:block shrink-0" />
               )}
-              <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white font-bold text-xs shadow-xs shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white font-bold text-xs shadow-sm shrink-0">
                 WMS
               </div>
               <div>
@@ -596,8 +601,8 @@ export default function WarehouseCopilot() {
                 <div
                   className={`max-w-[92%] rounded-xl px-4 py-3 text-xs leading-relaxed ${
                     msg.role === 'user'
-                      ? 'bg-blue-600 text-white rounded-br-xs shadow-xs font-medium'
-                      : 'bg-white text-slate-800 border border-slate-200 rounded-bl-xs shadow-xs'
+                      ? 'bg-blue-600 text-white rounded-br-sm shadow-sm font-medium'
+                      : 'bg-white text-slate-800 border border-slate-200 rounded-bl-sm shadow-sm'
                   }`}
                 >
                   {/* SUBTLE AUDIT BADGE */}
@@ -697,6 +702,7 @@ export default function WarehouseCopilot() {
                               items: [
                                 {
                                   productId: msg.actionData.productId,
+                                  sku: msg.actionData.sku || msg.actionData.productCode,
                                   productName: msg.actionData.name,
                                   requestedQty: 1,
                                   availableStock: msg.actionData.availableStock,
@@ -847,7 +853,7 @@ export default function WarehouseCopilot() {
 
                       <button
                         onClick={() => handleOpenDraftExport(msg.actionData)}
-                        className="w-full py-2 px-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold text-xs flex items-center justify-center space-x-1.5 shadow-xs transition-colors cursor-pointer active:scale-98"
+                        className="w-full py-2 px-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold text-xs flex items-center justify-center space-x-1.5 shadow-sm transition-colors cursor-pointer active:scale-95"
                       >
                         <span>Xem & Xác nhận duyệt phiếu xuất</span>
                         <ArrowRight className="w-3.5 h-3.5 ml-1" />
@@ -872,7 +878,7 @@ export default function WarehouseCopilot() {
                       </p>
                       <button
                         onClick={handleOpenReorder}
-                        className="w-full py-2 px-3 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-semibold text-xs flex items-center justify-center space-x-1.5 transition-colors cursor-pointer active:scale-98"
+                        className="w-full py-2 px-3 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-semibold text-xs flex items-center justify-center space-x-1.5 transition-colors cursor-pointer active:scale-95"
                       >
                         <span>Tạo dự thảo phiếu nhập kho</span>
                         <ChevronRight className="w-3.5 h-3.5" />
@@ -886,7 +892,7 @@ export default function WarehouseCopilot() {
             ))}
 
             {isLoading && (
-              <div className="flex items-center space-x-2 text-slate-600 text-xs py-2 px-3.5 bg-white rounded-xl w-fit border border-slate-200 shadow-xs">
+              <div className="flex items-center space-x-2 text-slate-600 text-xs py-2 px-3.5 bg-white rounded-xl w-fit border border-slate-200 shadow-sm">
                 <span className="w-2 h-2 rounded-full bg-blue-600 animate-ping" />
                 <span>Đang truy vấn cơ sở dữ liệu kho...</span>
               </div>
@@ -952,7 +958,7 @@ export default function WarehouseCopilot() {
               <button
                 type="submit"
                 disabled={!input.trim() || isLoading}
-                className="p-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 disabled:hover:bg-blue-600 text-white rounded-xl transition-colors shadow-xs cursor-pointer shrink-0"
+                className="p-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 disabled:hover:bg-blue-600 text-white rounded-xl transition-colors shadow-sm cursor-pointer shrink-0"
                 title="Gửi yêu cầu"
               >
                 <Send className="w-4 h-4" />
@@ -987,8 +993,18 @@ function renderEnterpriseFormattedText(text: string) {
   });
 }
 
-function parseEnterpriseMarkdown(str: string): string {
+function escapeHtml(str: string): string {
   return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function parseEnterpriseMarkdown(str: string): string {
+  const escaped = escapeHtml(str);
+  return escaped
     .replace(/\*\*(.*?)\*\*/g, '<strong class="font-semibold text-slate-900">$1</strong>')
     .replace(/\*(.*?)\*/g, '<span class="text-slate-600 italic">$1</span>')
     .replace(

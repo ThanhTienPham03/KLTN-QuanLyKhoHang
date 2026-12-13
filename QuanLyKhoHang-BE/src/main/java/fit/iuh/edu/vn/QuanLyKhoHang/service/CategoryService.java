@@ -44,6 +44,12 @@ public class CategoryService {
         String code = (dto.getCode() != null && !dto.getCode().trim().isEmpty())
                 ? dto.getCode().trim().toUpperCase()
                 : ("CAT-" + System.currentTimeMillis() % 100000);
+        while ((dto.getCode() == null || dto.getCode().trim().isEmpty()) && categoryRepository.existsByCategoryCode(code)) {
+            code = "CAT-" + (System.nanoTime() % 1000000);
+        }
+        if (categoryRepository.existsByCategoryCode(code)) {
+            throw new BadRequestException("Mã danh mục '" + code + "' đã tồn tại");
+        }
 
         Category category = Category.builder()
                 .categoryCode(code)
@@ -69,8 +75,12 @@ public class CategoryService {
 
         category.setCategoryName(cleanName);
         category.setDescription(dto.getDescription());
-        if (dto.getCode() != null) {
-            category.setCategoryCode(dto.getCode().trim().toUpperCase());
+        if (dto.getCode() != null && !dto.getCode().trim().isEmpty()) {
+            String newCode = dto.getCode().trim().toUpperCase();
+            if (!newCode.equalsIgnoreCase(category.getCategoryCode()) && categoryRepository.existsByCategoryCode(newCode)) {
+                throw new BadRequestException("Mã danh mục '" + newCode + "' đã tồn tại");
+            }
+            category.setCategoryCode(newCode);
         }
         Category saved = categoryRepository.save(category);
         eventPublisher.publish("CATEGORY_CHANGED", "CATEGORY", saved.getId(), saved.getCategoryCode(), "UPDATED",

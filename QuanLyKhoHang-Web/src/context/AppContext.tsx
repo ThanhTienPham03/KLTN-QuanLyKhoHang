@@ -48,15 +48,8 @@ export default function AppProvider({ children }: AppProviderProps) {
 
   // ─── Authentication ─────────────────────────────────────────────
 
-  const [currentUser, setCurrentUser] = useState<User | null>(() => {
-    try {
-      const saved = localStorage.getItem('techwms_user');
-      const token = localStorage.getItem('techwms_token');
-      return saved && token ? JSON.parse(saved) : null;
-    } catch {
-      return null;
-    }
-  });
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [authChecking, setAuthChecking] = useState<boolean>(true);
 
   const isManager = currentUser?.role === 'QUAN_LY_KHO';
 
@@ -84,6 +77,8 @@ export default function AppProvider({ children }: AppProviderProps) {
   const refreshInFlightRef = useRef<boolean>(false);
   const pendingRefreshRef = useRef<boolean>(false);
   const wsRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const currentUserRef = useRef<User | null>(null);
+  currentUserRef.current = currentUser;
 
   const markLocalMutation = useCallback(() => {
     lastLocalMutationAtRef.current = Date.now();
@@ -109,13 +104,43 @@ export default function AppProvider({ children }: AppProviderProps) {
     toastTimerRef.current = setTimeout(() => setToast(null), 4000);
   }, []);
 
+  const hideToast = useCallback(() => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setToast(null);
+  }, []);
+
   // ─── Auth Actions ─────────────────────────────────────────────────
 
-  const login = async (username: string, password: string): Promise<User> => {
+  const clearSessionState = useCallback(() => {
+    localStorage.removeItem('techwms_token');
+    localStorage.removeItem('token');
+    localStorage.removeItem('techwms_user');
+    setCurrentUser(null);
+    setProducts([]);
+    setCategories([]);
+    setSuppliers([]);
+    setReceipts([]);
+    setDevices([]);
+    setStaffList([]);
+    setAuditLogs([]);
+    setMonthLocks([]);
+    setDashboardStats(null);
+    setInventoryReports([]);
+    setApprovals([]);
+    setIsMonthLocked(false);
+    setPage('dashboard');
+  }, []);
+
+  const login = async (username: string, password: string, rememberMe = true): Promise<User> => {
     setLoading(true);
     try {
-      const data = await authApi.login(username, password);
-      localStorage.setItem('techwms_token', data.token);
+      const data = await authApi.login(username, password, rememberMe);
+      localStorage.removeItem('techwms_token');
+      localStorage.removeItem('token');
+      localStorage.removeItem('techwms_user');
       const userObj: User = {
         id: data.id,
         username: data.username,
@@ -123,7 +148,6 @@ export default function AppProvider({ children }: AppProviderProps) {
         email: data.email,
         role: data.role,
       };
-      localStorage.setItem('techwms_user', JSON.stringify(userObj));
       setCurrentUser(userObj);
       showToast(`Đăng nhập thành công! Chào mừng ${userObj.fullName}`, 'success');
       return userObj;
@@ -149,22 +173,13 @@ export default function AppProvider({ children }: AppProviderProps) {
     }
   };
 
-  const logout = () => {
-    localStorage.removeItem('techwms_token');
-    localStorage.removeItem('techwms_user');
-    setCurrentUser(null);
-    setProducts([]);
-    setCategories([]);
-    setSuppliers([]);
-    setReceipts([]);
-    setDevices([]);
-    setStaffList([]);
-    setAuditLogs([]);
-    setMonthLocks([]);
-    setDashboardStats(null);
-    setInventoryReports([]);
-    setApprovals([]);
-    setPage('dashboard');
+  const logout = async () => {
+    try {
+      await authApi.logout();
+    } catch {
+      // Vẫn dọn state phía client kể cả khi gọi API logout lỗi mạng
+    }
+    clearSessionState();
     showToast('Đã đăng xuất khỏi hệ thống', 'info');
   };
 
@@ -325,7 +340,7 @@ export default function AppProvider({ children }: AppProviderProps) {
    * Nguồn dữ liệu duy nhất — không fetch data ở component khác.
    */
   const refreshData = useCallback(async (silent = false) => {
-    if (!localStorage.getItem('techwms_token')) return;
+    if (!currentUser) return;
 
     if (refreshInFlightRef.current) {
       pendingRefreshRef.current = true;
@@ -345,12 +360,10 @@ export default function AppProvider({ children }: AppProviderProps) {
         reportApi.getInventoryReport(),
       ]);
 
-      // Token hết hạn → đăng xuất
-      if (
-        prodRes.status === 'rejected' &&
-        (prodRes.reason?.status === 401 || prodRes.reason?.status === 403)
-      ) {
-        logout();
+      // Token hết hạn (401) → dọn phiên và xóa cookie hết hạn
+      if (prodRes.status === 'rejected' && prodRes.reason?.status === 401) {
+        clearSessionState();
+        authApi.logout().catch(() => {});
         return;
       }
 
@@ -418,12 +431,14 @@ export default function AppProvider({ children }: AppProviderProps) {
     } finally {
       refreshInFlightRef.current = false;
       if (!silent) setLoading(false);
-      if (pendingRefreshRef.current) {
+      if (pendingRefreshRef.current && currentUserRef.current) {
         pendingRefreshRef.current = false;
         void refreshData(true);
+      } else {
+        pendingRefreshRef.current = false;
       }
     }
-  }, [currentUser]);
+  }, [currentUser, clearSessionState]);
 
   // ─── CRUD Actions ─────────────────────────────────────────────────
 
@@ -471,7 +486,6 @@ export default function AppProvider({ children }: AppProviderProps) {
     markLocalMutation();
     const res = await supplierApi.delete(id);
     await refreshData();
-    showToast('Đã xóa nhà cung cấp');
     return res;
   };
 
@@ -479,7 +493,6 @@ export default function AppProvider({ children }: AppProviderProps) {
     markLocalMutation();
     const res = await receiptApi.create(data);
     await refreshData();
-    showToast('Tạo phiếu kho thành công!');
     return res;
   };
 
@@ -577,6 +590,31 @@ export default function AppProvider({ children }: AppProviderProps) {
 
   // ─── Effects ──────────────────────────────────────────────────────
 
+  // Khôi phục phiên đăng nhập từ HttpOnly Cookie khi tải trang
+  useEffect(() => {
+    let active = true;
+    localStorage.removeItem('techwms_token');
+    localStorage.removeItem('token');
+    localStorage.removeItem('techwms_user');
+
+    authApi.getMe({ skipAuthEvent: true })
+      .then((user) => {
+        if (!active) return;
+        setCurrentUser(user || null);
+      })
+      .catch(() => {
+        if (!active) return;
+        setCurrentUser(null);
+      })
+      .finally(() => {
+        if (active) setAuthChecking(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
   // Đồng bộ dữ liệu khi người dùng đăng nhập
   useEffect(() => {
     if (currentUser) refreshData();
@@ -584,15 +622,17 @@ export default function AppProvider({ children }: AppProviderProps) {
 
   // Kết nối WebSocket real-time để tự động đồng bộ mọi quy trình mà không cần Refresh
   useEffect(() => {
-    const token = localStorage.getItem('techwms_token');
-    if (!currentUser || !token) {
+    if (!currentUser) {
       setWsStatus('disconnected');
       return;
     }
 
     const client = createWarehouseSocketClient({
-      token,
       onStatusChange: setWsStatus,
+      onReconnectGiveUp: () => {
+        // Kiểm tra lại phiên HttpOnly cookie; nếu 401 client.ts sẽ phát techwms_logout và dừng WS
+        void authApi.getMe().catch(() => {});
+      },
       onEvent: (event: WarehouseEventPayload) => {
         if (wsRefreshTimerRef.current) {
           clearTimeout(wsRefreshTimerRef.current);
@@ -626,12 +666,13 @@ export default function AppProvider({ children }: AppProviderProps) {
   // Bắt sự kiện buộc logout từ HTTP client (401)
   useEffect(() => {
     const handleLogout = () => {
-      setCurrentUser(null);
+      if (!currentUserRef.current) return;
+      clearSessionState();
       showToast('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại!', 'warning');
     };
     window.addEventListener('techwms_logout', handleLogout);
     return () => window.removeEventListener('techwms_logout', handleLogout);
-  }, [showToast]);
+  }, [clearSessionState, showToast]);
 
   // ─── Context Value ─────────────────────────────────────────────────
 
@@ -644,9 +685,11 @@ export default function AppProvider({ children }: AppProviderProps) {
         // Toast
         toast,
         showToast,
+        hideToast,
         // Auth
         currentUser,
         setCurrentUser,
+        authChecking,
         isManager,
         login,
         register,

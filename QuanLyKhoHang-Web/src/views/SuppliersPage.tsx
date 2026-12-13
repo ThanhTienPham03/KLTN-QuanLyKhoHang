@@ -14,6 +14,7 @@ import {
   Filter,
   Pencil,
   Trash2,
+  AlertTriangle,
 } from 'lucide-react';
 import { Supplier } from '../types';
 import PageBanner from '../components/PageBanner';
@@ -23,8 +24,8 @@ interface SuppliersPageProps {
   setSuppliers?: React.Dispatch<React.SetStateAction<Supplier[]>>;
   onAddSupplier?: (data: Partial<Supplier>) => Promise<boolean | any>;
   onUpdateSupplier?: (id: number | string, data: Partial<Supplier>) => Promise<boolean | any>;
-  onDeleteSupplier?: (id: number | string) => Promise<any>;
-  showAlert?: (msg: string) => void;
+  onDeleteSupplier?: (id: number | string, name?: string) => Promise<any>;
+  showAlert?: (msg: string, type?: 'success' | 'error' | 'warning' | 'info') => void;
   isManager?: boolean;
 }
 
@@ -35,6 +36,7 @@ export default function SuppliersPage({
   onUpdateSupplier,
   onDeleteSupplier,
   showAlert,
+  isManager = false,
 }: SuppliersPageProps) {
   // State tìm kiếm & lọc
   const [searchKeyword, setSearchKeyword] = useState<string>('');
@@ -53,6 +55,10 @@ export default function SuppliersPage({
   // State cho việc sửa nhanh trên dòng (inline edit)
   const [editingId, setEditingId] = useState<number | string | null>(null);
   const [editForm, setEditForm] = useState({ name: '', phone: '', address: '' });
+
+  // State xác nhận xóa nhà cung cấp (modal thay cho window.confirm)
+  const [deleteTarget, setDeleteTarget] = useState<Supplier | null>(null);
+  const [isDeleting, setIsDeleting] = useState<boolean>(false);
 
   // Lọc danh sách theo điều kiện tìm kiếm
   const filteredSuppliers = useMemo(() => {
@@ -83,6 +89,10 @@ export default function SuppliersPage({
   };
 
   const handleOpenAddModal = () => {
+    if (!isManager) {
+      if (showAlert) showAlert('Chỉ Quản lý kho mới có quyền thêm nhà cung cấp!', 'warning');
+      return;
+    }
     setAddForm({
       name: '',
       phone: '',
@@ -100,6 +110,10 @@ export default function SuppliersPage({
 
   const handleFormSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!isManager) {
+      if (showAlert) showAlert('Chỉ Quản lý kho mới có quyền thêm nhà cung cấp!', 'warning');
+      return;
+    }
     const cleanName = addForm.name.trim();
     const cleanPhone = addForm.phone.trim();
     const cleanAddress = addForm.address.trim();
@@ -107,11 +121,11 @@ export default function SuppliersPage({
     const cleanTaxCode = addForm.taxCode.trim();
 
     if (!cleanName) {
-      if (showAlert) showAlert('Vui lòng nhập tên nhà cung cấp!');
+      if (showAlert) showAlert('Vui lòng nhập tên nhà cung cấp!', 'warning');
       return;
     }
     if (!cleanPhone) {
-      if (showAlert) showAlert('Vui lòng nhập số điện thoại liên hệ!');
+      if (showAlert) showAlert('Vui lòng nhập số điện thoại liên hệ!', 'warning');
       return;
     }
 
@@ -151,6 +165,10 @@ export default function SuppliersPage({
   };
 
   const handleStartEdit = (sup: Supplier) => {
+    if (!isManager) {
+      if (showAlert) showAlert('Chỉ Quản lý kho mới có quyền chỉnh sửa nhà cung cấp!', 'warning');
+      return;
+    }
     setEditingId(sup.id);
     setEditForm({
       name: sup.name || sup.supplierName || '',
@@ -164,8 +182,16 @@ export default function SuppliersPage({
   };
 
   const handleSaveEdit = async (sup: Supplier) => {
+    if (!isManager) {
+      if (showAlert) showAlert('Chỉ Quản lý kho mới có quyền chỉnh sửa nhà cung cấp!', 'warning');
+      return;
+    }
     if (!editForm.name.trim()) {
-      if (showAlert) showAlert('Tên nhà cung cấp không được để trống!');
+      if (showAlert) showAlert('Tên nhà cung cấp không được để trống!', 'warning');
+      return;
+    }
+    if (!editForm.phone.trim()) {
+      if (showAlert) showAlert('Số điện thoại liên hệ không được để trống!', 'warning');
       return;
     }
 
@@ -180,16 +206,28 @@ export default function SuppliersPage({
     setEditingId(null);
   };
 
-  const handleDelete = async (sup: Supplier) => {
-    const sName = sup.name || sup.supplierName || '';
-    if (!window.confirm(`Bạn có chắc chắn muốn xóa nhà cung cấp "${sName}" không?`)) {
+  const handleDelete = (sup: Supplier) => {
+    if (!isManager) {
+      if (showAlert) showAlert('Chỉ Quản lý kho mới có quyền xóa nhà cung cấp!', 'warning');
       return;
     }
-    if (onDeleteSupplier) {
-      await onDeleteSupplier(sup.id);
-    } else if (setSuppliers) {
-      setSuppliers((prev) => prev.filter((s) => s.id !== sup.id));
-      if (showAlert) showAlert(`Đã xóa nhà cung cấp ${sName}`);
+    setDeleteTarget(sup);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget || isDeleting) return;
+    const sName = deleteTarget.name || deleteTarget.supplierName || '';
+    setIsDeleting(true);
+    try {
+      if (onDeleteSupplier) {
+        await onDeleteSupplier(deleteTarget.dbId ?? deleteTarget.id, sName);
+      } else if (setSuppliers) {
+        setSuppliers((prev) => prev.filter((s) => s.id !== deleteTarget.id));
+        if (showAlert) showAlert(`Đã xóa nhà cung cấp "${sName}".`);
+      }
+      setDeleteTarget(null);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -220,14 +258,20 @@ export default function SuppliersPage({
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={handleOpenAddModal}
-            className="inline-flex items-center justify-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl px-4 py-2.5 text-sm shadow-md shadow-blue-500/20 transition cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Thêm Nhà Cung Cấp</span>
-          </button>
+          {isManager ? (
+            <button
+              type="button"
+              onClick={handleOpenAddModal}
+              className="inline-flex items-center justify-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl px-4 py-2.5 text-sm shadow-md shadow-blue-500/20 transition cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Thêm Nhà Cung Cấp</span>
+            </button>
+          ) : (
+            <span className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+              Chỉ xem (Nhân viên)
+            </span>
+          )}
         </div>
 
         {/* Thanh tìm kiếm NCC */}
@@ -347,47 +391,51 @@ export default function SuppliersPage({
                     </td>
 
                     <td className="px-4 py-3.5 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center justify-end space-x-1.5">
-                        {isEditing ? (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => handleSaveEdit(sup)}
-                              title="Lưu thay đổi"
-                              className="p-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border border-emerald-200 rounded-lg transition-colors inline-flex items-center cursor-pointer"
-                            >
-                              <Check className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={handleCancelEdit}
-                              title="Hủy chỉnh sửa"
-                              className="p-2 bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200 rounded-lg transition-colors inline-flex items-center cursor-pointer"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          </>
-                        ) : (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => handleStartEdit(sup)}
-                              title="Sửa nhà cung cấp"
-                              className="p-2 bg-blue-50 hover:bg-blue-100 text-blue-600 border border-blue-200 rounded-lg transition-colors inline-flex items-center cursor-pointer"
-                            >
-                              <Pencil className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDelete(sup)}
-                              title="Xóa nhà cung cấp"
-                              className="p-2 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 rounded-lg transition-colors inline-flex items-center cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </>
-                        )}
-                      </div>
+                      {isManager ? (
+                        <div className="inline-flex items-center justify-end space-x-1.5">
+                          {isEditing ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleSaveEdit(sup)}
+                                title="Lưu thay đổi"
+                                className="p-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border border-emerald-200 rounded-lg transition-colors inline-flex items-center cursor-pointer"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={handleCancelEdit}
+                                title="Hủy chỉnh sửa"
+                                className="p-2 bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200 rounded-lg transition-colors inline-flex items-center cursor-pointer"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleStartEdit(sup)}
+                                title="Sửa nhà cung cấp"
+                                className="p-2 bg-blue-50 hover:bg-blue-100 text-blue-600 border border-blue-200 rounded-lg transition-colors inline-flex items-center cursor-pointer"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDelete(sup)}
+                                title="Xóa nhà cung cấp"
+                                className="p-2 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 rounded-lg transition-colors inline-flex items-center cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-[11px] text-slate-400 italic">Chỉ xem</span>
+                      )}
                     </td>
                   </tr>
                 );
@@ -561,6 +609,74 @@ export default function SuppliersPage({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Xác Nhận Xóa Nhà Cung Cấp */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-100 max-w-md w-full overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="p-5 border-b border-slate-100 flex items-start space-x-3.5 bg-slate-50/70">
+              <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="flex-1">
+                <h3 className="font-bold text-slate-900 text-base">Xác nhận xóa nhà cung cấp</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Thao tác sẽ gỡ nhà cung cấp khỏi danh sách đối tác đang hoạt động
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => !isDeleting && setDeleteTarget(null)}
+                disabled={isDeleting}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 cursor-pointer disabled:opacity-50"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3">
+              <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200">
+                <div className="text-xs font-mono font-bold text-blue-600">
+                  {deleteTarget.code || deleteTarget.supplierCode || `NCC-${deleteTarget.id}`}
+                </div>
+                <div className="text-sm font-semibold text-slate-800 mt-0.5">
+                  {deleteTarget.name || deleteTarget.supplierName}
+                </div>
+                {(deleteTarget.phone || deleteTarget.address) && (
+                  <div className="text-xs text-slate-500 mt-1 space-y-0.5">
+                    {deleteTarget.phone && <div>SĐT: {deleteTarget.phone}</div>}
+                    {deleteTarget.address && <div className="line-clamp-1">{deleteTarget.address}</div>}
+                  </div>
+                )}
+              </div>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Bạn có chắc chắn muốn xóa nhà cung cấp{' '}
+                <strong>{deleteTarget.name || deleteTarget.supplierName}</strong> không?
+              </p>
+            </div>
+
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                disabled={isDeleting}
+                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800 hover:bg-slate-200/70 rounded-xl transition-colors cursor-pointer disabled:opacity-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                disabled={isDeleting}
+                className="px-4 py-2 text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white rounded-xl shadow-md shadow-rose-600/20 transition-all flex items-center space-x-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{isDeleting ? 'Đang xóa...' : 'Xác nhận xóa'}</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

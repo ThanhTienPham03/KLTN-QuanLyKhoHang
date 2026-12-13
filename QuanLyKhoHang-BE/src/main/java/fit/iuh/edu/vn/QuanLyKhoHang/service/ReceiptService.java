@@ -88,7 +88,7 @@ public class ReceiptService {
     }
 
     public List<ImeiSerialResponse> getAllImeiSerials() {
-        return productSerialRepository.findAll().stream().map(i -> {
+        return productSerialRepository.findAllWithDetails().stream().map(i -> {
             String supplierName = "Kho trung tâm";
             if (i.getReceiptDetail() != null && i.getReceiptDetail().getGoodsReceipt() != null && i.getReceiptDetail().getGoodsReceipt().getSupplier() != null) {
                 supplierName = i.getReceiptDetail().getGoodsReceipt().getSupplier().getSupplierName();
@@ -144,12 +144,20 @@ public class ReceiptService {
 
     @Transactional
     public ReceiptResponse updateReceiptImeis(Long id, List<ReceiptDetailRequest> details) {
-        GoodsReceiptResponse r = goodsReceiptService.updateReceiptSerials(id, details);
+        return updateReceiptImeis(id, details, null);
+    }
+
+    @Transactional
+    public ReceiptResponse updateReceiptImeis(Long id, List<ReceiptDetailRequest> details, Employee currentUser) {
+        GoodsReceiptResponse r = goodsReceiptService.updateReceiptSerials(id, details, currentUser);
         return mapReceiptResponse(r);
     }
 
     @Transactional
     public ReceiptResponse completeImport(Long id, Employee currentUser) {
+        if (currentUser == null) {
+            throw new BadRequestException("Không xác định được người dùng đang thực hiện hoàn tất nhập kho!");
+        }
         GoodsReceiptResponse r = goodsReceiptService.confirmReceipt(id, currentUser);
         return mapReceiptResponse(r);
     }

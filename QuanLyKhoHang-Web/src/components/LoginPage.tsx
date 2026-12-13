@@ -34,7 +34,7 @@ export default function LoginPage() {
     setError('');
     setLoading(true);
     try {
-      await login(username.trim(), password);
+      await login(username.trim(), password, rememberMe);
     } catch (err: any) {
       setError(err?.message || 'Tên đăng nhập hoặc mật khẩu không chính xác!');
     } finally {

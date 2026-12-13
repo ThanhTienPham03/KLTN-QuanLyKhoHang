@@ -36,13 +36,25 @@ public class MonthlyClosingDetail {
     @Builder.Default
     private Integer openingQuantity = 0;
 
+    @Column(name = "opening_value", precision = 15, scale = 2)
+    private BigDecimal openingValue;
+
     @Column(name = "total_received", nullable = false)
     @Builder.Default
     private Integer totalReceived = 0;
 
+    @Column(name = "received_value", precision = 15, scale = 2)
+    private BigDecimal receivedValue;
+
     @Column(name = "total_issued", nullable = false)
     @Builder.Default
     private Integer totalIssued = 0;
+
+    @Column(name = "issued_unit_cost", precision = 15, scale = 2)
+    private BigDecimal issuedUnitCost;
+
+    @Column(name = "issued_value", precision = 15, scale = 2)
+    private BigDecimal issuedValue;
 
     @Column(name = "closing_quantity", nullable = false)
     @Builder.Default

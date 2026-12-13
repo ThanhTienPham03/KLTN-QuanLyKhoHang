@@ -16,7 +16,7 @@ export interface User {
 }
 
 export interface AuthResponse {
-  token: string;
+  token?: string;
   id: number | string;
   username: string;
   fullName: string;
@@ -172,6 +172,47 @@ export interface InventoryReport {
   totalValue?: number;
 }
 
+export interface AccountingNxtRow {
+  productId: number;
+  sku: string;
+  name: string;
+  categoryName: string;
+  openingQuantity: number;
+  openingValue: number;
+  receivedQuantity: number;
+  receivedValue: number;
+  issuedQuantity: number;
+  issuedUnitCost: number;
+  issuedValue: number;
+  closingQuantity: number;
+  closingUnitCost: number;
+  closingValue: number;
+  frozen: boolean;
+}
+
+export interface AccountingNxtReport {
+  year: number;
+  month: number;
+  periodLocked: boolean;
+  closingCode?: string | null;
+  closedAt?: string | null;
+  closedByName?: string | null;
+  valuationMethod: string;
+  valuationMethodLabel: string;
+  importTicketsCount: number;
+  exportTicketsCount: number;
+  ticketsCount: number;
+  totalOpeningQuantity: number;
+  totalOpeningValue: number;
+  totalReceivedQuantity: number;
+  totalReceivedValue: number;
+  totalIssuedQuantity: number;
+  totalIssuedValue: number;
+  totalClosingQuantity: number;
+  totalClosingValue: number;
+  rows: AccountingNxtRow[];
+}
+
 export interface MonthLock {
   id?: number | string;
   month: number;
@@ -218,14 +259,16 @@ export interface AppContextType {
   // Toast
   toast: ToastMessage | null;
   showToast: (msg: string, type?: ToastType) => void;
+  hideToast: () => void;
 
   // Auth
   currentUser: User | null;
   setCurrentUser: React.Dispatch<React.SetStateAction<User | null>>;
+  authChecking: boolean;
   isManager: boolean;
-  login: (username: string, password: string) => Promise<User>;
+  login: (username: string, password: string, rememberMe?: boolean) => Promise<User>;
   register: (data: any) => Promise<User>;
-  logout: () => void;
+  logout: () => Promise<void> | void;
 
   // UI State
   loading: boolean;
@@ -308,24 +351,27 @@ export function getProductTrackingMeta(product: any): TrackingMeta {
   const cat = (product.category || product.categoryName || '').toLowerCase();
   const name = (product.name || product.productName || '').toLowerCase();
   const sku = (product.sku || product.productCode || '').toLowerCase();
+  const isExplicitSerial =
+    product.trackingType === 'SERIAL' || product.requireImei === true || product.imeiRequired === true;
 
-  // Tai nghe, phụ kiện, cáp sạc, củ sạc, linh kiện âm thanh -> TUYỆT ĐỐI KHÔNG CÓ IMEI
+  // Nếu chưa đánh dấu SERIAL, suy đoán phụ kiện/tai nghe quản lý theo số lượng
   if (
-    cat.includes('phụ kiện') ||
-    cat.includes('accessory') ||
-    cat.includes('âm thanh') ||
-    name.includes('tai nghe') ||
-    name.includes('headphone') ||
-    name.includes('earphone') ||
-    name.includes('cáp sạc') ||
-    name.includes('dây sạc') ||
-    name.includes('củ sạc') ||
-    name.includes('sạc nhanh') ||
-    name.includes('pin dự phòng') ||
-    name.includes('bàn phím') ||
-    name.includes('chuột') ||
-    sku.includes('wh1000') ||
-    sku.includes('typec')
+    !isExplicitSerial &&
+    (cat.includes('phụ kiện') ||
+      cat.includes('accessory') ||
+      cat.includes('âm thanh') ||
+      name.includes('tai nghe') ||
+      name.includes('headphone') ||
+      name.includes('earphone') ||
+      name.includes('cáp sạc') ||
+      name.includes('dây sạc') ||
+      name.includes('củ sạc') ||
+      name.includes('sạc nhanh') ||
+      name.includes('pin dự phòng') ||
+      name.includes('bàn phím') ||
+      name.includes('chuột') ||
+      sku.includes('wh1000') ||
+      sku.includes('typec'))
   ) {
     return {
       kind: 'QUANTITY',
@@ -333,6 +379,28 @@ export function getProductTrackingMeta(product: any): TrackingMeta {
       label: 'Số lượng',
       badgeText: 'Quản lý theo số lượng (Không có IMEI)',
       placeholder: 'Nhập số lượng...',
+      unitDefault: product.unit || 'chiếc',
+    };
+  }
+
+  // Nếu là thiết bị phụ kiện/âm thanh/đeo nhưng đã bật quản lý Serial -> dùng Serial Number (không ép 15 số IMEI điện thoại)
+  if (
+    isExplicitSerial &&
+    (name.includes('tai nghe') ||
+      name.includes('headphone') ||
+      name.includes('earphone') ||
+      name.includes('watch') ||
+      name.includes('loa') ||
+      name.includes('bàn phím') ||
+      name.includes('chuột') ||
+      sku.includes('wh1000'))
+  ) {
+    return {
+      kind: 'LAPTOP',
+      isSerialized: true,
+      label: 'Mã Serial Number',
+      badgeText: 'Mã Serial',
+      placeholder: 'Chọn hoặc nhập mã Serial...',
       unitDefault: product.unit || 'chiếc',
     };
   }

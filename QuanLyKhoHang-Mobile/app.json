@@ -29,6 +29,14 @@
         "CAMERA"
       ]
     },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/logo.png"
+    },
+    "experiments": {
+      "baseUrl": "/mobile"
+    },
     "plugins": [
       [
         "expo-camera",

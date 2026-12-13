@@ -51,9 +51,7 @@ public class AuditLogController {
     @Operation(summary = "Lấy nhật ký thao tác theo ID nhân viên")
     @GetMapping("/user/{userId}")
     public ResponseEntity<ApiResponse<List<AuditLogResponse>>> getLogsByUser(@PathVariable Long userId) {
-        List<InventoryTransaction> transactions = inventoryTransactionService.getAllTransactions().stream()
-                .filter(t -> t.getEmployee() != null && t.getEmployee().getId().equals(userId))
-                .toList();
+        List<InventoryTransaction> transactions = inventoryTransactionService.getTransactionsByUser(userId);
         List<SystemAuditLog> systemLogs = systemAuditLogService.getLogsByUser(userId);
         List<AuditLogResponse> logs = mergeAndSortLogs(aggregateTransactions(transactions), systemLogs);
         return ResponseEntity.ok(ApiResponse.ok(logs));

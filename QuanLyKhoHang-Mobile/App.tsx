@@ -8,6 +8,8 @@ import UniversalQRScanScreen from './src/screens/UniversalQRScanScreen';
 import SerialTraceScreen from './src/screens/SerialTraceScreen';
 import { authStorage } from './src/api/authStorage';
 import { authApi } from './src/api/authApi';
+import { loadCustomApiUrl } from './src/api/config';
+import { onMobileUnauthorized } from './src/api/receiptApi';
 import {
   createMobileWarehouseSocketClient,
   WarehouseEventPayload,
@@ -26,10 +28,24 @@ export default function App() {
   useEffect(() => {
     const checkAuthStatus = async () => {
       try {
+        await loadCustomApiUrl();
         const { token, user } = await authStorage.getAuth();
         if (token && user) {
-          setCurrentUser(user);
-          setCurrentScreen('home');
+          try {
+            const verifiedUser = await authApi.getMe();
+            if (verifiedUser) {
+              setCurrentUser(verifiedUser);
+              setCurrentScreen('home');
+            } else {
+              await authStorage.clearAuth();
+              setCurrentUser(null);
+              setCurrentScreen('login');
+            }
+          } catch {
+            // Mất kết nối tạm thời: giữ user cache nhưng cho phép thử lại khi có mạng
+            setCurrentUser(user);
+            setCurrentScreen('home');
+          }
         } else {
           if (user && !token) {
             await authStorage.clearAuth();
@@ -45,6 +61,12 @@ export default function App() {
     };
 
     checkAuthStatus();
+
+    const unsubscribe = onMobileUnauthorized(() => {
+      setCurrentUser(null);
+      setCurrentScreen('login');
+    });
+    return unsubscribe;
   }, []);
 
   useEffect(() => {
@@ -63,6 +85,14 @@ export default function App() {
         token,
         onStatusChange: (status) => {
           if (active) setWsStatus(status);
+        },
+        onReconnectGiveUp: () => {
+          void authApi.getMe().then((verified) => {
+            if (!verified && active) {
+              setCurrentUser(null);
+              setCurrentScreen('login');
+            }
+          }).catch(() => {});
         },
         onEvent: (event) => {
           if (active) setLastEvent(event);

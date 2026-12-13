@@ -2,49 +2,96 @@ import { getApiBaseUrl } from './config';
 import { DeliveryQRPayload, SerialTraceResponse, DashboardStats, ImeiListItem } from '../types';
 import { authStorage } from './authStorage';
 
+type UnauthorizedListener = () => void;
+const unauthorizedListeners = new Set<UnauthorizedListener>();
+
+export function onMobileUnauthorized(listener: UnauthorizedListener): () => void {
+  unauthorizedListeners.add(listener);
+  return () => {
+    unauthorizedListeners.delete(listener);
+  };
+}
+
+async function handleUnauthorized(): Promise<void> {
+  await authStorage.clearAuth();
+  unauthorizedListeners.forEach((fn) => {
+    try {
+      fn();
+    } catch {
+      // ignore listener errors
+    }
+  });
+}
+
 async function getAuthHeaders(): Promise<Record<string, string>> {
   const token = await authStorage.getToken();
   return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+async function fetchWithTimeout(
+  url: string,
+  options: RequestInit = {},
+  timeoutMs = 8000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export const receiptApi = {
   /**
    * Tạo phiếu nhập kho từ Payload mã QR của NCC (Bước 1 quy trình)
    */
-  async createReceiptFromQR(payload: DeliveryQRPayload, options?: { autoIncludeSerials?: boolean }): Promise<any> {
+  async createReceiptFromQR(
+    payload: DeliveryQRPayload,
+    options?: { autoIncludeSerials?: boolean }
+  ): Promise<any> {
     const url = `${getApiBaseUrl()}/receipts`;
-    
-    // Map từ DeliveryQRPayload sang format GoodsReceiptDTO
+
     const body = {
       code: `PNK-${Date.now().toString().slice(-6)}`,
       supplierName: payload.nccName,
-      supplierCode: payload.nccCode,
       type: 'NHAP_KHO',
-      // Nếu có sẵn serial và chọn nạp ngay thì có thể gửi luôn hoặc theo quy trình chờ duyệt
-      status: 'CHO_DUYET',
       note: `Tạo tự động từ mã QR kiện hàng NCC (${payload.poCode} - ${payload.nccName})`,
-      items: payload.items.map((item) => ({
+      details: payload.items.map((item) => ({
         sku: item.sku,
         productName: item.name,
         quantity: item.qty,
         unitPrice: item.price || 0,
-        serials: options?.autoIncludeSerials ? item.imeis : [],
+        imeiSerials: options?.autoIncludeSerials ? item.imeis || [] : [],
       })),
     };
 
     const authHeaders = await getAuthHeaders();
-    const res = await fetch(url, {
+    const res = await fetchWithTimeout(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...authHeaders },
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...authHeaders },
       body: JSON.stringify(body),
     });
 
-    if (!res.ok) {
-      const errText = await res.text();
-      throw new Error(`Lỗi server (${res.status}): ${errText || res.statusText}`);
+    if (res.status === 401) {
+      await handleUnauthorized();
+      throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại!');
     }
 
-    return await res.json();
+    if (!res.ok) {
+      let msg = `Lỗi server (${res.status})`;
+      try {
+        const errJson = await res.json();
+        if (errJson?.message) msg = errJson.message;
+      } catch {
+        const errText = await res.text();
+        if (errText) msg = errText;
+      }
+      throw new Error(msg);
+    }
+
+    const json = await res.json();
+    return json?.data ?? json;
   },
 
   /**
@@ -52,13 +99,20 @@ export const receiptApi = {
    */
   async getPendingImeiReceipts(): Promise<any[]> {
     try {
-      const url = `${getApiBaseUrl()}/receipts`;
+      const url = `${getApiBaseUrl()}/receipts?type=NHAP_KHO&status=CHO_NHAP_IMEI`;
       const authHeaders = await getAuthHeaders();
-      const res = await fetch(url, { headers: { ...authHeaders } });
+      const res = await fetchWithTimeout(url, {
+        headers: { Accept: 'application/json', ...authHeaders },
+      });
+      if (res.status === 401) {
+        await handleUnauthorized();
+        return [];
+      }
       if (!res.ok) return [];
-      const data = await res.json();
-      return Array.isArray(data)
-        ? data.filter((r) => r.status === 'CHO_NHAP_IMEI' || r.status === 'Chờ nạp IMEI')
+      const json = await res.json();
+      const list = json?.data ?? json;
+      return Array.isArray(list)
+        ? list.filter((r) => r.status === 'CHO_NHAP_IMEI' || r.status === 'Chờ nạp IMEI')
         : [];
     } catch {
       return [];
@@ -69,26 +123,42 @@ export const receiptApi = {
    * Nạp danh sách Serial/IMEI thực tế vào phiếu nhập kho (Bước 3 quy trình)
    */
   async submitSerialsForReceipt(
-    receiptCode: string,
+    receiptId: number | string,
     serialBatches: Array<{ sku: string; serials: string[] }>
   ): Promise<any> {
-    const url = `${getApiBaseUrl()}/serials/import-batch`;
+    const url = `${getApiBaseUrl()}/receipts/${encodeURIComponent(String(receiptId))}/imeis`;
     const authHeaders = await getAuthHeaders();
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...authHeaders },
-      body: JSON.stringify({
-        receiptCode,
-        batches: serialBatches,
-      }),
+    const detailsPayload = serialBatches.map((b) => ({
+      sku: b.sku,
+      quantity: Math.max(1, b.serials.length),
+      imeiSerials: b.serials,
+    }));
+
+    const res = await fetchWithTimeout(url, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...authHeaders },
+      body: JSON.stringify(detailsPayload),
     });
 
-    if (!res.ok) {
-      const errText = await res.text();
-      throw new Error(errText || 'Không thể lưu danh sách Serial/IMEI');
+    if (res.status === 401) {
+      await handleUnauthorized();
+      throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại!');
     }
 
-    return await res.json();
+    if (!res.ok) {
+      let msg = 'Không thể lưu danh sách Serial/IMEI';
+      try {
+        const errJson = await res.json();
+        if (errJson?.message) msg = errJson.message;
+      } catch {
+        const errText = await res.text();
+        if (errText) msg = errText;
+      }
+      throw new Error(msg);
+    }
+
+    const json = await res.json();
+    return json?.data ?? json;
   },
 
   /**
@@ -96,38 +166,27 @@ export const receiptApi = {
    */
   async traceSerial(serialNumber: string): Promise<SerialTraceResponse> {
     const raw = serialNumber.trim();
-    const cleaned = raw.includes(':') && /^(SERIAL|IMEI):/i.test(raw)
-      ? raw.substring(raw.indexOf(':') + 1).trim()
-      : raw;
+    const cleaned =
+      raw.includes(':') && /^(SERIAL|IMEI):/i.test(raw)
+        ? raw.substring(raw.indexOf(':') + 1).trim()
+        : raw;
 
     if (!cleaned) {
       throw new Error('Vui lòng nhập mã IMEI hoặc Serial cần truy vết');
     }
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
-
     try {
       const url = `${getApiBaseUrl()}/product-serials/trace/${encodeURIComponent(cleaned)}`;
       const authHeaders = await getAuthHeaders();
-      const res = await fetch(url, {
-        headers: { Accept: 'application/json', ...authHeaders },
-        signal: controller.signal,
-      });
+      const res = await fetchWithTimeout(
+        url,
+        { headers: { Accept: 'application/json', ...authHeaders } },
+        6000
+      );
 
-      if (res.status === 401 || res.status === 403) {
-        // Fallback sang endpoint /qr/lookup (permitAll) nếu token hết hạn
-        const qrRes = await fetch(
-          `${getApiBaseUrl()}/qr/lookup?code=${encodeURIComponent(`SERIAL:${cleaned}`)}`,
-          { headers: { Accept: 'application/json' }, signal: controller.signal }
-        );
-        if (qrRes.ok) {
-          const qrJson = await qrRes.json();
-          const payload = qrJson.data || qrJson;
-          if (payload?.details) {
-            return payload.details as SerialTraceResponse;
-          }
-        }
+      if (res.status === 401) {
+        await handleUnauthorized();
+        throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại!');
       }
 
       if (!res.ok) {
@@ -149,8 +208,6 @@ export const receiptApi = {
         throw new Error('Kết nối tới máy chủ quá thời gian chờ. Vui lòng kiểm tra lại IP server.');
       }
       throw err;
-    } finally {
-      clearTimeout(timer);
     }
   },
 
@@ -158,25 +215,29 @@ export const receiptApi = {
    * Lấy danh sách toàn bộ mã Serial/IMEI trong hệ thống để tra cứu & truy vết không cần quét
    */
   async getAllImeis(): Promise<ImeiListItem[]> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
     try {
       const url = `${getApiBaseUrl()}/receipts/imeis`;
       const authHeaders = await getAuthHeaders();
-      const res = await fetch(url, {
-        headers: { Accept: 'application/json', ...authHeaders },
-        signal: controller.signal,
-      });
+      const res = await fetchWithTimeout(
+        url,
+        { headers: { Accept: 'application/json', ...authHeaders } },
+        8000
+      );
+      if (res.status === 401) {
+        await handleUnauthorized();
+        throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại!');
+      }
       if (!res.ok) {
-        return [];
+        throw new Error(`Không thể tải danh sách Serial/IMEI (HTTP ${res.status})`);
       }
       const json = await res.json();
       const list = json?.data ?? json;
       return Array.isArray(list) ? list : [];
-    } catch {
-      return [];
-    } finally {
-      clearTimeout(timer);
+    } catch (err: any) {
+      if (err?.name === 'AbortError') {
+        throw new Error('Quá thời gian chờ tải danh sách Serial/IMEI từ máy chủ.');
+      }
+      throw err;
     }
   },
 
@@ -185,18 +246,24 @@ export const receiptApi = {
    */
   async lookupQR(code: string): Promise<any> {
     const url = `${getApiBaseUrl()}/qr/lookup?code=${encodeURIComponent(code.trim())}`;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2500);
-
     try {
-      const res = await fetch(url, {
-        method: 'GET',
-        headers: {
-          'Accept': 'application/json',
+      const authHeaders = await getAuthHeaders();
+      const res = await fetchWithTimeout(
+        url,
+        {
+          method: 'GET',
+          headers: {
+            Accept: 'application/json',
+            ...authHeaders,
+          },
         },
-        signal: controller.signal,
-      });
-      clearTimeout(timer);
+        6000
+      );
+
+      if (res.status === 401) {
+        await handleUnauthorized();
+        throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại!');
+      }
 
       if (!res.ok) {
         let msg = 'Không thể tra cứu thông tin mã QR này';
@@ -213,7 +280,9 @@ export const receiptApi = {
       const json = await res.json();
       return json.data || json;
     } catch (e: any) {
-      clearTimeout(timer);
+      if (e?.name === 'AbortError') {
+        throw new Error('Kết nối tới máy chủ quá thời gian chờ khi tra cứu QR.');
+      }
       throw e;
     }
   },
@@ -223,16 +292,31 @@ export const receiptApi = {
    */
   async getDashboardStats(): Promise<DashboardStats | null> {
     try {
-      // Ưu tiên endpoint /qr/dashboard-stats
+      const authHeaders = await getAuthHeaders();
       const url = `${getApiBaseUrl()}/qr/dashboard-stats`;
-      const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+      const res = await fetchWithTimeout(
+        url,
+        { headers: { Accept: 'application/json', ...authHeaders } },
+        6000
+      );
+      if (res.status === 401) {
+        await handleUnauthorized();
+        return null;
+      }
       if (res.ok) {
         const json = await res.json();
         return json.data || json;
       }
-      // Dự phòng endpoint /reports/dashboard
       const fallbackUrl = `${getApiBaseUrl()}/reports/dashboard`;
-      const fbRes = await fetch(fallbackUrl, { headers: { 'Accept': 'application/json' } });
+      const fbRes = await fetchWithTimeout(
+        fallbackUrl,
+        { headers: { Accept: 'application/json', ...authHeaders } },
+        6000
+      );
+      if (fbRes.status === 401) {
+        await handleUnauthorized();
+        return null;
+      }
       if (fbRes.ok) {
         const fbJson = await fbRes.json();
         return fbJson.data || fbJson;
@@ -244,4 +328,3 @@ export const receiptApi = {
     }
   },
 };
-

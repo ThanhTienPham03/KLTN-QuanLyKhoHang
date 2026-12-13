@@ -49,13 +49,15 @@ public class GoodsReceiptService {
         this.eventPublisher = eventPublisher;
     }
 
+    @Transactional(readOnly = true)
     public List<GoodsReceiptResponse> getAllReceipts(ReceiptStatus status) {
         List<GoodsReceipt> list = (status != null)
-                ? goodsReceiptRepository.findByStatusOrderByReceiptDateDesc(status)
-                : goodsReceiptRepository.findAllByOrderByReceiptDateDesc();
+                ? goodsReceiptRepository.findByStatusWithDetailsOrderByReceiptDateDesc(status)
+                : goodsReceiptRepository.findAllWithDetailsOrderByReceiptDateDesc();
         return list.stream().map(this::mapToResponse).collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
     public GoodsReceiptResponse getReceiptById(Long id) {
         GoodsReceipt receipt = goodsReceiptRepository.findByIdWithDetails(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiếu nhập kho với ID: " + id));
@@ -130,9 +132,9 @@ public class GoodsReceiptService {
                     Category cat = Category.builder().categoryCode("CAT-GEN").categoryName("Thiết bị chung").active(true).build();
                     return categoryRepository.save(cat);
                 });
-                String sku = itemReq.getSku() != null && !itemReq.getSku().trim().isEmpty() 
-                        ? itemReq.getSku().trim() 
-                        : ("SP-" + System.currentTimeMillis());
+                String sku = itemReq.getSku() != null && !itemReq.getSku().trim().isEmpty()
+                        ? itemReq.getSku().trim()
+                        : ("SP-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
                 String pName = itemReq.getProductName() != null && !itemReq.getProductName().trim().isEmpty()
                         ? itemReq.getProductName().trim()
                         : sku;
@@ -164,6 +166,7 @@ public class GoodsReceiptService {
             // Nếu người tạo gửi kèm danh sách IMEI ngay từ Bước 1
             if (itemReq.getImeiSerials() != null && !itemReq.getImeiSerials().isEmpty()) {
                 for (String sn : itemReq.getImeiSerials()) {
+                    if (sn == null) continue;
                     String cleanSn = sn.trim().toUpperCase();
                     if (cleanSn.isEmpty()) continue;
                     if (!uniqueSerialsInRequest.add(cleanSn)) {
@@ -204,7 +207,7 @@ public class GoodsReceiptService {
 
     @Transactional
     public GoodsReceiptResponse approveStage1(Long id, Employee approver) {
-        GoodsReceipt receipt = goodsReceiptRepository.findByIdWithDetails(id)
+        GoodsReceipt receipt = goodsReceiptRepository.findByIdWithDetailsForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiếu nhập kho với ID: " + id));
 
         int rYear = receipt.getReceiptDate() != null ? receipt.getReceiptDate().getYear() : LocalDateTime.now().getYear();
@@ -245,7 +248,12 @@ public class GoodsReceiptService {
 
     @Transactional
     public GoodsReceiptResponse updateReceiptSerials(Long receiptId, List<ReceiptDetailRequest> details) {
-        GoodsReceipt receipt = goodsReceiptRepository.findByIdWithDetails(receiptId)
+        return updateReceiptSerials(receiptId, details, null);
+    }
+
+    @Transactional
+    public GoodsReceiptResponse updateReceiptSerials(Long receiptId, List<ReceiptDetailRequest> details, Employee currentUser) {
+        GoodsReceipt receipt = goodsReceiptRepository.findByIdWithDetailsForUpdate(receiptId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiếu nhập kho với ID: " + receiptId));
 
         int rYear = receipt.getReceiptDate() != null ? receipt.getReceiptDate().getYear() : LocalDateTime.now().getYear();
@@ -274,6 +282,7 @@ public class GoodsReceiptService {
 
                 Set<String> uniqueSerials = new HashSet<>();
                 for (String sn : reqItem.getImeiSerials()) {
+                    if (sn == null) continue;
                     String cleanSn = sn.trim().toUpperCase();
                     if (cleanSn.isEmpty()) continue;
 
@@ -315,20 +324,22 @@ public class GoodsReceiptService {
                 saved.getReceiptCode(),
                 saved.getStatus().name(),
                 "Phiếu nhập " + saved.getReceiptCode() + " vừa cập nhật danh sách Serial/IMEI",
-                null
+                currentUser
         );
         return mapToResponse(saved);
     }
 
     @Transactional
     public GoodsReceiptResponse confirmReceipt(Long id, Employee approver) {
-        GoodsReceipt receipt = goodsReceiptRepository.findByIdWithDetails(id)
+        GoodsReceipt receipt = goodsReceiptRepository.findByIdWithDetailsForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiếu nhập kho với ID: " + id));
 
-        int rYear = receipt.getReceiptDate() != null ? receipt.getReceiptDate().getYear() : LocalDateTime.now().getYear();
-        int rMonth = receipt.getReceiptDate() != null ? receipt.getReceiptDate().getMonthValue() : LocalDateTime.now().getMonthValue();
-        if (monthlyClosingService.isMonthClosed(rYear, rMonth)) {
-            throw new BadRequestException("Kỳ kho tháng " + rMonth + "/" + rYear + " đã bị KHÓA SỔ! Không thể thực hiện nhập kho.");
+        LocalDateTime now = LocalDateTime.now();
+        int rYear = receipt.getReceiptDate() != null ? receipt.getReceiptDate().getYear() : now.getYear();
+        int rMonth = receipt.getReceiptDate() != null ? receipt.getReceiptDate().getMonthValue() : now.getMonthValue();
+        if (monthlyClosingService.isMonthClosed(rYear, rMonth)
+                || monthlyClosingService.isMonthClosed(now.getYear(), now.getMonthValue())) {
+            throw new BadRequestException("Kỳ kho hiện tại hoặc kỳ của phiếu đã bị KHÓA SỔ! Không thể thực hiện nhập kho.");
         }
 
         if (receipt.getStatus() != ReceiptStatus.CHO_DUYET && receipt.getStatus() != ReceiptStatus.CHO_NHAP_IMEI) {
@@ -391,7 +402,7 @@ public class GoodsReceiptService {
             }
 
             // Nếu sản phẩm quản lý theo số lượng thông thường (không quản lý Serial riêng lẻ)
-            if (product.getTrackingType() == TrackingType.QUANTITY) {
+            if (product.getTrackingType() == TrackingType.QUANTITY && detail.getSerials().isEmpty()) {
                 transactionsToSave.add(InventoryTransaction.builder()
                         .product(product)
                         .employee(recordEmployee)
@@ -423,7 +434,7 @@ public class GoodsReceiptService {
 
     @Transactional
     public GoodsReceiptResponse cancelReceipt(Long id) {
-        GoodsReceipt receipt = goodsReceiptRepository.findByIdWithDetails(id)
+        GoodsReceipt receipt = goodsReceiptRepository.findByIdWithDetailsForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiếu nhập kho với ID: " + id));
 
         int rYear = receipt.getReceiptDate() != null ? receipt.getReceiptDate().getYear() : LocalDateTime.now().getYear();
