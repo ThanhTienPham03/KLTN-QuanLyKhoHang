@@ -1,10 +1,6 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Send,
-  Mic,
-  MicOff,
-  Volume2,
-  VolumeX,
   X,
   RotateCcw,
   Boxes,
@@ -32,7 +28,6 @@ interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
-  spokenText?: string;
   actionType?: string;
   actionData?: any;
   toolExecutions?: CopilotToolExecution[];
@@ -59,15 +54,11 @@ export default function WarehouseCopilot() {
       role: 'assistant',
       content:
         'Xin chào! Tôi là Trợ lý Điều hành Kho (Warehouse Copilot) tích hợp trong hệ thống TechWMS Pro.\n\nTôi kết nối trực tiếp với cơ sở dữ liệu kho vận để hỗ trợ kiểm tra tồn kho theo thời gian thực, truy vết nguồn gốc IMEI/Serial, rà soát định mức an toàn, đề xuất số lượng đặt hàng tối ưu (EOQ) và tự động lập dự thảo phiếu xuất kho.',
-      spokenText:
-        'Xin chào, tôi là Trợ lý Điều hành Kho. Tôi sẵn sàng hỗ trợ nghiệp vụ kho của bạn.',
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     },
   ]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [isListening, setIsListening] = useState(false);
-  const [voiceOutputEnabled, setVoiceOutputEnabled] = useState(true);
   const [suggestions, setSuggestions] = useState<string[]>(DEFAULT_SUGGESTIONS);
 
   // Floating trigger button position & drag state (persisted)
@@ -270,7 +261,6 @@ export default function WarehouseCopilot() {
   };
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const recognitionRef = useRef<any>(null);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -293,69 +283,6 @@ export default function WarehouseCopilot() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
-
-  // Initialize SpeechRecognition if available
-  useEffect(() => {
-    const SpeechRecognition =
-      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (SpeechRecognition) {
-      const recognition = new SpeechRecognition();
-      recognition.lang = 'vi-VN';
-      recognition.continuous = false;
-      recognition.interimResults = false;
-
-      recognition.onresult = (event: any) => {
-        const transcript = event.results[0][0].transcript;
-        if (transcript) {
-          setInput(transcript);
-          handleSend(transcript);
-        }
-      };
-
-      recognition.onerror = () => setIsListening(false);
-      recognition.onend = () => setIsListening(false);
-      recognitionRef.current = recognition;
-    }
-  }, []);
-
-  // Text-to-Speech
-  const speakText = useCallback(
-    (text: string) => {
-      if (!voiceOutputEnabled || !('speechSynthesis' in window)) return;
-      window.speechSynthesis.cancel();
-
-      const cleanText = text
-        .replace(/[🟢✅⏳🏷️💵📍📦🔍📊📈⚠️💡📝👉🚫*#`_\[\]()]/g, '')
-        .trim();
-      if (!cleanText) return;
-
-      const utterance = new SpeechSynthesisUtterance(cleanText);
-      utterance.lang = 'vi-VN';
-      utterance.rate = 1.05;
-      window.speechSynthesis.speak(utterance);
-    },
-    [voiceOutputEnabled]
-  );
-
-  const toggleListening = () => {
-    if (!recognitionRef.current) {
-      alert('Trình duyệt chưa kích hoạt Web Speech API.');
-      return;
-    }
-
-    if (isListening) {
-      recognitionRef.current.stop();
-      setIsListening(false);
-    } else {
-      window.speechSynthesis.cancel();
-      try {
-        recognitionRef.current.start();
-        setIsListening(true);
-      } catch (err) {
-        console.error('Lỗi nhận diện giọng nói:', err);
-      }
-    }
-  };
 
   const handleSend = async (customText?: string) => {
     const textToSend = customText !== undefined ? customText : input;
@@ -384,7 +311,6 @@ export default function WarehouseCopilot() {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
         content: res.replyText || 'Đã ghi nhận yêu cầu.',
-        spokenText: res.spokenText,
         actionType: res.actionType,
         actionData: res.actionData,
         toolExecutions: res.toolExecutions,
@@ -394,10 +320,6 @@ export default function WarehouseCopilot() {
       setMessages((prev) => [...prev, aiMsg]);
       if (res.suggestions && res.suggestions.length > 0) {
         setSuggestions(res.suggestions);
-      }
-
-      if (res.spokenText) {
-        speakText(res.spokenText);
       }
     } catch (err: any) {
       const errMsg: ChatMessage = {
@@ -433,7 +355,6 @@ export default function WarehouseCopilot() {
   };
 
   const handleClearHistory = () => {
-    window.speechSynthesis.cancel();
     setMessages([
       {
         id: Date.now().toString(),
@@ -554,20 +475,6 @@ export default function WarehouseCopilot() {
                 <RotateCcw className="w-4 h-4" />
               </button>
 
-              {/* TTS Voice Toggle */}
-              <button
-                onClick={() => {
-                  if (voiceOutputEnabled) window.speechSynthesis.cancel();
-                  setVoiceOutputEnabled(!voiceOutputEnabled);
-                }}
-                className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-                  voiceOutputEnabled ? 'text-blue-600 bg-blue-50' : 'text-slate-400 hover:bg-slate-100'
-                }`}
-                title={voiceOutputEnabled ? 'Tắt đọc âm thanh' : 'Bật đọc âm thanh'}
-              >
-                {voiceOutputEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-              </button>
-
               {/* Dock / Float Toggle */}
               <button
                 onClick={() => setIsDocked(!isDocked)}
@@ -579,10 +486,7 @@ export default function WarehouseCopilot() {
 
               {/* Close */}
               <button
-                onClick={() => {
-                  window.speechSynthesis.cancel();
-                  setIsOpen(false);
-                }}
+                onClick={() => setIsOpen(false)}
                 className="p-1.5 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
                 title="Đóng bảng điều khiển"
               >
@@ -928,29 +832,11 @@ export default function WarehouseCopilot() {
               }}
               className="flex items-center space-x-2"
             >
-              {/* Push-to-Talk Mic button */}
-              <button
-                type="button"
-                onClick={toggleListening}
-                className={`p-2 rounded-xl border transition-colors cursor-pointer shrink-0 ${
-                  isListening
-                    ? 'bg-rose-50 text-rose-600 border-rose-300 animate-pulse'
-                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100 hover:text-slate-900'
-                }`}
-                title={isListening ? 'Đang nhận dạng... Bấm để dừng' : 'Bấm để nói (Voice Input)'}
-              >
-                {isListening ? <Mic className="w-4 h-4 text-rose-600" /> : <MicOff className="w-4 h-4" />}
-              </button>
-
               <input
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder={
-                  isListening
-                    ? 'Đang nghe câu lệnh kho...'
-                    : 'Nhập câu hỏi hoặc lệnh kho (ví dụ: "Kho còn bao nhiêu iPhone 15?")...'
-                }
+                placeholder='Nhập câu hỏi hoặc lệnh kho (ví dụ: "Kho còn bao nhiêu iPhone 15?")...'
                 disabled={isLoading}
                 className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
               />

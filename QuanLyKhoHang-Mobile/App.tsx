@@ -6,6 +6,7 @@ import LoginScreen from './src/screens/LoginScreen';
 import HomeScreen from './src/screens/HomeScreen';
 import UniversalQRScanScreen from './src/screens/UniversalQRScanScreen';
 import SerialTraceScreen from './src/screens/SerialTraceScreen';
+import AuditLogScreen from './src/screens/AuditLogScreen';
 import { authStorage } from './src/api/authStorage';
 import { authApi } from './src/api/authApi';
 import { loadCustomApiUrl } from './src/api/config';
@@ -20,7 +21,7 @@ import { User } from './src/types';
 export default function App() {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
-  const [currentScreen, setCurrentScreen] = useState<'login' | 'home' | 'scan_universal_qr' | 'serial_trace'>('login');
+  const [currentScreen, setCurrentScreen] = useState<'login' | 'home' | 'scan_universal_qr' | 'serial_trace' | 'audit_logs'>('login');
   const [traceInitialSerial, setTraceInitialSerial] = useState<string>('');
   const [wsStatus, setWsStatus] = useState<WebSocketStatus>('disconnected');
   const [lastEvent, setLastEvent] = useState<WarehouseEventPayload | null>(null);
@@ -150,6 +151,11 @@ export default function App() {
               setTraceInitialSerial(serial || '');
               setCurrentScreen('serial_trace');
             }}
+            onOpenAuditLogs={
+              currentUser.role === 'QUAN_LY_KHO'
+                ? () => setCurrentScreen('audit_logs')
+                : undefined
+            }
           />
         )}
 
@@ -170,6 +176,18 @@ export default function App() {
             onBack={() => {
               setTraceInitialSerial('');
               setCurrentScreen('home');
+            }}
+          />
+        )}
+
+        {currentUser && currentScreen === 'audit_logs' && (
+          <AuditLogScreen
+            currentUser={currentUser}
+            lastEvent={lastEvent}
+            onBack={() => setCurrentScreen('home')}
+            onOpenSerialTrace={(serial: string) => {
+              setTraceInitialSerial(serial);
+              setCurrentScreen('serial_trace');
             }}
           />
         )}

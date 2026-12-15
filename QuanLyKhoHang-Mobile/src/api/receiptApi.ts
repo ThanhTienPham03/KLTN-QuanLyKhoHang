@@ -12,7 +12,7 @@ export function onMobileUnauthorized(listener: UnauthorizedListener): () => void
   };
 }
 
-async function handleUnauthorized(): Promise<void> {
+export async function handleUnauthorized(): Promise<void> {
   await authStorage.clearAuth();
   unauthorizedListeners.forEach((fn) => {
     try {
@@ -23,12 +23,12 @@ async function handleUnauthorized(): Promise<void> {
   });
 }
 
-async function getAuthHeaders(): Promise<Record<string, string>> {
+export async function getAuthHeaders(): Promise<Record<string, string>> {
   const token = await authStorage.getToken();
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
-async function fetchWithTimeout(
+export async function fetchWithTimeout(
   url: string,
   options: RequestInit = {},
   timeoutMs = 8000

@@ -152,4 +152,29 @@ export interface LoginResponse {
   role: 'QUAN_LY_KHO' | 'NHAN_VIEN_KHO' | string;
 }
 
+export interface AuditLogUser {
+  id: number;
+  username: string;
+  fullName?: string;
+  email?: string;
+  role?: string;
+  active?: boolean;
+}
+
+export interface AuditLogItem {
+  id: number | string;
+  user?: AuditLogUser | null;
+  action: string;
+  entityType?: string;
+  entityId?: number;
+  referenceCode?: string | null;
+  productName?: string | null;
+  sku?: string | null;
+  quantityChange?: number | null;
+  serials?: string[];
+  description?: string | null;
+  ipAddress?: string | null;
+  createdAt?: string | null;
+}
+
 

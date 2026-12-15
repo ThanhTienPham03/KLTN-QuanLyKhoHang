@@ -12,14 +12,15 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { receiptApi } from '../api/receiptApi';
-import { WarehouseEventPayload, WebSocketStatus } from '../api/warehouseSocket';
+import { WarehouseEventPayload } from '../api/warehouseSocket';
 import { DashboardStats, User } from '../types';
 
 interface Props {
   onOpenUniversalQRScanner: () => void;
   onOpenSerialTrace: (serial?: string) => void;
+  onOpenAuditLogs?: () => void;
   currentUser?: User | null;
-  wsStatus?: WebSocketStatus;
+  wsStatus?: string;
   lastEvent?: WarehouseEventPayload | null;
   onLogout?: () => void;
 }
@@ -27,11 +28,12 @@ interface Props {
 export default function HomeScreen({
   onOpenUniversalQRScanner,
   onOpenSerialTrace,
+  onOpenAuditLogs,
   currentUser,
-  wsStatus = 'disconnected',
   lastEvent,
   onLogout,
 }: Props) {
+  const isManager = currentUser?.role === 'QUAN_LY_KHO';
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -122,7 +124,7 @@ export default function HomeScreen({
         </View>
       </View>
 
-      {/* ================= USER & SYSTEM STATUS STRIP (LIKE WEB TOPBAR) ================= */}
+      {/* ================= USER STATUS STRIP ================= */}
       <View style={styles.statusStrip}>
         <View style={styles.userRolePill}>
           <MaterialCommunityIcons name="account-circle" size={16} color="#38bdf8" />
@@ -131,41 +133,6 @@ export default function HomeScreen({
             <Text style={styles.userRoleBold}>
               {currentUser?.fullName || currentUser?.username || 'thanhtien173'}
             </Text>
-          </Text>
-        </View>
-
-        <View
-          style={[
-            styles.systemStatusBadge,
-            wsStatus === 'connecting' && {
-              backgroundColor: 'rgba(245, 158, 11, 0.14)',
-              borderColor: 'rgba(245, 158, 11, 0.35)',
-            },
-            wsStatus === 'disconnected' && {
-              backgroundColor: 'rgba(148, 163, 184, 0.14)',
-              borderColor: 'rgba(148, 163, 184, 0.3)',
-            },
-          ]}
-        >
-          <View
-            style={[
-              styles.pulseDot,
-              wsStatus === 'connecting' && { backgroundColor: '#f59e0b' },
-              wsStatus === 'disconnected' && { backgroundColor: '#94a3b8' },
-            ]}
-          />
-          <Text
-            style={[
-              styles.systemStatusText,
-              wsStatus === 'connecting' && { color: '#fbbf24' },
-              wsStatus === 'disconnected' && { color: '#94a3b8' },
-            ]}
-          >
-            {wsStatus === 'connected'
-              ? 'Realtime'
-              : wsStatus === 'connecting'
-                ? 'Đang kết nối...'
-                : 'Ngoại tuyến'}
           </Text>
         </View>
       </View>
@@ -282,18 +249,14 @@ export default function HomeScreen({
           </View>
         </View>
 
-        {/* ================= HERO ACTION CARD: MÁY QUÉT QR 3-TRONG-1 ================= */}
+        {/* ================= HERO ACTION CARD: 1 NÚT MỞ CAMERA QUÉT QR TẤT CẢ TRONG 1 ================= */}
         <View style={styles.heroSection}>
-          <TouchableOpacity
-            style={styles.heroCard}
-            onPress={onOpenUniversalQRScanner}
-            activeOpacity={0.88}
-          >
+          <View style={styles.heroCard}>
             {/* Header pill inside card */}
             <View style={styles.heroHeader}>
               <View style={styles.heroBadge}>
                 <MaterialCommunityIcons name="qrcode-scan" size={14} color="#34d399" />
-                <Text style={styles.heroBadgeText}>TÁC VỤ QUÉT THÔNG MINH</Text>
+                <Text style={styles.heroBadgeText}>QUÉT QR TẤT CẢ TRONG 1</Text>
               </View>
               <View style={styles.readyIndicator}>
                 <View style={styles.readyDot} />
@@ -301,153 +264,62 @@ export default function HomeScreen({
               </View>
             </View>
 
-            <Text style={styles.heroTitle}>Quét Mã QR & Barcode Kho</Text>
+            <Text style={styles.heroTitle}>Quét Mã QR &amp; Barcode Kho</Text>
             <Text style={styles.heroDesc}>
-              Nhận diện tức thì Phiếu Nhập Kho, Phiếu Xuất Kho hoặc Tem Sản Phẩm. Hiển thị thông tin
-              chi tiết, số lượng tồn kho và danh sách toàn bộ Serial/IMEI khép kín.
+              Tự động nhận diện Phiếu Nhập, Phiếu Xuất, Tem Sản Phẩm và Serial/IMEI chỉ với một lần quét camera.
             </Text>
 
-            {/* Big Action Button */}
-            <View style={styles.heroButton}>
-              <MaterialCommunityIcons name="camera-iris" size={22} color="#ffffff" />
-              <Text style={styles.heroButtonText}>MỞ MÁY ẢNH QUÉT NGAY</Text>
-              <Ionicons name="arrow-forward" size={18} color="#ffffff" />
+            <View style={styles.qrCapabilityRow}>
+              <View style={styles.qrCapChip}>
+                <Text style={styles.qrCapText}>Phiếu nhập (PNK)</Text>
+              </View>
+              <View style={styles.qrCapChip}>
+                <Text style={styles.qrCapText}>Phiếu xuất (PXK)</Text>
+              </View>
+              <View style={styles.qrCapChip}>
+                <Text style={styles.qrCapText}>Sản phẩm / SKU</Text>
+              </View>
+              <View style={styles.qrCapChip}>
+                <Text style={styles.qrCapText}>Serial / IMEI</Text>
+              </View>
             </View>
-          </TouchableOpacity>
 
-          <TouchableOpacity
-            style={styles.traceShortcutBtn}
-            onPress={() => onOpenSerialTrace()}
-            activeOpacity={0.85}
-          >
-            <View style={styles.traceShortcutIcon}>
-              <MaterialCommunityIcons name="shield-search" size={20} color="#2563eb" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.traceShortcutTitle}>Truy Vết Nguồn Gốc IMEI / Serial</Text>
-              <Text style={styles.traceShortcutSub}>Chọn từ danh sách, nhập tên/mã hoặc quét IMEI</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color="#2563eb" />
-          </TouchableOpacity>
+            {/* Single Camera Action Button */}
+            <TouchableOpacity
+              style={styles.heroButton}
+              onPress={onOpenUniversalQRScanner}
+              activeOpacity={0.88}
+            >
+              <MaterialCommunityIcons name="camera-iris" size={22} color="#ffffff" />
+              <Text style={styles.heroButtonText}>MỞ CAMERA QUÉT MÃ QR</Text>
+              <Ionicons name="arrow-forward" size={18} color="#ffffff" />
+            </TouchableOpacity>
+          </View>
         </View>
 
-        {/* ================= 4 MODULE CARDS (SYNCHRONIZED WITH WEB BUSINESS MODULES) ================= */}
+        {/* ================= TIỆN ÍCH TRA CỨU & GIÁM SÁT ================= */}
         <View style={styles.modulesSection}>
           <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>NGHIỆP VỤ TRA CỨU HỖ TRỢ</Text>
-            <Text style={styles.sectionCount}>4 Nhóm đối tượng</Text>
+            <Text style={styles.sectionTitle}>TIỆN ÍCH QUẢN LÝ &amp; TRA CỨU</Text>
+            <Text style={styles.sectionCount}>
+              {isManager ? '2 Chức năng' : '1 Chức năng'}
+            </Text>
           </View>
 
-          {/* Module 1: Phiếu Nhập Kho */}
-          <TouchableOpacity
-            style={styles.moduleCard}
-            onPress={onOpenUniversalQRScanner}
-            activeOpacity={0.8}
-          >
-            <View style={styles.moduleCardTop}>
-              <View style={[styles.moduleIconBox, { backgroundColor: '#ecfdf5' }]}>
-                <MaterialCommunityIcons name="tray-arrow-down" size={24} color="#059669" />
-              </View>
-              <View style={styles.moduleMeta}>
-                <View style={styles.badgeRow}>
-                  <View style={[styles.tagBadge, { backgroundColor: '#ecfdf5', borderColor: '#a7f3d0' }]}>
-                    <Text style={[styles.tagBadgeText, { color: '#047857' }]}>PHIẾU NHẬP KHO</Text>
-                  </View>
-                  <Text style={styles.moduleCodeHint}>Mã: PNK-xxxx / RECEIPT:xxx</Text>
-                </View>
-                <Text style={styles.moduleTitle}>Tra Cứu Phiếu Nhập Hàng</Text>
-              </View>
-            </View>
-            <Text style={styles.moduleDesc}>
-              Xem nhà cung cấp, ngày nhập kho, người lập phiếu, thủ kho phê duyệt, tổng tiền chứng từ
-              và bảng danh sách toàn bộ mã Serial/IMEI từng máy đã nhập.
-            </Text>
-            <View style={styles.moduleCardBottom}>
-              <Text style={[styles.moduleLinkText, { color: '#059669' }]}>
-                Quét mã QR trên phiếu nhập
-              </Text>
-              <Ionicons name="chevron-forward" size={16} color="#059669" />
-            </View>
-          </TouchableOpacity>
-
-          {/* Module 2: Phiếu Xuất Kho */}
-          <TouchableOpacity
-            style={styles.moduleCard}
-            onPress={onOpenUniversalQRScanner}
-            activeOpacity={0.8}
-          >
-            <View style={styles.moduleCardTop}>
-              <View style={[styles.moduleIconBox, { backgroundColor: '#f0f9ff' }]}>
-                <MaterialCommunityIcons name="tray-arrow-up" size={24} color="#0284c7" />
-              </View>
-              <View style={styles.moduleMeta}>
-                <View style={styles.badgeRow}>
-                  <View style={[styles.tagBadge, { backgroundColor: '#f0f9ff', borderColor: '#bae6fd' }]}>
-                    <Text style={[styles.tagBadgeText, { color: '#0369a1' }]}>PHIẾU XUẤT KHO</Text>
-                  </View>
-                  <Text style={styles.moduleCodeHint}>Mã: PXK-xxxx / ISSUE:xxx</Text>
-                </View>
-                <Text style={styles.moduleTitle}>Tra Cứu Phiếu Xuất Hàng</Text>
-              </View>
-            </View>
-            <Text style={styles.moduleDesc}>
-              Xem thông tin đại lý/khách nhận, ngày xuất hàng, thủ kho duyệt, danh sách sản phẩm và
-              toàn bộ mã Serial/IMEI đã bàn giao xuất kho.
-            </Text>
-            <View style={styles.moduleCardBottom}>
-              <Text style={[styles.moduleLinkText, { color: '#0284c7' }]}>
-                Quét mã QR trên phiếu xuất
-              </Text>
-              <Ionicons name="chevron-forward" size={16} color="#0284c7" />
-            </View>
-          </TouchableOpacity>
-
-          {/* Module 3: Sản Phẩm & Tồn Kho */}
-          <TouchableOpacity
-            style={styles.moduleCard}
-            onPress={onOpenUniversalQRScanner}
-            activeOpacity={0.8}
-          >
-            <View style={styles.moduleCardTop}>
-              <View style={[styles.moduleIconBox, { backgroundColor: '#faf5ff' }]}>
-                <MaterialCommunityIcons name="cube-outline" size={24} color="#7c3aed" />
-              </View>
-              <View style={styles.moduleMeta}>
-                <View style={styles.badgeRow}>
-                  <View style={[styles.tagBadge, { backgroundColor: '#faf5ff', borderColor: '#e9d5ff' }]}>
-                    <Text style={[styles.tagBadgeText, { color: '#6d28d9' }]}>SẢN PHẨM & TỒN KHO</Text>
-                  </View>
-                  <Text style={styles.moduleCodeHint}>Mã: SKU / Barcode</Text>
-                </View>
-                <Text style={styles.moduleTitle}>Tra Cứu Tồn Kho & IMEI</Text>
-              </View>
-            </View>
-            <Text style={styles.moduleDesc}>
-              Xem mã SKU, tên thiết bị, danh mục, giá nhập chuẩn, số lượng máy thực tế còn trong kho
-              và danh sách các mã Serial sẵn sàng xuất bán.
-            </Text>
-            <View style={styles.moduleCardBottom}>
-              <Text style={[styles.moduleLinkText, { color: '#7c3aed' }]}>
-                Quét mã QR hoặc Barcode tem máy
-              </Text>
-              <Ionicons name="chevron-forward" size={16} color="#7c3aed" />
-            </View>
-          </TouchableOpacity>
-
-          {/* Module 4: Truy Vết IMEI / Serial */}
+          {/* Truy Vết IMEI / Serial */}
           <TouchableOpacity
             style={styles.moduleCard}
             onPress={() => onOpenSerialTrace()}
             activeOpacity={0.8}
           >
             <View style={styles.moduleCardTop}>
-              <View style={[styles.moduleIconBox, { backgroundColor: '#fffbeb' }]}>
-                <MaterialCommunityIcons name="barcode-scan" size={24} color="#d97706" />
+              <View style={[styles.moduleIconBox, { backgroundColor: '#eff6ff' }]}>
+                <MaterialCommunityIcons name="shield-search" size={24} color="#2563eb" />
               </View>
               <View style={styles.moduleMeta}>
                 <View style={styles.badgeRow}>
-                  <View style={[styles.tagBadge, { backgroundColor: '#fffbeb', borderColor: '#fde68a' }]}>
-                    <Text style={[styles.tagBadgeText, { color: '#b45309' }]}>TRUY VẾT IMEI / SERIAL</Text>
+                  <View style={[styles.tagBadge, { backgroundColor: '#eff6ff', borderColor: '#bfdbfe' }]}>
+                    <Text style={[styles.tagBadgeText, { color: '#1d4ed8' }]}>TRUY VẾT IMEI / SERIAL</Text>
                   </View>
                   <Text style={styles.moduleCodeHint}>Mã: IMEI / SN</Text>
                 </View>
@@ -455,15 +327,48 @@ export default function HomeScreen({
               </View>
             </View>
             <Text style={styles.moduleDesc}>
-              Chọn trực tiếp thiết bị trong danh sách, nhập tên/mã hoặc quét IMEI/Serial để xác minh Nhà cung cấp, phiếu nhập kho, phiếu xuất giao khách và lịch sử thẻ kho.
+              Tìm theo tên máy, SKU hoặc chọn trực tiếp trong danh sách IMEI để xem Nhà cung cấp, phiếu nhập, phiếu xuất và lịch sử thẻ kho.
             </Text>
             <View style={styles.moduleCardBottom}>
-              <Text style={[styles.moduleLinkText, { color: '#d97706' }]}>
-                Mở tra cứu &amp; truy vết IMEI / Serial
+              <Text style={[styles.moduleLinkText, { color: '#2563eb' }]}>
+                Mở danh sách &amp; truy vết IMEI / Serial
               </Text>
-              <Ionicons name="chevron-forward" size={16} color="#d97706" />
+              <Ionicons name="chevron-forward" size={16} color="#2563eb" />
             </View>
           </TouchableOpacity>
+
+          {/* Nhật Ký Thao Tác (Chỉ dành cho Quản lý kho) */}
+          {isManager && onOpenAuditLogs && (
+            <TouchableOpacity
+              style={styles.moduleCard}
+              onPress={onOpenAuditLogs}
+              activeOpacity={0.8}
+            >
+              <View style={styles.moduleCardTop}>
+                <View style={[styles.moduleIconBox, { backgroundColor: '#eef2ff' }]}>
+                  <MaterialCommunityIcons name="history" size={24} color="#4f46e5" />
+                </View>
+                <View style={styles.moduleMeta}>
+                  <View style={styles.badgeRow}>
+                    <View style={[styles.tagBadge, { backgroundColor: '#eef2ff', borderColor: '#c7d2fe' }]}>
+                      <Text style={[styles.tagBadgeText, { color: '#4338ca' }]}>QUẢN LÝ KHO</Text>
+                    </View>
+                    <Text style={styles.moduleCodeHint}>Audit Log</Text>
+                  </View>
+                  <Text style={styles.moduleTitle}>Nhật Ký Thao Tác Hệ Thống</Text>
+                </View>
+              </View>
+              <Text style={styles.moduleDesc}>
+                Giám sát toàn bộ lịch sử nhập kho, xuất kho, điều chỉnh tồn, danh sách Serial/IMEI theo phiếu và lượt đăng nhập của nhân sự.
+              </Text>
+              <View style={styles.moduleCardBottom}>
+                <Text style={[styles.moduleLinkText, { color: '#4f46e5' }]}>
+                  Xem nhật ký thao tác (Audit Log)
+                </Text>
+                <Ionicons name="chevron-forward" size={16} color="#4f46e5" />
+              </View>
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* ================= QUICK USAGE GUIDE (MATCHING WEB ALERT BOX) ================= */}
@@ -580,28 +485,6 @@ const styles = StyleSheet.create({
   userRoleBold: {
     fontWeight: '700',
     color: '#38bdf8',
-  },
-  systemStatusBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
-    paddingHorizontal: 8,
-    paddingVertical: 3.5,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.25)',
-  },
-  pulseDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#10b981',
-  },
-  systemStatusText: {
-    fontSize: 10,
-    color: '#34d399',
-    fontWeight: '700',
   },
   liveNoticeBanner: {
     backgroundColor: '#e0f2fe',
@@ -743,7 +626,26 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#94a3b8',
     lineHeight: 18,
-    marginBottom: 16,
+    marginBottom: 12,
+  },
+  qrCapabilityRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 14,
+  },
+  qrCapChip: {
+    backgroundColor: 'rgba(148, 163, 184, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(148, 163, 184, 0.28)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  qrCapText: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: '#cbd5e1',
   },
   heroButton: {
     backgroundColor: '#10b981', // Emerald button
@@ -765,36 +667,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
     letterSpacing: 0.5,
-  },
-  traceShortcutBtn: {
-    marginTop: 10,
-    backgroundColor: '#eff6ff',
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderWidth: 1,
-    borderColor: '#bfdbfe',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  traceShortcutIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    backgroundColor: '#dbeafe',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  traceShortcutTitle: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#1e3a8a',
-  },
-  traceShortcutSub: {
-    fontSize: 11,
-    color: '#3b82f6',
-    marginTop: 1,
   },
   // Modules Section
   modulesSection: {

@@ -198,7 +198,7 @@ export default function UniversalQRScanScreen({ onBack, onOpenSerialTrace }: Pro
             </View>
 
             <Text style={styles.hintText}>
-              Hướng camera về mã QR Phiếu Nhập, Phiếu Xuất hoặc Sản Phẩm
+              Hướng camera về mã QR Phiếu Nhập, Phiếu Xuất, Sản Phẩm hoặc Serial/IMEI
             </Text>
           </View>
 
